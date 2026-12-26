@@ -1,0 +1,23 @@
+name = "e2e_veir"
+version = "0.1.0"
+allowNonModules = true
+defaultTargets = ["E2E"]
+# Share the root package's dependency checkouts (Mathlib, Metalean, ...) and their builds.
+packagesDir = "../.lake/packages"
+moreLeanArgs = ["--tstack=400000"]
+leanOptions = { autoImplicit = false }
+
+# The proof libraries of `proof/` (front, pass B, `Pass`/`PassR`, assemblies).
+[[require]]
+name = "erase_proof"
+path = "../proof"
+
+# The emitter λpure → VeIR and its theorem. It brings VeIR.
+[[require]]
+name = "pure-veir"
+git = "https://github.com/peregrine-project/pure-veir"
+rev = "1c3375cfb95565d1b25ad8547b1b36d240cd9640"
+
+[[lean_lib]]
+name = "E2E"
+globs = ["E2E.+"]

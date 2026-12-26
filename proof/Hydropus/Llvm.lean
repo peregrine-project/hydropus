@@ -1,0 +1,51 @@
+import PureVeir.Compiler.LlvmIR
+
+/-!
+# LLVM IR without `mlir-translate`
+
+`llvmText` prints a module as LLVM IR, for `Config.translator := .builtin`. It is pure-veir's test printer
+(`PureVeir/Compiler/LlvmIR.lean`) except for two things: `intr.umulh`, the high word of a product, is here a product of double width, and
+`load` and `store` have `align 1`. For a module that passes `printableB`, the reader `readLlvm` gives the module of the text back
+(`Hydropus.Print.readLlvm_llvmText`, `Hydropus/Print/LlvmModule.lean`).
+-/
+
+open PureVeir.Compiler
+
+namespace Hydropus
+
+/-- An operation that is one line. `load` and `store` say `align 1`, as the MLIR text does: without it LLVM assumes that an address is a
+multiple of the alignment of the type. -/
+def llLine : MOp → String
+  | .load r ty p => s!"{llv r} = load {ty.ll}, ptr {llv p}, align 1"
+  | .store v ty p => s!"store {ty.ll} {llv v}, ptr {llv p}, align 1"
+  | op => op.ll
+
+/-- One operation. -/
+def llOp : MOp → String
+  | .binop r "intr.umulh" ty a b =>
+    let w := match ty with | .i w => w | .ptr => 64
+    let d := s!"i{2 * w}"
+    let v := fun (s : String) => llv (r ++ ".h." ++ s)
+    "\n  ".intercalate [s!"{v "a"} = zext i{w} {llv a} to {d}", s!"{v "b"} = zext i{w} {llv b} to {d}",
+      s!"{v "p"} = mul {d} {v "a"}, {v "b"}", s!"{v "s"} = lshr {d} {v "p"}, {w}",
+      s!"{llv r} = trunc {d} {v "s"} to i{w}"]
+  | op => llLine op
+
+/-- One function. The arguments of a block are `phi` nodes. -/
+def llFunc (f : MFunc) : String :=
+  match f.blocks with
+  | .nil => f.ll
+  | .cons entry _ =>
+    let es := edges f.blocks
+    let block := fun (b : MBlock) =>
+      let phis := if b.label == entry.label then List.nil else b.args.zipIdx.map fun ((v, t), k) =>
+        let ins := (es.filter (·.1 == b.label)).map fun e => s!"[ {llv (e.2.2[k]!).1}, {llv e.2.1} ]"
+        s!"{llv v} = phi {t.ll} {", ".intercalate ins}"
+      s!"{b.label}:\n" ++ String.join ((phis ++ b.ops.toList.map llOp ++ [b.term.ll]).map fun l => s!"  {l}\n")
+    s!"define {f.ret.ll} {llg f.name}({llArgs entry.args}) \{\n" ++ String.join (f.blocks.map block) ++ "}\n"
+
+/-- The module as LLVM IR. -/
+def llvmText (m : MModule) : String :=
+  "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)\n" ++ String.join (m.funcs.map llFunc)
+
+end Hydropus

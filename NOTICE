@@ -1,0 +1,4 @@
+The files in proof/MetaleanExt/ are additions to, and earlier versions of files of, Metalean
+(https://github.com/intgrah/metalean). The file proof/NaturalModel/Nested.lean is an addition to PolyFun
+(https://github.com/Verified-zkEVM/PolyFun). Both are under the Apache License 2.0 (LICENSES/Apache-2.0.txt).
+All other files are under the MIT License (LICENSE).

@@ -1,0 +1,106 @@
+name = "erase_proof"
+version = "0.1.0"
+defaultTargets = ["EraseProof"]
+# Share the root package's dependency checkouts (Metalean, Mathlib) and their builds.
+packagesDir = "../.lake/packages"
+
+allowNonModules = true
+
+[[require]]
+name = "lean_to_lambdabox"
+path = ".."
+
+[[lean_lib]]
+name = "EraseProof"
+globs = ["EraseProof.+"]
+
+[[lean_lib]]
+name = "LcnfProof"
+globs = ["LcnfProof.+"]
+# The differential runs of `LcnfProof/PassB/Corpus.lean` recurse deeply in the interpreter.
+weakLeanArgs = ["--tstack=4000000"]
+
+[[lean_lib]]
+name = "CaseTrees"
+globs = ["CaseTrees.+"]
+
+# PolyFun, for the nested-inductive layer of `CaseTrees/Rec/Nest/`.
+[[require]]
+name = "PolyFun"
+git = "https://github.com/Verified-zkEVM/PolyFun"
+rev = "82cc20d97ede5b8b38d4eaf36a9ce34614d511b1"
+
+[[lean_lib]]
+name = "NaturalModel"
+globs = ["NaturalModel.+"]
+
+# The benchmark programs (`benchmarks/FromLeanCommon*.lean`), run by `lbEvalEnv`.
+[[lean_lib]]
+name = "FromLeanCommon"
+srcDir = "../benchmarks"
+roots = ["FromLeanCommon"]
+
+# The full λ□ evaluation restricted to the image of `LBTerm`.
+[[lean_lib]]
+name = "LBBoundary"
+globs = ["LBBoundary.+"]
+
+# The semantics hub (one reference semantics per intermediate language and the proved
+# relations to it) and the `Pass` interface with its composition and instances.
+[[lean_lib]]
+name = "IRSem"
+globs = ["IRSem.+"]
+
+[[lean_lib]]
+name = "Pipeline"
+globs = ["Pipeline.+"]
+
+# Application structures, assemblies over them, applicative morphisms and the
+# induced functors; instances for λ□, λ□env and λpure.
+[[lean_lib]]
+name = "Asm"
+globs = ["Asm.+"]
+
+# The front as a realizability theorem for the eraser's output.
+[[lean_lib]]
+name = "Front"
+globs = ["Front.+"]
+
+# The semantic bridge between con-leche's set model and Metalean's. con-leche's
+# lean4lean-model bridge package (its `setTheoryOfCarneiro`), which brings con-leche itself through
+# its path dependency `../..` (the root of the same clone).
+[[require]]
+name = "con-leche-bridge-lean4lean-model"
+git = "https://github.com/spitters/con-leche"
+rev = "fa9e8edf7af2cee505d5efd62aece5d3d16dbd1e"
+subDir = "bridge/lean4lean-model"
+
+[[lean_lib]]
+name = "CLB"
+srcDir = "ConLecheBridge"
+globs = ["CLB.+"]
+
+# The syntactic bridge from con-leche's rule derivations to Metalean's typing
+# derivations (`proof/ConLecheBridge/Accept/`).
+[[lean_lib]]
+name = "CLAccept"
+srcDir = "ConLecheBridge/Accept"
+globs = ["CLAccept.+"]
+
+# The structural interface `LM.LeanModel` of models of Lean's type theory.
+[[lean_lib]]
+name = "LeanModel"
+srcDir = "LeanModel"
+globs = ["LM.+"]
+
+# con-leche acceptance implies Metalean typing, without the compiler
+# (`proof/ConLecheBridge/Standalone/`).
+[[lean_lib]]
+name = "CLStandalone"
+srcDir = "ConLecheBridge/Standalone"
+globs = ["CLStandalone.+"]
+
+# Additions to Metalean: typing lemmas and a model in structures over sets (`proof/MetaleanExt/`).
+[[lean_lib]]
+name = "MetaleanExt"
+globs = ["MetaleanExt.+"]

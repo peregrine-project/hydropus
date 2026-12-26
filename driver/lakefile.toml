@@ -1,0 +1,17 @@
+name = "lbox_entry_driver"
+version = "0.1.0"
+# The driver of the route from λ□ (`LBEDriver.lean`, the command `#lbox_entry`), over
+# the proof package `proof/Middle` (library `LBoxEntry`) and pure-veir's VeIR harness.
+packagesDir = "../.lake/packages"
+moreLeanArgs = ["--tstack=400000"]
+leanOptions = { autoImplicit = false }
+
+allowNonModules = true
+
+[[require]]
+name = "middle"
+path = "../proof/Middle"
+
+[[lean_lib]]
+name = "LBEDriver"
+roots = ["LBEDriver"]

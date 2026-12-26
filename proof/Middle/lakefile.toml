@@ -1,0 +1,60 @@
+name = "middle"
+version = "0.1.0"
+defaultTargets = ["Hydropus", "HydropusCommand", "hydropus"]
+# The middle end, the route to VeIR and the compiler. The package shares the root package's dependency checkouts and builds.
+packagesDir = "../../.lake/packages"
+moreLeanArgs = ["--tstack=400000"]
+leanOptions = { autoImplicit = false }
+
+# The proof libraries of `proof/` (λ□, pass B, `Pass`).
+allowNonModules = true
+
+[[require]]
+name = "erase_proof"
+path = ".."
+
+# The composites with the emitter (`lean_veir_correct`).
+[[require]]
+name = "e2e_veir"
+path = "../../e2e"
+
+# The passes, their proofs and the compiler theorems (`proof/Middle/`).
+[[lean_lib]]
+name = "Middle"
+srcDir = ".."
+globs = ["Middle.AllProg.+", "Middle.ComposeK.+", "Middle.Contract.+", "Middle.E2E.+", "Middle.EmitWf.+", "Middle.Feat.+", "Middle.FrontProg.+", "Middle.Glob.+", "Middle.HeadlineL.+", "Middle.Inline.+", "Middle.InstSpec.+", "Middle.KCheck.+", "Middle.KlSim.+", "Middle.Known.+", "Middle.LBoxNat.+", "Middle.LBoxWf.+", "Middle.LcnfInit.+", "Middle.LcnfSim.+", "Middle.LPure.+", "Middle.M4.+", "Middle.MachineFrag.+", "Middle.Mpn.RcCntAgree", "Middle.Mpn.RcCntEnv", "Middle.Mpn.RcCntFront", "Middle.Peregrine.+", "Middle.Prim.Eq.Stop", "Middle.Prim.Eq.BitStop", "Middle.Prim.Eq.ModParts", "Middle.Prim.Eq.ModSplit", "Middle.RouteFix.+", "Middle.RouteRR.+", "Middle.RtHandlers.+", "Middle.SatLBInst.+", "Middle.Shrink.+", "Middle.SrcVal.+", "Middle.Typed.+", "Middle.Uncurry.+"]
+
+# λ□ programs read from a file (`proof/LBoxEntry/`), the route from λ□.
+[[lean_lib]]
+name = "LBoxEntry"
+srcDir = ".."
+globs = ["LBoxEntry.+"]
+
+# The command `#hydropus` (`import Hydropus.Command`). It imports only Lean and loads the compiler
+# `Hydropus.Backend` at its first use, so Lake is told here to build that module too. Before the library `Hydropus`, which
+# would claim these modules otherwise.
+[[lean_lib]]
+name = "HydropusCommand"
+srcDir = ".."
+roots = ["Hydropus.Command", "Hydropus.Load", "Hydropus.Config"]
+needs = ["middle/+Hydropus.Backend:leanArts"]
+
+# The shell tool, `lake exe hydropus` (`proof/HydropusCli.lean`).
+[[lean_exe]]
+name = "hydropus"
+srcDir = ".."
+root = "HydropusCli"
+supportInterpreter = true
+needs = ["middle/+Hydropus.Backend:leanArts"]
+
+# The main theorems and their examples (`proof/Hydropus.lean`).
+[[lean_lib]]
+name = "Hydropus"
+srcDir = ".."
+roots = ["Hydropus"]
+
+# Results that the main theorems do not use (`proof/HydropusExtra.lean`).
+[[lean_lib]]
+name = "HydropusExtra"
+srcDir = ".."
+roots = ["HydropusExtra"]

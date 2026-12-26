@@ -1,0 +1,13 @@
+import Middle.ComposeK.Iface19.EnvRS.CompLit
+
+/-! # The benchmark `rbmap_beans`: pass B and the specialised declarations
+
+Counterpart: none (a test program). -/
+
+namespace Middle.ComposeK.Iface19
+
+open Middle.Feat.TypOnce
+
+theorem rs_chainC : runB1 chainC rsL2 = true := by decide +kernel
+
+end Middle.ComposeK.Iface19

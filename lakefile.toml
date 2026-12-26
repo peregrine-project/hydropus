@@ -1,0 +1,21 @@
+name = "lean_to_lambdabox"
+version = "0.1.0"
+defaultTargets = ["LeanToLambdaBox"]
+
+# Lean 4.37: `LeanToLambdaBox/Nested/Clone.lean` imports Mathlib and is not a module.
+allowNonModules = true
+
+[[lean_lib]]
+name = "LeanToLambdaBox"
+
+[[require]]
+name = "metalean"
+git = "https://github.com/spitters/metalean-hydropus"
+rev = "cc04738b71619618640e1c51c5a09b40a887ecf6"
+
+# Mathlib at its Lean v4.36.0 release (Metalean pins v4.36.0-rc2). Listed last so that
+# Mathlib's dependency versions take precedence.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.37.0"
