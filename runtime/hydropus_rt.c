@@ -46,7 +46,7 @@ static uint8_t *heap_start, *heap_next, *heap_end;
 static uint64_t allocated, freed, freed_big;
 
 void *pg_alloc(uint64_t bytes) {
-  uint64_t words = (bytes + 7) >> 3;
+  uint64_t words = (bytes >> 3) + ((bytes & 7) != 0); /* does not overflow */
   allocated++;
   if (words < CLASSES && free_list[words]) {
     void *o = free_list[words];
