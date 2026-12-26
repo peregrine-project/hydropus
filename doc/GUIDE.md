@@ -4,8 +4,8 @@ Hydropus is used from the shell or from a Lean file. Its run-time system is for 
 
 ## Building
 
-The Lean package is `proof/Middle`. In this directory, `lake build hydropus` builds the tool and the compiler that it loads. Lake calls the tool
-there with `lake exe hydropus`. The tool can also be called from any directory by its path, `proof/Middle/.lake/build/bin/hydropus`. It
+The Lean package is `proof/Middle`. In this directory, `lake exe cache get` downloads the compiled modules of Mathlib, and
+`lake build hydropus` then builds the tool and the compiler that it loads. Lake calls the tool there with `lake exe hydropus`. The tool can also be called from any directory by its path, `proof/Middle/.lake/build/bin/hydropus`. It
 finds its library from its own place, so make a link to it and do not copy it.
 
 `run`, `exe` and `llvm` write LLVM IR with the printer of Hydropus; with `--llvm-printer mlir` they call `mlir-translate`. `run` and `exe` need
