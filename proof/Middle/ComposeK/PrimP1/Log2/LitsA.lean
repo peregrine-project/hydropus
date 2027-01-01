@@ -1,4 +1,4 @@
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptGen
 import Middle.ComposeK.PrimP1.Log2.Prog
 
 /-! # The environment of `log2Main`: the literals 8 to 4

@@ -49,11 +49,12 @@ partial def dsCode (sh : FVarId → Option Nat) (ds : Array (CodeDecl .impure)) 
     match sh x with
     | some sz =>
       if n == 1 then
-        let (ds', keep, M) := eraseProjInc x ds 0
+        -- `eraseProjInc` takes and gives the declarations with the last one first
+        let (ds', keep, M) := eraseProjInc x sz ds.toList.reverse 0
         if M == 0 then dsCode sh (ds.push (.dec x n cc pp o)) k
         else
           let w : FVarId := ⟨.str x.name "rcbd"⟩
-          attachCodeDecls (ds' ++ keep)
+          attachCodeDecls (keep ++ ds').reverse.toArray
             (.let { fvarId := w, binderName := `w, type := objTy,
                     value := .fap (resetMName sz M) #[.fvar x] }
               (.dec w 1 cc pp o (dsCode sh #[] k)))

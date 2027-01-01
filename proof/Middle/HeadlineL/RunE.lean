@@ -17,29 +17,22 @@ take `lcnfCheck p`, which contains the typed run `typedRunOkD` of the LCNF progr
   `klCheckNBool_sound`): the kernel front's evaluation to the numeral of `n` gives a run of the LCNF
   root to `.nat n` in the program with the unbounded successor (`Prog.withSucc`) or with the
   unbounded builtins (`Prog.withNat`);
-* the typed run, which fixes the value of the 63-bit program (`rootNat?`).
+* the typed run, which fixes the value of the program (`rootNat?`).
 
-Here the first step is stated alone for every check (`RunSound chk`: the run in `Prog.withNat`;
-a run in `withSucc` is one in `withNat`, `withSucc_withNat_ext`), and the second is replaced by the
-type check `Typed.typeCheck` (no evaluator run): if the 63-bit program runs at some clock, the type
-check gives the typed run at that clock (`Typed.evalDeclT_of_typeCheck`), with the value of the
-unbounded run (determinism, `evalDecl_mono`); otherwise the program overflows (`Overflow63N`: it
-runs with the unbounded builtins and has no run with the 63-bit builtins `natPrims63`).
+Here the first step is stated alone for every check (`RunSound chk`: the run in `Prog.withNat`, which
+is the program itself, `Keq.progOfComps_withNat`; a run in `withSucc` is one in `withNat`, `withSucc_withNat_ext`), and the second is replaced by the
+type check `Typed.typeCheck` (no evaluator run): it gives the typed run at the clock of the first step (`Typed.evalDeclT_of_typeCheck`). There is no
+bound on the numbers.
 
 * `lcnfCheckT p`: `checkAll` and `Typed.typeCheck` (`lcnfCheck` with the type check in place of
   the typed run, as `frontKFT` in `Middle/Headline/LcnfTotal.lean`).
-* `Overflow63N p`: `Overflow63` with `Prog.withNat` in place of `Prog.withSucc`
-  (`overflow63N_of_overflow63`). The program with the builtins `Nat.add`, … runs in `withNat`, not
-  in `withSucc` (whose builtins other than the successor are the 63-bit ones), so `Overflow63` is
-  not the overflow of a program that the checks with builtins accept.
-* `rootNat_or_overflow`: the typed run at some clock with value `n`, or `Overflow63N`.
+* `rootNat_of_run`: the typed run at some clock with value `n`.
 * `klSimB_soundT`, `klSimBN_soundT` (and the other checks through `soundT_of_runSound`): the
   soundness lemmas with `lcnfCheckT` in place of `lcnfCheck`; the conclusion is `lcnfCheck` and
-  `rootNat? = some n` of the program at the clock of the typed run (`fuelAt`), or `Overflow63N`.
+  `rootNat? = some n` of the program at the clock of the typed run (`fuelAt`).
 
-Counterparts: MetaRocq's `erases_correct` (typed source, `ErasureCorrectness.v`) for the use of the
-type check in place of a run; CertiRocq's `LambdaANF_to_LLVM_correct` (`LLVM_sim_exp.v`) for the
-disjunctive conclusion (out of memory there, `Overflow63N` here).
+Counterpart: MetaRocq's `erases_correct` (typed source, `ErasureCorrectness.v`) for the use of the
+type check in place of a run.
 -/
 
 open Lean Lean.Compiler.LCNF Erasure EraseProof
@@ -54,16 +47,10 @@ namespace Middle.HeadlineL
 /-- **`lcnfCheck` without the typed run**: the checks `checkAll` of `erase_lcnf_correct` and the type
 check `Typed.typeCheck` in place of `typedRunOkD`. -/
 def lcnfCheckT (p : LcnfProg) : Bool :=
-  LcnfProof.Checked.checkAll p.pc p.comps p.f && Typed.typeCheck (findConst p.pc.decls) p.comps
+  LcnfProof.Checked.checkAll p.pc p.comps p.f true && Typed.typeCheck (findConst p.pc.decls) p.comps
 
 /-- The program `p` at the clock `k` of the typed run. -/
 def fuelAt (p : LcnfProg) (k : Nat) : LcnfProg := { p with fuel := k }
-
-/-- **The 63-bit overflow, with the unbounded builtins**: the program runs with the unbounded `Nat`
-builtins and successor (`Prog.withNat`) and has no run with the 63-bit builtins `natPrims63` at
-any clock. -/
-def Overflow63N (p : LcnfProg) : Prop :=
-  (∃ fuel w, evalDecl p.prog.withNat fuel p.f = .ok w) ∧ ∀ fuel w, evalDecl p.prog fuel p.f ≠ .ok w
 
 /-! ## Runs with the unbounded successor are runs with the unbounded builtins -/
 
@@ -181,29 +168,20 @@ theorem runSound_klSimE : RunSound Middle.KlSim.klSimE := by
   · exact runSound_klSimBAT lenvE tb p n h hev
   · exact runSound_klSimBF lenvE tb p n h hev
 
-/-! ## The typed run or the overflow -/
+/-! ## The typed run -/
 
-/-- **The typed run at some clock, or the overflow**: for a program that passes the type check and
-whose root runs to `n` with the unbounded builtins, the typed run returns `n` at some clock, or the
-program has no 63-bit run (`Overflow63N`). -/
-theorem rootNat_or_overflow {p : LcnfProg} {n : Nat}
+/-- **The typed run at some clock**: for a program that passes the type check and
+whose root runs to `n`, the typed run returns `n` at some clock. -/
+theorem rootNat_of_run {p : LcnfProg} {n : Nat}
     (hT : Typed.typeCheck (findConst p.pc.decls) p.comps = true)
     (hrun : ∃ k, evalDecl p.prog.withNat k p.f = .ok (.nat n)) :
-    (∃ k, rootNat? (fuelAt p k) = some n) ∨ Overflow63N p := by
+    ∃ k, rootNat? (fuelAt p k) = some n := by
   obtain ⟨k, hk⟩ := hrun
-  by_cases hr : ∃ fuel w, evalDecl p.prog fuel p.f = .ok w
-  · obtain ⟨fuel, w, hw⟩ := hr
-    have hwT := Typed.evalDeclT_of_typeCheck hT hw
-    have hwN := Keq.evalDecl_ext (Keq.withNat_ext _ _) hw
-    have e1 := evalDecl_mono hwN (Nat.le_max_left fuel k)
-    have e2 := evalDecl_mono hk (Nat.le_max_right fuel k)
-    rw [e1] at e2
-    cases e2
-    refine .inl ⟨fuel, ?_⟩
-    unfold rootNat?
-    simp only [fuelAt]
-    rw [hwT]
-  · exact .inr ⟨⟨k, _, hk⟩, fun fuel w h => hr ⟨fuel, w, h⟩⟩
+  rw [Keq.progOfComps_withNat] at hk
+  refine ⟨k, ?_⟩
+  unfold rootNat?
+  simp only [fuelAt]
+  rw [Typed.evalDeclT_of_typeCheck hT hk]
 
 /-- `lcnfCheck` at the clock of the typed run. -/
 theorem lcnfCheck_fuelAt {p : LcnfProg} {k n : Nat} (hk : lcnfCheckT p = true)
@@ -217,38 +195,37 @@ theorem lcnfCheck_fuelAt {p : LcnfProg} {k n : Nat} (hk : lcnfCheckT p = true)
 
 /-- **The soundness of a check without the typed run**: from `lcnfCheckT`, the check and the kernel
 front's evaluation to the numeral of `n`, the program at some clock passes `lcnfCheck` and its
-typed run returns `n`, or the program overflows. -/
+typed run returns `n`. -/
 theorem soundT_of_runSound {chk : GlobalDeclarations → LBTerm → LcnfProg → Bool}
     (hs : RunSound chk) {lenvE : GlobalDeclarations} {tb : LBTerm} {p : LcnfProg}
     (hk : lcnfCheckT p = true) (h : chk lenvE tb p = true) {n : Nat}
     (hev : LBEval defaultFlags lenvE tb (LM.Init.numL natIndP' n)) :
-    (∃ k, lcnfCheck (fuelAt p k) = true ∧ rootNat? (fuelAt p k) = some n) ∨ Overflow63N p := by
+    ∃ k, lcnfCheck (fuelAt p k) = true ∧ rootNat? (fuelAt p k) = some n := by
   have hT : Typed.typeCheck (findConst p.pc.decls) p.comps = true := by
     simp only [lcnfCheckT, Bool.and_eq_true] at hk
     exact hk.2
-  rcases rootNat_or_overflow hT (hs lenvE tb p n h hev) with ⟨k, hr⟩ | ho
-  · exact .inl ⟨k, lcnfCheck_fuelAt hk hr, hr⟩
-  · exact .inr ho
+  obtain ⟨k, hr⟩ := rootNat_of_run hT (hs lenvE tb p n h hev)
+  exact ⟨k, lcnfCheck_fuelAt hk hr, hr⟩
 
 /-- **`klSimB_sound` without the typed run.** -/
 theorem klSimB_soundT {lenvE : GlobalDeclarations} {tb : LBTerm} {p : LcnfProg}
     (hk : lcnfCheckT p = true) (h : LcnfProof.KlSim.klSimB natIndP' lenvE tb p = true) {n : Nat}
     (hev : LBEval defaultFlags lenvE tb (LM.Init.numL natIndP' n)) :
-    (∃ k, lcnfCheck (fuelAt p k) = true ∧ rootNat? (fuelAt p k) = some n) ∨ Overflow63N p :=
+    ∃ k, lcnfCheck (fuelAt p k) = true ∧ rootNat? (fuelAt p k) = some n :=
   soundT_of_runSound runSound_klSimB hk h hev
 
 /-- **`klSimBN_sound` without the typed run.** -/
 theorem klSimBN_soundT {lenvE : GlobalDeclarations} {tb : LBTerm} {p : LcnfProg}
     (hk : lcnfCheckT p = true) (h : Middle.KlSim.klSimBN lenvE tb p = true) {n : Nat}
     (hev : LBEval defaultFlags lenvE tb (LM.Init.numL natIndP' n)) :
-    (∃ k, lcnfCheck (fuelAt p k) = true ∧ rootNat? (fuelAt p k) = some n) ∨ Overflow63N p :=
+    ∃ k, lcnfCheck (fuelAt p k) = true ∧ rootNat? (fuelAt p k) = some n :=
   soundT_of_runSound runSound_klSimBN hk h hev
 
 /-- **`klSimE_sound` without the typed run.** -/
 theorem klSimE_soundT {lenvE : GlobalDeclarations} {tb : LBTerm} {p : LcnfProg}
     (hk : lcnfCheckT p = true) (h : Middle.KlSim.klSimE lenvE tb p = true) {n : Nat}
     (hev : LBEval defaultFlags lenvE tb (LM.Init.numL natIndP' n)) :
-    (∃ k, lcnfCheck (fuelAt p k) = true ∧ rootNat? (fuelAt p k) = some n) ∨ Overflow63N p :=
+    ∃ k, lcnfCheck (fuelAt p k) = true ∧ rootNat? (fuelAt p k) = some n :=
   soundT_of_runSound runSound_klSimE hk h hev
 
 /-- `lcnfCheck` and the type check give `lcnfCheckT` (the typed run of `lcnfCheck` does not give

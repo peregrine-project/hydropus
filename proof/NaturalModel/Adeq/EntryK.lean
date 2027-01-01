@@ -159,7 +159,7 @@ theorem adeq_entryK {κ : ℕ → Cardinal.{u}} (hm : StrictMono κ)
     obtain ⟨⟨w, hw⟩, hall⟩ := adeq_struct hm hi hL hB hA A hty hfr hu
     obtain ⟨hv, hR⟩ := hall w hw
     have hfb : ρ.fl.with_constructor_as_block = false := by rw [hB.fl]; rfl
-    have hw' : LBEval ρ.fl ρ.lenv s w := by rw [← hs]; exact hw
+    have hw' : LBEval ρ.fl ρ.lenv s w := by rw [← hs, ← hB.plain.ev]; exact hw
     have h1 := ap_eval (np := np) hfb hw'
     obtain ⟨hc, hi', hb⟩ := alphaK_env hd hbn
     have hns : nm (keysB lenvE) (ap np s) = true := by

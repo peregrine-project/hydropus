@@ -60,8 +60,8 @@ theorem GrowsM.refl {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {�
 
 /-- **The environment facts of the `.machine` steps.** The program translates to a well-formed
 Metalean environment. The closure `decls` is a sub-environment of the program, closed under
-dependencies up to the values of the declarations that the configuration axiomatizes (`DepClosedA`,
-what `collectDepsMachine_spec` gives). Its block names are distinct, its declarations are in the
+dependencies up to the values that are not read, those of the declarations that the configuration axiomatizes and of the definitions with a
+compiled body (`DepClosedA` at `valueUnread`, what `collectDepsMachine_spec` gives). Its block names are distinct, its declarations are in the
 fragment `PhaseIDecl`, and the configuration removes no constructor argument if the closure contains
 an inductive type. The last two fields are conditions on the arities and the indices of its inductive
 types. -/
@@ -70,12 +70,19 @@ structure CoreEnvM {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ)
   prog : ProgEnv P ζ E B
   wf : EnvWF E
   sub : SubEnv decls P
-  deps : DepClosedA decls (axiomatized view cfg)
+  deps : DepClosedA decls (valueUnread view cfg)
   bn : BlockNamesInj decls
   phase : ∀ ci ∈ decls, PhaseIDecl view cfg decls ci
   irr : ∀ iv, (∃ ci ∈ decls, ci = .inductInfo iv) → cfg.remove_irrel_constr_args = false
   arity : ArityTypes decls
   idx : NoIndexFields decls
+
+/-- A scope of the `.machine` traversal: `Steps.ScopeOK` without the condition of route 6 (`Steps.Route6Ok`), since the fragment
+`Q` of the term says which recursors the `.machine` traversal erases. -/
+def ScopeOK (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) (S : Name → Prop) : Prop :=
+  ∀ c, S c → ∃ ci, findDecl decls c = some ci ∧
+    ∀ v, (TravFrame.declView view cfg ci).value? (allowOpaque := true) = some v →
+      IsThm ci = false → casesInfo? decls c = none → ∀ d, nameOccurs d v = true → S d
 
 /-- **The correctness of `visitExpr fuel e` at `.machine`**: `ExprSpec` with `ErasesM`,
 `ErasesDepsM`, `StateOKM`, `GrowsM`, and the fragment test `Q` of the term in place of

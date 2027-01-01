@@ -1,3 +1,4 @@
+import Middle.ComposeK.Iface18.CkptRun
 import Middle.ComposeK.Own.Gen
 
 /-! # The source value of `listMain_own 2`
@@ -11,7 +12,7 @@ open EraseProof EraseProof.Machine EraseProof.MachineEnv EraseProof.MachineEnv.D
 
 namespace Middle.ComposeK.Own
 
-open Middle.ComposeK.Iface15 Middle.ComposeK.Iface16 Middle.ComposeK.Iface17 Middle.ComposeK.Iface18
+open Middle.ComposeK.Iface15 Middle.ComposeK.Iface16 Middle.ComposeK.Iface18
 
 set_option Elab.async false
 

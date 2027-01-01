@@ -1,6 +1,6 @@
 import Middle.ComposeK.PrimBits.Gen
 import Middle.ComposeK.PrimBits.Src
-import Middle.ComposeK.PrimP1.OpTable
+import Middle.ComposeK.Iface18.CkptOps
 
 /-! # `bitsMain`: the environment is well-formed
 

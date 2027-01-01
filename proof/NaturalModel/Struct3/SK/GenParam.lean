@@ -99,7 +99,7 @@ theorem final_mkApps_ctor (c : Fin N) {ws : List LBTerm} (hws : ∀ w ∈ ws, Fi
   have hev := ev_mkApps_ctor c h2 (f := .construct iidG c.val List.nil) (args0 := List.nil)
     (.atom hat) (by simpa using hlen)
   simp only [List.nil_append] at hev
-  exact ⟨hev, fun _ hr => Test.LBEval.deterministic hr hev⟩
+  exact ⟨hev, fun _ hr => NaturalModel.SetModel.Real.Ev.det hr hev⟩
 
 theorem closedn_mkApps_ctor (c : Fin N) {ws : List LBTerm} (hws : ∀ w ∈ ws, closedn 0 w = true) :
     closedn 0 (mkApps (.construct iidG c.val List.nil) ws) = true :=
@@ -303,7 +303,7 @@ theorem real_ctorGen {n : Nat} {Γ : Ctx ζ 0 0 n} (hΓ : E[Γ] ⊢ ok) {c : Fin
     · obtain ⟨f, rfl⟩ := List.mem_ofFn.1 hw; exact (hvr f).1.1
     · obtain ⟨f, rfl⟩ := List.mem_ofFn.1 hw; exact (hvr f).1.2
   refine ⟨⟨_, hev⟩, fun r hr => ?_⟩
-  obtain rfl := Test.LBEval.deterministic hr hev
+  obtain rfl := NaturalModel.SetModel.Real.Ev.det hr hev
   refine ⟨hv, ?_⟩
   have hdec := decode_of_typ hE HS hΓ hT hγ
   have e : den E (MR hm hi (ρG N k)) H ν0 Γ (.ctor η 0 c ls ps fds recFds) γ =

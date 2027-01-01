@@ -10,7 +10,9 @@ import EraseProof.Machine.Iface2.OpTypes
 rejected. `envCheckD` is the check as a Boolean, the form of a premise; `gen_of_envCheckD` is all that the compiler theorems
 use of it, and holds for all lists.
 
-A parameter of `ks` below `SlowW.wOff` is a depth, one above it a budget: a check that fails at a large depth does not end.
+A parameter of `ks` below `SlowW.wOff` is a depth, one above it a budget: a check that fails at a large depth does not end. Above
+`SlowC.cOff` it is the budget of the checker `SlowC.recC`, which the driver uses: with the others the equations of `Nat.land` take
+minutes.
 
 Counterpart: none.
 -/
@@ -56,7 +58,8 @@ theorem gen_of_envCheckD{fs ks : List Nat} {s : FrontSrc} (h : envCheckD fs ks s
 declaration on `Char` compares `2 ^ 32` with its numeral; at 3000 it is refused in a minute, at 10000 it needs more than 10 GB. -/
 def driverFuels : List Nat := [300, 3000]
 
-/-- The parameters of the driver for the two checks. -/
-def driverParams : List Nat := [300, EraseProof.ProgModel.SlowW.wOff + 30000]
+/-- The parameters of the driver for the two checks: the checker `SlowC.recC` at two budgets, then the depth 300, which Lean's kernel can
+evaluate (`Hydropus/Theorem.lean`, `Hydropus/IO/InstanceData.lean`). -/
+def driverParams : List Nat := [EraseProof.ProgModel.SlowC.cOff + 3000, EraseProof.ProgModel.SlowC.cOff + 30000, 300]
 
 end EraseProof.MachineEnv.Lazy

@@ -1,4 +1,4 @@
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptGen
 import Middle.ComposeK.Iface18.Repl
 
 /-! # The environment of the small programs that compare: the literals

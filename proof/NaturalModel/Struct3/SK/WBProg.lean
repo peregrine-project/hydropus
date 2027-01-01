@@ -39,7 +39,7 @@ theorem ev_case_W {ind : InductiveId} {d : LBTerm} {c : Nat}
     (hb : ms[c]? = some b) (r : LBTerm) :
     Ev ρW (.case (ind, 0) d (brs0 ms)) r ↔ Ev ρW b r := by
   have hbr : (brs0 ms)[c]? = some ([], b) := by simp [brs0, hb]
-  unfold Ev at hd hdet ⊢
+  rw [show Ev ρW = LBEval ρW.fl ρW.lenv from rfl] at hd hdet ⊢
   constructor
   · intro h
     cases h with

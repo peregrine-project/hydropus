@@ -541,7 +541,7 @@ theorem evH_sound (hL : LamOK fb ρ) : ∀ {e : Lean.Expr} {v : HV}, evH e = som
       cases h
       obtain ⟨wf, h1, e1⟩ := ih1 hf
       obtain ⟨wa, h2, e2⟩ := ih2 ha
-      refine ⟨_, by simp only [lbH, h1, h2]; rfl, LBEval.beta e1 e2 ?_⟩
+      refine ⟨_, by simp only [lbH, h1, h2]; rfl, NaturalModel.SetModel.Real.Ev.beta e1 e2 ?_⟩
       have : csubst v.lb 0 (.bvar 0) = v.lb := by simp [csubst]
       rw [this]
       exact v.lb_ev hL
@@ -549,14 +549,14 @@ theorem evH_sound (hL : LamOK fb ρ) : ∀ {e : Lean.Expr} {v : HV}, evH e = som
       cases h
       obtain ⟨wf, h1, e1⟩ := ih1 hf
       obtain ⟨wa, h2, e2⟩ := ih2 ha
-      refine ⟨_, by simp only [lbH, h1, h2]; rfl, LBEval.beta e1 e2 ?_⟩
+      refine ⟨_, by simp only [lbH, h1, h2]; rfl, NaturalModel.SetModel.Real.Ev.beta e1 e2 ?_⟩
       rw [TargetSubst.csubst_closedn _ _ 0 0 (lastL_closed n) (Nat.le_refl _)]
       exact (HV.last n).lb_ev hL
     · rename_i u hf ha
       cases h
       obtain ⟨wf, h1, e1⟩ := ih1 hf
       obtain ⟨wa, h2, e2⟩ := ih2 ha
-      exact ⟨_, by simp only [lbH, h1, h2]; rfl, LBEval.box e1 e2⟩
+      exact ⟨_, by simp only [lbH, h1, h2]; rfl, NaturalModel.SetModel.Real.Ev.box e1 e2⟩
     · cases h
   | _ => intro v h; simp [evH] at h
 

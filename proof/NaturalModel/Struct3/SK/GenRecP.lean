@@ -321,7 +321,7 @@ theorem ev_recGP (c : Fin N) {m : LBTerm} {ws : Fin (k c) → LBTerm} {rs : Fin 
       (lams (N' + 1 + 1) (mkApps (.bvar (N' + 1 - 1 - c))
         (List.ofFn ws ++ List.ofFn rs ++ List.ofFn (ihMidP (N' + 1) (ar c) rs)))) := by
     obtain ⟨_, hcp⟩ := ctorIsProp_GX (ρ := ρ) (iid := iid) (k := fun c => k c + j c) c
-    refine LBEval.iota (by rw [hρ.h.fl]; rfl) hmv hcp hbr (by simp) (by simp) ?_
+    refine NaturalModel.SetModel.Real.Ev.iota (by rw [hρ.h.fl]; rfl) hmv hcp hbr (by simp) (by simp) ?_
     rw [iotaRed, List.drop_zero, substl_bodyP c ws rs hws hrs]
     exact .atom rfl
   have hl : (recGPI iid (N' + 1) k j ar :: List.ofFn vs) =

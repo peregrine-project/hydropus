@@ -862,18 +862,13 @@ continuation's simulation `ErasesSim2`. -/
 theorem unfold_sim2 (henv : ProgEnv P ζ E B) (hE : EnvWF E) (hsub : SubEnv σ.decls P)
     (hmono : ∀ tb vb, LBEval defaultFlags lenv tb vb → LBEval defaultFlags lenvI tb vb)
     {c : Name} {d : DefinitionVal} {us : List Level} {pre v : Expr} {as vs : List Expr}
-    {as'' : List LBTerm} {x : FVarId} {b : LBTerm} {t₁ : Metalean.Expr ζ lps.length 0}
-    {hd : LBTerm}
+    {as'' : List LBTerm} {ms : List (FixMember ζ lps.length)} {i : Nat} {hd : LBTerm}
     (hc : findDecl σ.decls c = some (.defnInfo d)) (hco : σ.casesOn? c = none)
     (hat : σ.isAtom c = false) (hax : σ.axiomatized (.defnInfo d) = false)
     (hrp : σ.recPre? (.defnInfo d) = some pre) (hpos : 0 < lamArity pre)
-    (hca : ConstAt c (d.levelParams.map .param) pre)
-    (hp : ∃ p : Metalean.Expr ζ d.levelParams.length 0, TrM E B d.levelParams .nil [] pre p)
-    (ht₁ : TrM E B lps .nil [] (.const c us) t₁)
-    (hbody : Erases E B lps σ .nil [(some x, .vfix t₁)] (Pure.instLevels d.levelParams us pre) b)
-    (hcl : closedn 1 (toBvar x 0 b) = true) (hfv : ∀ y, hasFVar y (toBvar x 0 b) = false)
-    (hhd : LBEval defaultFlags lenvI hd (.fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0))
-    (hdF : ErasesDeps E B σ lenv (.fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0))
+    (hBk : BlockErases E B lps σ d.levelParams us c ms i)
+    (hhd : LBEval defaultFlags lenvI hd (.fix (fixDefs ms) i))
+    (hdF : ErasesDeps E B σ lenv (.fix (fixDefs ms) i))
     (hne : as ≠ []) (hlen' : as.length = vs.length) (hlen'' : as.length = as''.length)
     (harg : ∀ (i : Nat) a w a', as[i]? = some a → vs[i]? = some w → as''[i]? = some a' →
       ∃ z, Erases E B lps σ .nil [] w z ∧ LBEval defaultFlags lenv a' z)
@@ -885,34 +880,8 @@ theorem unfold_sim2 (henv : ProgEnv P ζ E B) (hE : EnvWF E) (hsub : SubEnv σ.d
       (mkAppN (Pure.instLevels d.levelParams us pre) vs.toArray) v) :
     ∃ vb, Erases E B lps σ .nil [] v vb ∧ ErasesDeps E B σ lenv vb ∧
       LBEval defaultFlags lenvI (mkApps hd as'') vb := by
-  obtain ⟨η, hB, -⟩ := henv.lookup_def (SrcDefeq.findDecl_sub hsub hc)
-  obtain ⟨ls₁, rfl, hls⟩ := SrcDefeq.trM_const_inv' hB ht₁
-  obtain ⟨p, hpT⟩ := hp
-  have hmem := (findDecl_eq_some (SrcDefeq.findDecl_sub hsub hc)).1
-  have hnd : d.levelParams.Nodup := henv.levelParams_nodup hmem
-  have hlu : us.length = d.levelParams.length :=
-    RelLevels.TrM.lvlOK henv hE hsub ht₁ _ hc (.inr (.inl ⟨_, rfl⟩))
-  -- the body with the fixpoint substituted for the fix variable
-  set F : LBTerm := .fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0 with hFdef
-  have hcF : ∀ {n : Nat} (Γ : Metalean.Ctx ζ lps.length 0 n) (Δ : MLCtx ζ lps.length n),
-      Erases E B lps σ Γ Δ (.const c us) F := fun _ _ =>
-    .constFix hc rfl hco hat hax hrp hca ⟨p, hpT⟩ (.const hB hls) hbody hcl hfv
-  have hfvpre : FVarsIn (fun _ => False) pre :=
-    AbsFV.FVarsIn.mono (fun _ h => by simp [MLCtx.findF] at h) hpT.fvarsIn
-  have he' : FVarsIn (· ≠ x) (Pure.instLevels d.levelParams us pre) :=
-    AbsFV.FVarsIn_instLevels _ _ (AbsFV.FVarsIn.mono (fun _ h => h.elim) hfvpre)
-  have htp : TrM E B lps .nil [(some x, .vfix (.const η ls₁))]
-      (Pure.instLevels d.levelParams us pre) (p{ls₁}) := by
-    have := TrM.instL hls hpT
-    exact TrM.dropF (by simpa [MLCtx.instL] using this) (drop_nil x _) he'
-  have hcl0 : closedn 0 b = true := by simpa using Erases.closed htp hbody
-  have hFcl : closedn 0 F = true := by simp [hFdef, closedn, closednD, hcl]
-  have hx : MLCtx.findFix ([(some x, .vfix (.const η ls₁))] : MLCtx ζ lps.length 0) x =
-      some (.const η ls₁) := by
-    simp [MLCtx.findFix, MLDecl.fixVal?, (fvarId_beq_iff x x).mpr rfl]
-  have hsubst := Erases.fixSubst hFcl (fun c ci h => (AbsFV.closed_types henv hsub c ci h).2)
-    (fun Γ Δ c' us' h => TrM.const_head henv hB h) hcF hbody hx (drop_single x _)
-    he' (ConstAt_instLevels hnd hlu hca) hcl0
+  -- the body with the fixpoints of the block substituted for the fix variables
+  obtain ⟨G, hsubst, hcu, hGd, -⟩ := hBk.start henv hE hsub hc hco hat hax hrp
   -- the arguments' values
   have hstep : ∀ i, i < as.length → ∃ z, ∀ a w a', as[i]? = some a → vs[i]? = some w →
       as''[i]? = some a' → Erases E B lps σ .nil [] w z ∧ LBEval defaultFlags lenv a' z := by
@@ -949,12 +918,8 @@ theorem unfold_sim2 (henv : ProgEnv P ζ E B) (hE : EnvWF E) (hsub : SubEnv σ.d
     rw [hlam] at h
     cases h
   have herb := erases_apps hvs hfn hsubst
-  have hdbody : ErasesDeps E B σ lenv (toBvar x 0 b) := by
-    have hdF' : ErasesDeps E B σ lenv (.fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0) := hdF
-    cases hdF' with
-    | fix h => exact h _ (List.mem_singleton_self _)
-  have hdeps : ErasesDeps E B σ lenv (mkApps (csubst F 0 (toBvar x 0 b)) avs) := by
-    refine ErasesDeps.mkApps_iff.2 ⟨ErasesDeps.csubst hdF hdbody, fun z hz => ?_⟩
+  have hdeps : ErasesDeps E B σ lenv (mkApps G avs) := by
+    refine ErasesDeps.mkApps_iff.2 ⟨hGd hdF, fun z hz => ?_⟩
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hz
     obtain ⟨-, a', -, ha', -, hev⟩ := hget i _ (List.getElem?_eq_getElem hi)
     exact ErasesDeps.eval (hdas a' (List.mem_of_getElem? ha')) hev
@@ -974,9 +939,9 @@ theorem unfold_sim2 (henv : ProgEnv P ζ E B) (hE : EnvWF E) (hsub : SubEnv σ.d
   have hevI : List.Forall₂ (fun a' z => LBEval defaultFlags lenvI a' z ∧ LBFixed z)
       (a₁ :: rest'') (av₁ :: rest) := List.Forall₂.imp (fun _ _ h => ⟨hmono _ _ h.1, h.2⟩) hev
   obtain ⟨⟨hev₁, -⟩, -⟩ := List.forall₂_cons.1 hevI
-  have hfix : ∀ f', LBEval defaultFlags lenvI (.app (csubst F 0 (toBvar x 0 b)) av₁) f' →
+  have hfix : ∀ f', LBEval defaultFlags lenvI (.app G av₁) f' →
       LBEval defaultFlags lenvI (.app hd av₁) f' := fun f' h =>
-    LBEval.fix (argsv := []) rfl hhd (RecEval.LBEval.self hev₁) rfl h
+    LBEval.fix (argsv := []) rfl hhd (RecEval.LBEval.self hev₁) hcu h
   have h1 := RecEval.eval_mkApps_head hfix rest vb hevb
   exact RecEval.eval_args_replace hevI [] vb h1
 
@@ -1034,7 +999,7 @@ theorem erases_correct_deltaRecT (henv : ProgEnv P ζ E B) (hE : EnvWF E)
         ∃ z, Erases E B lps σ .nil [] w z ∧ LBEval defaultFlags lenv a' z :=
       fun i a w a' ha hw ha' => harg i a w a' ha hw (forall₂_getElem? hall i a a' ha ha')
         (hdas a' (List.mem_of_getElem? ha'))
-    rcases head_inv hc hco hrp hhd with ⟨rfl, -⟩ | rfl | ⟨x, b, t₁, rfl, hca, hp, ht₁, hbody, hcl, hfv⟩
+    rcases head_inv hc hco hrp hhd with ⟨rfl, -⟩ | rfl | ⟨ms, i, rfl, hBk⟩
     · exact absurd rfl hnb
     · -- the λ□ constant: its declaration is the fixpoint, at the definition's level parameters
       generalize hk : toKername c = kn at hdh
@@ -1045,31 +1010,14 @@ theorem erases_correct_deltaRecT (henv : ProgEnv P ζ E B) (hE : EnvWF E)
       cases hfd₂
       simp only [ErasesDecl, ConstantInfo.value?] at hdecl
       rcases hdecl with ⟨hax', -⟩ | ⟨-, hrp', -⟩ |
-        ⟨-, pre', x, b₀, t₀, hrp', hcb, hca, hp, ht₀, hb₀, hcl, hfv⟩
+        ⟨-, pre', ms, i, m, -, hcb, hFB, hi, hm, hb₀, hcl, hfv⟩
       · rw [hax] at hax'; cases hax'
       · rw [hrp] at hrp'; cases hrp'
-      rw [hrp] at hrp'; cases hrp'
-      obtain ⟨ls, rfl, hls⟩ := SrcDefeq.trM_const_inv' hB hth
-      obtain ⟨p, hpT⟩ := hp
-      have hnd : d.levelParams.Nodup :=
-        henv.levelParams_nodup (findDecl_eq_some (SrcDefeq.findDecl_sub hsub hc)).1
-      have hlu : us.length = d.levelParams.length :=
-        RelLevels.TrM.lvlOK henv hE hsub hth _ hc (.inr (.inl ⟨_, rfl⟩))
-      have hname : (ConstantInfo.defnInfo d).name = c := (findDecl_eq_some hc).2
-      rw [hname] at hca ht₀ hcb
-      obtain ⟨t₀', rfl⟩ : ∃ t₀' : Metalean.Expr ζ d.levelParams.length 0, t₀' = t₀ := ⟨t₀, rfl⟩
-      have ht₁ : TrM E B lps .nil [] (.const c us) (t₀'{ls}) := by
-        have := TrM.instL hls ht₀
-        simpa [MLCtx.instL, Pure.instLevels, ConstantInfo.levelParams, ConstantInfo.toConstantVal,
-          map_param_instLevel hnd hlu] using this
-      have hb₁ := RelLevels.Erases.instL_gen henv hE hsub hls hb₀
-        (RelLevels.TrM.lvlOK henv hE hsub hpT)
-      have hb₁' : Erases E B lps σ .nil [(some x, .vfix (t₀'{ls}))]
-          (Pure.instLevels d.levelParams us pre) b₀ := hb₁
-      exact unfold_sim2 henv hE hsub hmono hc hco hat hax hrp hpos hca ⟨p, hpT⟩ ht₁ hb₁'
-        hcl hfv (hmono _ _ (.delta hl hcb (.atom rfl))) (hbody _ hcb) hne hlen' hlen'' harg' hdas
-        ht₃ hd₃.right ihb
-    · exact unfold_sim2 henv hE hsub hmono hc hco hat hax hrp hpos hca hp ht₁ hbody hcl hfv
+      obtain ⟨ms', e, hBk⟩ := BlockErases.of_decl henv hE hsub hc hth hFB hi hm hb₀ hcl hfv
+      have hcb := hcb.trans (congrArg (fun l => some (LBTerm.fix l i)) e.symm)
+      exact unfold_sim2 henv hE hsub hmono hc hco hat hax hrp hpos hBk (hmono _ _ (.delta hl hcb (.atom rfl))) (hbody _ hcb)
+        hne hlen' hlen'' harg' hdas ht₃ hd₃.right ihb
+    · exact unfold_sim2 henv hE hsub hmono hc hco hat hax hrp hpos hBk
         (.atom rfl) hdh hne hlen' hlen'' harg' hdas ht₃ hd₃.right ihb
   · -- `□` after an erasable prefix: the spine is erasable, and so is its value
     have hwhole : ErasableS E B lps .nil [] (mkAppN (.const c us) as.toArray) := by

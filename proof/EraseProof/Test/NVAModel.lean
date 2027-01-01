@@ -424,7 +424,7 @@ theorem tr_casesOnVal : TrM E3 B3 [`u] .nil [] casesOnVal (casesOnValM n3) := by
   exact trM_eq h (by simp only [casesOnValM]; arsx [minsCO, MLDecl.wk, MLDecl.denote]; all_goals (refine ⟨?_, ?_⟩ <;> rfl))
 
 theorem henv4 : ProgEnv (.defnInfo Nat_casesOn :: P3) ζ4 E4 B4 :=
-  ProgEnv.defn henv3 (by decide) (by decide) rfl rfl tr_casesOnTy tr_casesOnVal
+  ProgEnv.defn1 henv3 (by decide) (by decide) rfl rfl tr_casesOnTy tr_casesOnVal
 
 /-! ### `Nat.below` in `E4`/`B4` -/
 
@@ -468,7 +468,7 @@ theorem tr_belowVal : TrM E4 B4 [`u] .nil [] belowVal (belowValM pu4 pp4 n4) := 
   exact trM_eq h (by simp only [belowValM]; arsx [blMinS, MLDecl.wk, MLDecl.denote]; all_goals (refine ⟨?_, ?_⟩ <;> rfl))
 
 theorem henv5 : ProgEnv (.defnInfo Nat_below :: .defnInfo Nat_casesOn :: P3) ζ5 E5 B5 :=
-  ProgEnv.defn henv4 (by decide) (by decide) rfl rfl tr_belowTy tr_belowVal
+  ProgEnv.defn1 henv4 (by decide) (by decide) rfl rfl tr_belowTy tr_belowVal
 
 /-! ### `Nat.brecOn.go` in `E5`/`B5` -/
 
@@ -553,7 +553,7 @@ theorem tr_goVal : TrM E5 B5 [`u] .nil [] goVal (goValM pu5 pp5 n5 bl5) := by
 
 theorem henv6 : ProgEnv (.defnInfo Nat_brecOn_go :: .defnInfo Nat_below :: .defnInfo Nat_casesOn :: P3)
     ζ6 E6 B6 :=
-  ProgEnv.defn henv5 (by decide) (by decide) rfl rfl tr_goTy tr_goVal
+  ProgEnv.defn1 henv5 (by decide) (by decide) rfl rfl tr_goTy tr_goVal
 
 /-! ### `Nat.brecOn` in `E6`/`B6` -/
 
@@ -588,7 +588,7 @@ theorem tr_brecOnVal : TrM E6 B6 [`u] .nil [] brecOnVal (brecOnValM pp6 n6 bl6 g
 
 theorem henv7 : ProgEnv (.defnInfo Nat_brecOn :: .defnInfo Nat_brecOn_go :: .defnInfo Nat_below ::
     .defnInfo Nat_casesOn :: P3) ζ7 E7 B7 :=
-  ProgEnv.defn henv6 (by decide) (by decide) rfl rfl tr_brecOnTy tr_brecOnVal
+  ProgEnv.defn1 henv6 (by decide) (by decide) rfl rfl tr_brecOnTy tr_brecOnVal
 
 
 /-! ### `Nat.add.match_1` in `E7`/`B7` -/
@@ -628,7 +628,7 @@ theorem tr_matchVal : TrM E7 B7 [`u_1] .nil [] matchVal (matchValM n7 c7) :=
 
 theorem henv8 : ProgEnv (.defnInfo match_def :: .defnInfo Nat_brecOn :: .defnInfo Nat_brecOn_go ::
     .defnInfo Nat_below :: .defnInfo Nat_casesOn :: P3) ζ8 E8 B8 :=
-  ProgEnv.defn henv7 (by decide) (by decide) rfl rfl tr_matchTy tr_matchVal
+  ProgEnv.defn1 henv7 (by decide) (by decide) rfl rfl tr_matchTy tr_matchVal
 
 /-! ### `Nat.add._f` in `E8`/`B8` -/
 
@@ -704,7 +704,7 @@ theorem tr_fVal : TrM E8 B8 [] .nil [] fVal (fValM pp8 n8 bl8 m8) := by
 
 theorem henv9 : ProgEnv (.defnInfo add_f :: .defnInfo match_def :: .defnInfo Nat_brecOn ::
     .defnInfo Nat_brecOn_go :: .defnInfo Nat_below :: .defnInfo Nat_casesOn :: P3) ζ9 E9 B9 :=
-  ProgEnv.defn henv8 (by decide) (by decide) rfl rfl tr_fTy tr_fVal
+  ProgEnv.defn1 henv8 (by decide) (by decide) rfl rfl tr_fTy tr_fVal
 
 /-! ### `Nat.add` in `E9`/`B9` -/
 
@@ -729,7 +729,7 @@ theorem tr_addVal : TrM E9 B9 [] .nil [] addVal (addValM n9 br9 f9) :=
 theorem henv10 : ProgEnv (.defnInfo add_def :: .defnInfo add_f :: .defnInfo match_def ::
     .defnInfo Nat_brecOn :: .defnInfo Nat_brecOn_go :: .defnInfo Nat_below ::
     .defnInfo Nat_casesOn :: P3) ζ10 E10 B10 :=
-  ProgEnv.defn henv9 (by decide) (by decide) rfl rfl tr_addTy tr_addVal
+  ProgEnv.defn1 henv9 (by decide) (by decide) rfl rfl tr_addTy tr_addVal
 
 /-! ## The block of `OfNat` in `E11`/`B11` -/
 
@@ -895,7 +895,7 @@ theorem tr_ofNatVal : TrM E11 B11 [`u] .nil [] ofNatVal (ofNatValM n11 o11) := b
 
 theorem henv12 : ProgEnv (.defnInfo ofNat_def :: IndBlock.decls IsOf CsOf RsOf ++ P10) ζ12 E12
     B12 :=
-  ProgEnv.defn henv11 (by decide) (by decide) rfl rfl tr_ofNatTy tr_ofNatVal
+  ProgEnv.defn1 henv11 (by decide) (by decide) rfl rfl tr_ofNatTy tr_ofNatVal
 
 /-! ## `instOfNatNat` in `E12`/`B12` -/
 
@@ -910,7 +910,7 @@ theorem tr_instVal : TrM E12 B12 [] .nil [] instVal (instValM n12 o12) :=
   TrM.lam (tr_N B12_N) (tr_OfMk B12_Omk rfl (tr_N B12_N) (TrM.bvar rfl) (TrM.bvar rfl))
 
 theorem henv13 : ProgEnv P ζ13 E13 B13 :=
-  ProgEnv.defn henv12 (by decide) (by decide) rfl rfl tr_instTy tr_instVal
+  ProgEnv.defn1 henv12 (by decide) (by decide) rfl rfl tr_instTy tr_instVal
 
 /-! ## The erased term `Nat.add 2 3` in `E13`/`B13` -/
 

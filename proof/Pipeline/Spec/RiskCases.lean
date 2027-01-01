@@ -63,23 +63,6 @@ theorem erasesM_app2_inv {c : Name} {us : List Level} {a b : Lean.Expr} {tb : LB
     · cases he'
   · cases he
 
-/-- The unary counterpart of `erasesM_app2_inv`. -/
-theorem erasesM_app1_inv {c : Name} {us : List Level} {a : Lean.Expr} {tb : LBTerm}
-    (hP : PlainC σ c) (hne1 : ¬ ErasableS E B lps .nil List.nil (.app (.const c us) a))
-    (hne0 : ¬ ErasableS E B lps .nil List.nil (.const c us))
-    (h : ErasesM E B lps σ .nil List.nil (.app (.const c us) a) tb) :
-    ∃ a', tb = .app (.const (toKername c)) a' ∧ ErasesM E B lps σ .nil List.nil a a' := by
-  rcases ErasesM.plain_inv hP rfl findFix_nil h with ⟨-, hb⟩ | ⟨g, y, g', y', he', rfl, hg, hy⟩ |
-    ⟨_, he', -⟩
-  · exact absurd hb hne1
-  · cases he'
-    rcases ErasesM.plain_inv hP rfl findFix_nil hg with ⟨-, hb⟩ | ⟨_, _, _, _, he'', -⟩ |
-      ⟨_, _, rfl⟩
-    · exact absurd hb hne0
-    · cases he''
-    · exact ⟨y', rfl, hy⟩
-  · cases he'
-
 theorem kernelOp_add : kernelOp? ``Nat.add = some opAdd := rfl
 theorem kernelOp_shiftLeft : kernelOp? ``Nat.shiftLeft = some opShiftLeft := rfl
 
@@ -114,35 +97,6 @@ theorem erasesM_case_lit (hT : TablePlain σ) (hN : NatNotErasable E B lps)
     · have := Nat.mod_lt k (show 0 < 2 ^ natLimbBits by decide)
       rw [natLimbBits] at this ⊢; omega
   · exact Middle.LBoxNat.enc_self k
-
-/-- **The binary kernel operation** (`SrcEvalM.kernelOp`, arity 2): from the number form of the
-induction hypotheses on the arguments, the erasure of the application evaluates to the
-operation's λ□ result. -/
-theorem erasesM_case_kernelOp2 (hT : TablePlain σ) (hN : NatNotErasable E B lps) {c : Name}
-    {us : List Level} {op : NatOp} {a b : Lean.Expr} {x y : Nat} {tb : LBTerm}
-    (hk : kernelOp? c = some op) (har : op.ar = 2)
-    (hax : lookupConst lenv (toKername c) = some ⟨none⟩) (hna : NatExpr a) (hnb : NatExpr b)
-    (h : ErasesM E B lps σ .nil List.nil (mkApp2 (.const c us) a b) tb)
-    (iha : ∀ ta, ErasesM E B lps σ .nil List.nil a ta → LBEvalS RNatS defaultFlags lenv ta (enc x))
-    (ihb : ∀ tb', ErasesM E B lps σ .nil List.nil b tb' →
-      LBEvalS RNatS defaultFlags lenv tb' (enc y)) :
-    LBEvalS RNatS defaultFlags lenv tb (op.f ([x, y])).toLB := by
-  have n0 : NatExpr (.const c us) := .const us hk
-  obtain ⟨a', b', rfl, ha, hb⟩ := erasesM_app2_inv (hT _ _ hk) (hN _ (.app (.app n0 hna) hnb))
-    (hN _ (.app n0 hna)) (hN _ n0) h
-  exact evalS_kernelOp2 hk har hax (iha _ ha) (ihb _ hb)
-
-/-- **The unary kernel operation** (`Nat.log2`). -/
-theorem erasesM_case_kernelOp1 (hT : TablePlain σ) (hN : NatNotErasable E B lps) {c : Name}
-    {us : List Level} {op : NatOp} {a : Lean.Expr} {x : Nat} {tb : LBTerm}
-    (hk : kernelOp? c = some op) (har : op.ar = 1)
-    (hax : lookupConst lenv (toKername c) = some ⟨none⟩) (hna : NatExpr a)
-    (h : ErasesM E B lps σ .nil List.nil (.app (.const c us) a) tb)
-    (iha : ∀ ta, ErasesM E B lps σ .nil List.nil a ta → LBEvalS RNatS defaultFlags lenv ta (enc x)) :
-    LBEvalS RNatS defaultFlags lenv tb (op.f ([x])).toLB := by
-  have n0 : NatExpr (.const c us) := .const us hk
-  obtain ⟨a', rfl, ha⟩ := erasesM_app1_inv (hT _ _ hk) (hN _ (.app n0 hna)) (hN _ n0) h
-  exact evalS_kernelOp1 hk har hax (iha _ ha)
 
 /-- The source value of a number result erases to its λ□ result. -/
 theorem erasesM_res_nat {m : Nat} {v : Lean.Expr} (hv : resExpr (.nat m) = some v) :

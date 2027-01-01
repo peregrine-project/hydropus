@@ -1,5 +1,5 @@
 import EraseProof.Machine.Iface6.CtorZSNR
-import EraseProof.Machine.Iface8.MutEnvA
+import EraseProof.Machine.Iface9.MutualBlockA
 
 /-!
 # The step of the traversal at a declaration, from `MutEnvMRA`
@@ -11,7 +11,7 @@ axiomatized. `MutEnvMRA` exempts exactly the axiomatized names, hence its condit
 * `visitMutualNR_valueA`, `visitMutualNR_fixA`: the value branch and the fixpoint branch, with the
   condition on the value or pre-definition that is read as a premise;
 * `stay_value_of_orderedP`, `stay_pre_of_orderedP`: erasing the value or the pre-definition of a
-  constant does not register the constant, from the order of the program and `PreDefsOK`;
+  constant does not register the constant, from the order of the program and `PreDefsB`;
 * `mutualSpecNR_of_orderedA`, `mutDeclStepNR_axA`: the step at a declaration, from `MutEnvMRA`.
 
 Counterpart: MetaRocq's `erase_global_deps` (`MR E/ErasureFunction.v:1602`) and the case of a
@@ -70,7 +70,8 @@ theorem visitMutualNR_valueA (hG : CoreEnvM E B P decls view cfg) (hinj : Kernam
     | _ => rfl
   have hall : ci.all.length = 1 := by
     cases hv : ci.value? (allowOpaque := true) with
-    | some v => rw [(NonRec.ProgEnv.scoped hG.prog hmP hv).1]; rfl
+    | some v =>
+      rw [(NonRec.ProgEnv.scoped hG.prog hmP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv).1]; rfl
     | none =>
       rcases hem with hem | ⟨q, rfl, -⟩
       · cases ci <;> simp_all [ConstantInfo.value?, EmitsConst, ConstantInfo.all]
@@ -84,7 +85,7 @@ theorem visitMutualNR_valueA (hG : CoreEnvM E B P decls view cfg) (hinj : Kernam
         ps.next ≤ ps'.next ∧ ∃ kn, st'.constants[c]? = some kn := by
     intro sd hcd hid hgd hax hrun
     obtain ⟨st'', hrun'', hc'', hok'', hext''⟩ :=
-      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hax
+      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hall hax
     rw [hrun''] at hrun
     cases hrun
     exact ⟨hok'', by rw [← hgd]; exact hext'', Nat.le_refl _,
@@ -169,7 +170,7 @@ theorem visitMutualNR_valueA (hG : CoreEnvM E B P decls view cfg) (hinj : Kernam
       first
         | (simp [axiomatized, hall, hname, hie, hext]; done)
         | (simp [axiomatized, hall, hname, hie, hext]; rfl)
-    have hnr := isRecursiveDecl_false hG.prog hciP hv
+    have hnr := isRecursiveDecl_false hG.prog hciP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv
     have hval : ci.value! (allowOpaque := true) = v := by cases ci <;> cases hv <;> rfl
     have hno : name_occurs (m := PureM) c v = false := by
       rw [name_occurs_eq]
@@ -225,7 +226,7 @@ theorem visitMutualNR_valueA (hG : CoreEnvM E B P decls view cfg) (hinj : Kernam
       unfold ErasesDeclMR
       rw [hv]
       exact .inr (.inl ⟨hax, hpd, t, rfl, her⟩)
-    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hinj hci hnb hnew₂ hcr hd fun b hb => by
+    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hinj hci hnb hnew₂ hcr (.of_eq hci hall) hd fun b hb => by
       cases hb
       refine ⟨hdeps, by simpa using ErasesM.closed htr her.toM, fun x => ?_⟩
       cases hx : hasFVar x t
@@ -242,13 +243,13 @@ theorem visitMutualNR_valueA (hG : CoreEnvM E B P decls view cfg) (hinj : Kernam
 premise `hread` is the read of the pre-definition of `c`. Counterpart: the case of a fixpoint
 (MetaRocq's `tFix`) of MetaRocq's `erase` (`MR E/ErasureFunction.v:1022`). -/
 theorem visitMutualNR_fixA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr → Prop}
-    (hinj : KernameInj decls) (hpre : PreDefsOK E B view cfg P)
+    (hinj : KernameInj decls) (hpre : PreDefsB E B view cfg P)
     (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg) {fuel : Nat}
     {R : ErasureState → Option (Erasure.AssocMap Name FVarId) → Prop}
     (ih : ∀ e, ExprSpecNR E B view cfg decls R Q fuel e) {c : Name} {ci : ConstantInfo}
     {p : Lean.Expr} {st st' : ErasureState} {tc : TravCtx} {ps ps' : PureState}
     (hcfg : tc.config = cfg)
-    (hci : findDecl decls c = some ci)
+    (hci : findDecl decls c = some ci) (hone : ci.all = [c])
     (hp : preDef? view cfg ci = some p)
     (hread : FVarsIn (fun _ => False) p ∧ Q p ∧ FrameM.MachineFreeM cfg p)
     (hok : StateOKMX E B (evalEnvOf view cfg decls) st)
@@ -272,8 +273,7 @@ theorem visitMutualNR_fixA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
   have hciP := SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hci
   obtain ⟨hmP, hname⟩ := findDecl_eq_some hciP
   have hnb : KnNotBlock (evalEnvOf view cfg decls) c := knNotBlock_of_emits hG.bn hci rfl
-  have hall : d.all = [c] := by
-    rw [← hname]; exact (NonRec.ProgEnv.scoped hG.prog hmP (v := d.value) rfl).1
+  have hall : d.all = [c] := hone
   have hocclam : nameOccurs d.name p = true ∧ p.isLambda = true := by
     simp only [preDef?] at hp
     split at hp
@@ -290,8 +290,8 @@ theorem visitMutualNR_fixA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
   have hlen : (ConstantInfo.defnInfo d).all.length = 1 := by
     rw [show (ConstantInfo.defnInfo d).all = d.all from rfl, hall]; rfl
   obtain ⟨hpcl, hpq, hpmf⟩ := hread
-  obtain ⟨P₁, P₀, hsplit⟩ := List.append_of_mem hmP
-  obtain ⟨-, hcat, pM, TM, hptr, -, hpty⟩ := hpre P₁ _ P₀ p hsplit hp
+  obtain ⟨hself, -, P₁, P₀, -, -, -, hcatA, pM, TM, hptr, -, hpty⟩ := hpre.pre _ hmP p hp
+  have hcat := hcatA _ hself
   obtain ⟨η, hBc, -⟩ := ProgEnv.lookup_def hG.prog hciP
   obtain ⟨-, -, -, tf, -, htf, -⟩ := ProgEnv.lookup hG.prog hG.wf hciP
   have hdv : TravFrame.declView view cfg (.defnInfo d) = .defnInfo { d with value := p } := by
@@ -306,7 +306,7 @@ theorem visitMutualNR_fixA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
         ps.next ≤ ps'.next ∧ ∃ kn, st'.constants[c]? = some kn := by
     intro sd hcd hid hgd hax hrun
     obtain ⟨st'', hrun'', hc'', hok'', hext''⟩ :=
-      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr
+      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hlen
         (.inr hax)
     rw [hrun''] at hrun
     cases hrun
@@ -475,8 +475,7 @@ theorem visitMutualNR_fixA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
         (List.cons (some (pureFVar ps.next), MLDecl.vfix tf) List.nil) p pM :=
       hptr.mono ⟨fun _ _ h => (nomatch h), fun _ _ h => (nomatch h)⟩
     have hcat' : ConstAt c ((ConstantInfo.defnInfo d).levelParams.map .param) p := by
-      obtain ⟨P₁, P₀, hsp⟩ := List.append_of_mem hmP
-      have := (hpre _ _ _ _ hsp hp).2.1
+      have := hcat
       rwa [hname] at this
     have hfix : FixUs (⟨tc.lctx, List.nil, some (Erasure.AssocMap.ofList [(c, pureFVar ps.next)]),
         tc.config, c⟩ : TravCtx) (ConstantInfo.defnInfo d).levelParams p := by
@@ -511,9 +510,8 @@ theorem visitMutualNR_fixA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
         ⟨some (.fix [⟨fixDefName c, toBvar (pureFVar ps.next) 0 t, 0⟩] 0)⟩ := by
       unfold ErasesDeclMR
       rw [show (ConstantInfo.defnInfo d).value? (allowOpaque := true) = some d.value from rfl]
-      exact .inr (.inr ⟨hax, p, pureFVar ps.next, t, tf, hp, by rw [hname], hcat, ⟨pM, hptr⟩, htf,
-        her, hcl1, hfv1⟩)
-    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hinj hci hnb hnew₂ hcr hd
+      exact .inr (.inr ⟨hax, erasesDeclMR_fix1 (by rw [hname]; exact hci) hp (by rw [hname]) hcat ⟨pM, hptr⟩ htf her hcl1 hfv1⟩)
+    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hinj hci hnb hnew₂ hcr (.of_eq hci hlen) hd
       fun b hb => by
       cases hb
       refine ⟨.fix fun d' hd' => ?_, ?_, fun y => ?_⟩
@@ -529,16 +527,16 @@ theorem visitMutualNR_fixA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
     · rw [hc']
       exact Erasure.AssocMap.getElem?_insert_self
 
-/-- **The scope fact of the value run** from the program's order and `PreDefsOK`: erasing the value of a constant
-outside `NatIntX` does not register the constant. -/
+/-- **The scope fact of the value run** from the program's order and `PreDefsB`: erasing the value of a constant
+outside `NatIntX`, without a compiled pre-definition, does not register the constant. -/
 theorem stay_value_of_orderedP (hG : CoreEnvM E B P decls view cfg)
-    (hpre : PreDefsOK E B view cfg P) {c : Name} {ci : ConstantInfo}
-    (hci : findDecl decls c = some ci) (hthm : IsThm ci = false) (hcr : c ≠ ``Nat.rec)
+    (hpre : PreDefsB E B view cfg P) {c : Name} {ci : ConstantInfo}
+    (hci : findDecl decls c = some ci) (hpd : preDef? view cfg ci = none) (hthm : IsThm ci = false) (hcr : c ≠ ``Nat.rec)
     (hcX : ¬ NatIntX c) (hnat : cfg.nat = .machine) (hirr : cfg.remove_irrel_constr_args = false)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) {fuel : Nat} :
     ∀ v, ci.value? (allowOpaque := true) = some v →
       ∀ {sb st₂ : ErasureState} {tc' : TravCtx} {p₀ p₂ : PureState} {t : LBTerm},
@@ -548,25 +546,26 @@ theorem stay_value_of_orderedP (hG : CoreEnvM E B P decls view cfg)
       st₂.constants[c]? = none := by
   intro v hv sb st₂ tc' p₀ p₂ t hc hok hnew hrun
   obtain ⟨hext, hnd, hbool⟩ := frame_sides hG
-  have hN := axBranch_natIntX hrax hall hint (axBranch_of_none hdum0)
+  have hN := axBranch_natIntX hrax hall (axBranch_of_none hdum0)
   have hX := not_reaches_natIntX hcX hN
-  obtain ⟨T, hXT, hTc, hvT, hcT⟩ := hT_of_noReach hX (hv_of_ordered hG hpre (hN _ (.inl rfl)) hdum0
-    hci hthm hv)
-  have hR := regIn_scopeTA (pc := ⟨decls, view⟩) (σ := evalEnvOf view cfg decls) hXT hTc hnat rfl
+  obtain ⟨T, hXT, hTc, hvT, hcT⟩ := hT_of_noReach hX (hv_of_ordered hG hpre
+    (hN _ (.inl rfl)) hdum0 hci
+    (NonRec.single_of_phase (hG.phase _ (findDecl_eq_some hci).1) hpd) hthm hv)
+  have hR := regIn_scopeTA (pc := ⟨decls, view⟩) (σ := evalEnvOf view cfg decls) hXT hTc hnat hint rfl
     hirr hext hnd hbool (fun n ci hci iv hiv => hG.idx n ci iv hci hiv) fuel v hvT
   exact stay_of_regScope (regScopeN_of_regIn hR) (fun h => h.elim hcT (not_natRegX_of hcX hcr))
     hc hok hnew hrun
 
 /-- **The scope fact of the pre-definition run** from the program's order and
-`PreDefsOK`. -/
+`PreDefsB`, for a definition that is alone in its block. -/
 theorem stay_pre_of_orderedP (hG : CoreEnvM E B P decls view cfg)
-    (hpre : PreDefsOK E B view cfg P) {c : Name} {ci : ConstantInfo}
-    (hci : findDecl decls c = some ci) (hcr : c ≠ ``Nat.rec)
+    (hpre : PreDefsB E B view cfg P) {c : Name} {ci : ConstantInfo}
+    (hci : findDecl decls c = some ci) (hone : ci.all = [c]) (hcr : c ≠ ``Nat.rec)
     (hcX : ¬ NatIntX c) (hnat : cfg.nat = .machine) (hirr : cfg.remove_irrel_constr_args = false)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) {fuel : Nat}
     {p : Lean.Expr} (hp : preDef? view cfg ci = some p) :
       ∀ {sb st₂ : ErasureState} {tc' : TravCtx} {p₀ p₂ : PureState} {t : LBTerm},
@@ -576,15 +575,16 @@ theorem stay_pre_of_orderedP (hG : CoreEnvM E B P decls view cfg)
       st₂.constants[c]? = none := by
   intro sb st₂ tc' p₀ p₂ t hfb hc hok hnew hrun
   obtain ⟨hext, hnd, hbool⟩ := frame_sides hG
-  have hN := axBranch_natIntX hrax hall hint (axBranch_of_none hdum0)
+  have hN := axBranch_natIntX hrax hall (axBranch_of_none hdum0)
   have hX := not_reaches_natIntX hcX hN
   have hpT : InT (fun d => (fun d => ¬ Reaches ⟨decls, view⟩ cfg d c) d ∨ d = c) p := by
     intro d hd
     by_cases hdc : d = c
     · exact .inr hdc
-    · exact .inl (hp_of_ordered hG hpre (hN _ (.inl rfl)) hdum0 hci hp d hd hdc)
+    · exact .inl (hp_of_ordered hG hpre (hN _ (.inl rfl)) hdum0 hci hp d hd
+        (by rw [hone, List.mem_singleton]; exact hdc))
   have hR := regIn_preScope (pc := ⟨decls, view⟩) (σ := evalEnvOf view cfg decls) (c := c) hX
-    tClosedA_notReach hnat rfl hirr hext hnd hbool (fun n ci hci iv hiv => hG.idx n ci iv hci hiv)
+    tClosedA_notReach hnat hint rfl hirr hext hnd hbool (fun n ci hci iv hiv => hG.idx n ci iv hci hiv)
     fuel p hpT
   exact stay_of_regScope (C := fun tc => tc.config = cfg ∧ BindsFix c tc.fixvars)
     (regScopeN_of_regIn hR) (fun h => h.elim (fun h' => h' (.refl c)) (not_natRegX_of hcX hcr))
@@ -595,22 +595,24 @@ than `Nat.rec`. The exemption is taken per branch of `visitMutual`: an
 axiomatized declaration takes the axiom branch (`visitMutualN_axiomP`, with or without
 a compiled pre-definition); otherwise the name is not exempt (`AxNames`), and the value and
 fixpoint branches read `MutEnvMRA.readQ` and `MutEnvMRA.preRead` at it (`visitMutualNR_valueA`,
-`visitMutualNR_fixA`). Counterpart: MetaRocq's `erase_global_deps` (`MR E/ErasureFunction.v:1602`). -/
+`visitMutualNR_fixA`; `visitMutualNR_blockA` for a block of several definitions). Counterpart: MetaRocq's `erase_global_deps` (`MR E/ErasureFunction.v:1602`). -/
 theorem mutualSpecNR_of_orderedA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr → Prop}
     (hM : EraseProof.Machine.Iface8.MutEnvMRA E B P decls view cfg Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
     {R : ErasureState → Option (Erasure.AssocMap Name FVarId) → Prop}
     (hRv : ∀ st st' fv, st'.constants = st.constants → st'.inductives = st.inductives →
       st'.gdecls = st.gdecls → R st fv → R st' none)
-    (hRf : ∀ (c : Name) st st' fv y, ¬ NatIntX c → c ≠ ``Nat.rec →
-      st'.constants = st.constants →
-      st'.inductives = st.inductives → st'.gdecls = st.gdecls → R st fv →
-      R st' (some (Erasure.AssocMap.ofList [(c, y)])))
+    (hRf : ∀ (m : Erasure.AssocMap Name FVarId) st st' fv,
+      (∀ c, (m[c]?).isSome = true → ¬ NatIntX c ∧ c ≠ ``Nat.rec) → st'.constants = st.constants →
+      st'.inductives = st.inductives → st'.gdecls = st.gdecls → R st fv → R st' (some m))
+    (hRk : ∀ st st' fv, StateOKMX E B (evalEnvOf view cfg decls) st → StateOKMX E B (evalEnvOf view cfg decls) st' →
+      LenvExt st.gdecls st'.gdecls → R st fv → R st' fv)
     (hnat : cfg.nat = .machine) (hirr : cfg.remove_irrel_constr_args = false)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
-    (hdum0 : findConst decls `_inhabitedExprDummy = none) {fuel : Nat}
+    (hint : cfg.intCtors = true)
+    (hdum0 : findConst decls `_inhabitedExprDummy = none)
+    (hrecD : ∀ d, findDecl decls ``Nat.rec ≠ some (.defnInfo d)) {fuel : Nat}
     (ih : ∀ e, ExprSpecNR E B view cfg decls R Q fuel e) {c : Name} (hcX : ¬ NatIntX c)
     (hcr : c ≠ ``Nat.rec) :
     MutualSpecNR E B view cfg decls R (fuel + 1) c := by
@@ -631,15 +633,25 @@ theorem mutualSpecNR_of_orderedA (hG : CoreEnvM E B P decls view cfg) {Q : Lean.
       rw [hax] at hax'
       cases hax'
     rcases hpd : preDef? view cfg ci with _ | p
-    · exact visitMutualNR_valueA hG hM.inj hci hem hnt hcr hpd hcs hD (hM.readQ ci hci' hnax) hRv ih
-        (stay_value_of_orderedP hG hM.pre hci hthm hcr hcX hnat hirr hrax hall hint hdum0)
+    · exact visitMutualNR_valueA hG hM.inj hci hem hnt hcr hpd hcs hD (fun x hx => hM.readQ ci hci' hnax x hx (.inl hpd)) hRv ih
+        (stay_value_of_orderedP hG hM.pre hci hpd hthm hcr hcX hnat hirr hrax hall hint hdum0)
         hcfg hnt hcs ⟨ci, hci, hem⟩ hok hR hnew hrun
     · have hcsN : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone := by
         simp [EvalEnv.casesOn?, hname, hcs]
       obtain ⟨-, hread⟩ := hM.preRead ci hci' hnax p hpd hcsN
-      exact visitMutualNR_fixA hG hM.inj hM.pre hD ih hcfg hci hpd hread hok hnew hcr
-        (stay_pre_of_orderedP hG hM.pre hci hcr hcX hnat hirr hrax hall hint hdum0 hpd)
-        (fun st st' fv y => hRf c st st' fv y hcX hcr) hR hrun
+      obtain ⟨hself, -⟩ := hM.pre.pre _ (findDecl_eq_some (hG.sub _ hci')).1 _ hpd
+      by_cases hlen : ci.all.length = 1
+      · have hone : ci.all = [c] := by
+          obtain ⟨a, ha⟩ := List.length_eq_one_iff.1 hlen
+          rw [ha, List.mem_singleton] at hself
+          rw [ha, ← hself, hname]
+        exact visitMutualNR_fixA hG hM.inj hM.pre hD ih hcfg hci hone hpd hread hok hnew hcr
+          (stay_pre_of_orderedP hG hM.pre hci hone hcr hcX hnat hirr hrax hall hint hdum0 hpd)
+          (fun st st' fv y => hRf _ st st' fv fun d hd => by
+            obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1 hd
+            obtain ⟨rfl, -⟩ := ofList_one hz
+            exact ⟨hcX, hcr⟩) hR hrun
+      · exact visitMutualNR_blockA hG hM hD ih hRf hRk hnat hirr hrax hall hint hdum0 hrecD hcfg hci hpd hlen hok hR hnew hrun
 
 /-- **The step at a declaration for every constant, from `MutEnvMRA`**
 (`mutualSpecNR_of_orderedA`). Counterpart: MetaRocq's `erase_global_deps`
@@ -650,10 +662,11 @@ theorem mutDeclStepNR_axA {R : ErasureState → Option (Erasure.AssocMap Name FV
     (hM : EraseProof.Machine.Iface8.MutEnvMRA E B P decls view cfg Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
     (hRv : ∀ st st' fv, st'.constants = st.constants → st'.inductives = st.inductives →
       st'.gdecls = st.gdecls → R st fv → R st' none)
-    (hRf : ∀ (c : Name) st st' fv y, ¬ NatIntX c → c ≠ ``Nat.rec →
-      st'.constants = st.constants →
-      st'.inductives = st.inductives → st'.gdecls = st.gdecls → R st fv →
-      R st' (some (Erasure.AssocMap.ofList [(c, y)])))
+    (hRf : ∀ (m : Erasure.AssocMap Name FVarId) st st' fv,
+      (∀ c, (m[c]?).isSome = true → ¬ NatIntX c ∧ c ≠ ``Nat.rec) → st'.constants = st.constants →
+      st'.inductives = st.inductives → st'.gdecls = st.gdecls → R st fv → R st' (some m))
+    (hRk : ∀ st st' fv, StateOKMX E B (evalEnvOf view cfg decls) st → StateOKMX E B (evalEnvOf view cfg decls) st' →
+      LenvExt st.gdecls st'.gdecls → R st fv → R st' fv)
     (hinj : KernameInj decls)
     (hXreg : ∀ st fv c, R st fv → c ∈ natAxNames → st.constants[c]? ≠ none)
     (hXax : ∀ c, NatIntX c ∨ c = ``Nat.rec → c ∉ natAxNames → ∀ ci, findDecl decls c = some ci →
@@ -664,7 +677,7 @@ theorem mutDeclStepNR_axA {R : ErasureState → Option (Erasure.AssocMap Name FV
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     {fuel : Nat} {c : Name} (ih : StepIHNR E B view cfg decls R Q fuel) :
     MutualSpecNR E B view cfg decls R (fuel + 1) c := by
@@ -675,8 +688,8 @@ theorem mutDeclStepNR_axA {R : ErasureState → Option (Erasure.AssocMap Name FV
     · intro st tc ps st' ps' hcfg hnt _ ⟨ci, hci, hem⟩ hok _ hnew hrun
       obtain ⟨hcr, hax0⟩ := hXax c h hm ci hci hem
       exact visitMutualN_axiomP hG hinj hci hem hnt hcr hax0 hcfg hok hnew hrun
-  · exact mutualSpecNR_of_orderedA hG hM hD hRv hRf hnat hirr hrax hall hint hdum0
-      (ih.expr fuel le_rfl) (fun h' => h (.inl h')) (fun h' => h (.inr h'))
+  · exact mutualSpecNR_of_orderedA hG hM hD hRv hRf hRk hnat hirr hrax hall hint hdum0
+      (fun d hd => (hXax ``Nat.rec (.inr rfl) (by simp [natAxNames]) _ hd (.inl rfl)).1 rfl) (ih.expr fuel le_rfl) (fun h' => h (.inl h')) (fun h' => h (.inr h'))
 
 end
 
@@ -691,7 +704,7 @@ is false on every `.machine` closure, A22; the field `mutDeclStep` by `mutDeclSt
 proof is `Iface6`'s. Counterpart: `erases_erase` (`MR E/ErasureFunction.v:1228`). -/
 theorem erasePureD_travMR_natRZA (hG : CoreEnvM E B P decls view cfg)
     (hM : EraseProof.Machine.Iface8.MutEnvMRA E B P decls view cfg Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -751,7 +764,7 @@ theorem erasePureD_travMR_natRZA (hG : CoreEnvM E B P decls view cfg)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)
@@ -787,7 +800,7 @@ theorem erasePureD_travMR_natRZA (hG : CoreEnvM E B P decls view cfg)
         exprSpecNR_quot hG (natRA_keep hinj) hQfv hQapp ih hfn hci hca hqv hqs
       recr := fun ih hfn hci hca hrv => stepsNR_recr_natRec hG (natRA_keep hinj)
         (fun _ _ h => h.1.2) hinj hax hcl hm hQapp hnb hNR hrecQ htypR ih hfn hci hca hrv
-      mutDeclStep := fun ih => mutDeclStepNR_axA hG hM hD natRA_none natRA_fix hinj
+      mutDeclStep := fun ih => mutDeclStepNR_axA hG hM hD natRA_none natRA_fixM (natRA_keep hinj) hinj
         (fun st fv c h hc => natR_reg st fv c h.1.1 hc)
         (natR_ax hnx) hm hirr hrax hall hint hdum0 ih }
     hinj hax hm hpa hirr hbd hnpB hdd hq (natRA_declare hG hinj hax hm hpa hirr) he hty hkd hrun

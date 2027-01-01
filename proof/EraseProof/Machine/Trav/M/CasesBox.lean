@@ -191,7 +191,7 @@ theorem casesSatM_reducedI (hG : CoreEnvM E B P decls view cfg)
       some (CasesAltInfo.ctor cn cv.numFields, []) from rfl, TravFrame.runPure_bind, StepsCases.getOrFail_run halt, Steps.ok_bind', runPure_pure,
     Bool.not_false, Bool.true_and] at hrun
   have hcv' : findConst decls cn = some (.ctorInfo cv) := hcv
-  have hnoidx : (indexFields iv.numParams cv.type).all Option.isNone = true :=
+  have hnoidx : (substFields iv.type iv.numParams cv.type).all Option.isNone = true :=
     hG.idx c ci iv hci hiv cn (by rw [hcn]; exact List.mem_singleton_self _) cv hcv
   have hnc : iv.numCtors = 1 := by rw [InductiveVal.numCtors, hcn]; rfl
   simp only [hcn, List.forIn_cons, List.forIn_nil, ↓reduceIte, hnc, beq_self_eq_true,
@@ -258,11 +258,14 @@ theorem casesSatM_reducedI (hG : CoreEnvM E B P decls view cfg)
     hrun'
   refine ⟨?_, hdeps, hgra.trans hgr⟩
   -- the reduced form
-  have hfe : FieldsErasable E B iv.name :=
+  obtain ⟨hnz, hfe⟩ :=
     fieldsErasable_reducedA hG.prog hG.wf hG.sub hG.deps hG.idx hctx.wf hci hcs hd hlp
       (by omega) he hT (fun m m'' hm hmt hmty => Pure.typeLevel_sound hG.prog hG.wf hG.sub hctx.wf
         hctx.locals hctx.nobv hmt hmty (hu m hm)) hz
-      (sortZeroOrPos_of_phase (hG.phase _ (findDecl_eq_some hiv).1) (casesInfo?_eliminated hci hiv))
+  have hfe : FieldsErasable E B iv.name :=
+    fieldsErasable_of_ctors hG.prog hG.sub (findDecl_eq_some hiv).1
+      ((hG.deps _ (findDecl_eq_some hiv).1).2.2.1 _ rfl) (hG.phase _ (findDecl_eq_some hiv).1)
+      (by rw [hcn]; rfl) hfe
   obtain ⟨ι, η, s, hBT, hnp₁, -, hlenI⟩ :=
     hG.prog.lookup_ind (SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hiv)
   obtain ⟨cv₂, hcn₂, hcv₂, -, hnp₂, -, -⟩ := SimInd.ind_ctor hG.prog hBT
@@ -278,7 +281,7 @@ theorem casesSatM_reducedI (hG : CoreEnvM E B P decls view cfg)
       ← List.drop_eq_getElem_cons hmlt, ← List.drop_eq_getElem_cons, List.take_append_drop]
   have key := ErasesM.casesReduced (σ := evalEnvOf view cfg decls) (us := us) (lps := lps) (Γ := Γ)
     (Δ := Δ) (pre := as.take (casesMajor iv)) (maj := as[casesMajor iv]'(by omega))
-    (extra := as.drop ci.arity) hcs hfe hcn hcv' (by rw [hnp₂, ← hnp₁]; exact hnoidx)
+    (extra := as.drop ci.arity) hcs hfe hcn hcv' (by rw [hnp₂, ← hnp₁, ← substFields_eq hnz]; exact hnoidx)
     (by simp; omega) hera hlenF (fun i a a' h₁ h₂ => EraseProof.forall₂_getElem? hF i a a' h₁ h₂)
   rw [← has] at key
   rw [foldl_app_mkApps, mkApps_append]

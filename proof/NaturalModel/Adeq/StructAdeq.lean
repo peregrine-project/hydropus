@@ -111,7 +111,7 @@ theorem adeq_entry {ρ : RParams} {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv �
     obtain ⟨⟨w, hw⟩, hall⟩ := adeq_struct hm hi hL hB hA A hty hfr hu
     obtain ⟨hv, hR⟩ := hall w hw
     have hfb : ρ.fl.with_constructor_as_block = false := by rw [hB.fl]; rfl
-    have hw' : LBEval ρ.fl ρ.lenv s w := by rw [← hs]; exact hw
+    have hw' : LBEval ρ.fl ρ.lenv s w := by rw [← hs, ← hB.plain.ev]; exact hw
     have h1 := ap_eval (np := np) hfb hw'
     obtain ⟨v, hv1, ev⟩ := alpha_eval_an hfb (gdEqB_sound hd) (lbEqB_sound ha) h1
     have hv2 := eval_transfer (lenvEquiv_symm (equiv_noProjs lenvE)) hv1

@@ -1,4 +1,4 @@
-import Middle.ComposeK.PrimP1.DivParts
+import Middle.ComposeK.PrimP1.AxDrop
 import Middle.ComposeK.Iface18.Progs
 
 /-!

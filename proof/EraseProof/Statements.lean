@@ -49,8 +49,8 @@ def collectDeps_ok_of_statement : Prop :=
   ∀ {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P decls : List ConstantInfo}
     {lps : List Name} {e : Expr} {t : Metalean.Expr ζ lps.length 0} {view : EnvView}
     {cfg : ErasureConfig},
-    ProgEnv P ζ E B → ViewAgrees view P → TrM E B lps .nil [] e t → (∃ T, E[.nil] ⊢ t : T) →
-    cfg.remove_irrel_constr_args = false → SubEnv decls P → ReadClosed decls e →
+    ProgEnv P ζ E B → SingleBlocks P → ViewAgrees view P → TrM E B lps .nil [] e t →
+    (∃ T, E[.nil] ⊢ t : T) → cfg.remove_irrel_constr_args = false → SubEnv decls P → ReadClosed decls e →
     (∀ ci ∈ decls, PhaseIDecl view cfg decls ci) →
     (PlainExpr cfg e ∧ ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → PlainExpr cfg x) →
     (RecShaped cfg decls e ∧ ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → RecShaped cfg decls x) →
@@ -61,7 +61,7 @@ def collectDeps_ok_of_statement : Prop :=
     ∃ decls', collectDeps view cfg e = .ok decls'
 
 /-- The correctness of the pure traversal: if the compiled pre-definitions of the program are well
-formed (`PreDefsOK`), the output of the pure traversal on the closure that the fragment test returns
+formed (`PreDefsB`), the output of the pure traversal on the closure that the fragment test returns
 is an erasure of the input with erased dependencies, in a closed λ□ environment. Reference:
 `erase_correct`, its erasure part (`MR E/ErasureFunctionProperties.v:172`,
 `MR E/ErasureFunction.v:1309`). -/
@@ -69,7 +69,7 @@ def erasePure_erases_statement : Prop :=
   ∀ {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P decls : List ConstantInfo}
     {lps : List Name} {e : Expr} {view : EnvView} {cfg : ErasureConfig} {p : Program}
     {inl : List Kername},
-    ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsOK E B view cfg P →
+    ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsB E B view cfg P →
     ∀ {t : Metalean.Expr ζ lps.length 0},
       TrM E B lps .nil [] e t → (∃ T, E[.nil] ⊢ t : T) →
       collectDeps view cfg e = .ok decls → erasePure view cfg decls e = .ok (p, inl) →
@@ -80,7 +80,8 @@ def erasePure_erases_statement : Prop :=
 /-- The statement of `erase_correct`, the final theorem: partial correctness of `#erase` on the
 fragment. If the program `P` is the Lean form of a well-formed Metalean environment (`henv`, `hwf`),
 the view `#erase` reads agrees with `P` (`hview`), the compiled pre-definitions of `P` are Lean
-forms of terms of their constants' types and mention only older declarations (`hpre`), the input
+forms of terms of their constants' types and mention only older declarations and the members of their block (`hpre`; for a program
+without blocks of several functions `PreDefsOK` gives it, `PreDefsOK.toB`), the input
 `e` is the Lean form of a closed, typed Metalean term `t` (`he`, `hty`), the fragment test accepts
 `e` (`hfrag`), the entry point behind `#erase` returns the program `p` (`hrun`) and `e` evaluates
 to `v` (`hev`, where a call of a definition erased through its compiled pre-definition continues
@@ -122,10 +123,10 @@ Scope.
   `structural := .kernel` the test admits a definition by structural recursion through its kernel
   definition, which is not recursive: it recurses through `T.brecOn`, whose value is the first
   projection of a `T.rec` into the pairs of a value and its table of recursive calls `T.below`, and
-  the eraser erases it as any definition. The test
-  rejects a definition, theorem or opaque of a mutual block (whose `all` is not its own name
-  alone), such as a mutual structural block: in a Metalean environment each of them is alone in
-  its block (`ProgEnv`).
+  the eraser erases it as any definition. A block of several
+  functions is in the fragment if each member is erased through its compiled pre-definition: the
+  eraser emits one λ□ fixpoint for the block (`Core/MutualBlock.lean`). The test rejects every
+  other definition, theorem or opaque of a mutual block (whose `all` is not its own name alone).
   Programs recurse through recursors: the
   test admits `T.rec` of a single inductive without indices that eliminates into every sort, whose
   induction hypotheses take no arguments and are about the last fields of their constructor
@@ -155,7 +156,7 @@ def erase_correct_statement : Prop :=
     (henv  : ProgEnv P ζ E B) →
     (hwf   : Metalean.EnvWF E) →
     (hview : ViewAgrees view P) →
-    (hpre  : PreDefsOK E B view cfg P) →
+    (hpre  : PreDefsB E B view cfg P) →
     (he    : TrM E B lps .nil [] e t) →
     (hty   : ∃ T, E[.nil] ⊢ t : T) →
     (hfrag : collectDeps view cfg e = .ok decls) →

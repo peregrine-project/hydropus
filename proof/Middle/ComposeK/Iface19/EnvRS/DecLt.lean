@@ -1,4 +1,6 @@
+import Middle.ComposeK.Iface18.CkptOps
 import Middle.ComposeK.Iface19.EnvRS.Gen
+import Middle.ComposeK.Iface19.EnvRS.DecLe -- only for the order (memory), see `OpsModH`
 
 /-! # The environment of the benchmark `rbmap_beans`: `Nat.decLt`
 

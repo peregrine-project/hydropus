@@ -68,8 +68,7 @@ theorem simM_kernelConstA (H : MachineEnv E B lps σ lenv) (sr : SubjRedMA E B l
     obtain ⟨hm, hn⟩ := kernelOp?_spec hk
     have hR := rNatS_kernelOp op hm
     rw [hn] at hR
-    refine .axConst hax hR ?_
-    rcases kernelOps_ar op hm with h | h <;> omega
+    exact .axConst hax hR (kernelOps_ar op hm)
 
 /-- **`Nat.zero`** (`SrcEvalMA.natZero`): it erases to `0` (`ErasesM.natZero`) or to `□`; as a
 constructor of `Nat` (`NatDecl`) it has no other rule. -/

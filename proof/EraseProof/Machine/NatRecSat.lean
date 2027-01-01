@@ -102,20 +102,18 @@ inductive ErasesMR {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (lp
       ErasesMR E B lps σ Γ Δ (.const c us) (.fvar x)
   /-- A definition, not a recognized `casesOn`, erased through its compiled pre-definition `pre`,
   as its λ□ fixpoint (the form the unfolding of a fixpoint substitutes for the recursive calls): one
-  definition named after `c`, recursive-argument index 0, whose body abstracts the fix variable
-  `x` from an erasure of `pre` at the constant's levels `us`, in which `x` stands for the
-  constant's translation `t`; `pre` mentions the constant only at the definition's own level
-  parameters and translates at them; the body is closed, without free variables. Reference:
-  MetaRocq's `erases_tFix` (`MR E/Extract.v:122`). -/
-  | constFix {x : FVarId} {b : LBTerm} {t : Metalean.Expr ζ lps.length 0} :
+  definition for each member of the block `ms` of `c` (`FixBlock`; one member for a definition that is
+  alone in its block), named after it, recursive-argument index 0, whose body abstracts the fix
+  variables of the block from an erasure of the member's pre-definition at the constant's levels `us`,
+  in which the fix variable of a member stands for the member's translation (`fixCtx`); the fixpoint is
+  closed, without free variables. Reference: MetaRocq's `erases_tFix` (`MR E/Extract.v:122`). -/
+  | constFix {ms : List (FixMember ζ lps.length)} {i : Nat} {m : FixMember ζ lps.length} :
       findDecl σ.decls c = some ci → ci.isDefinition = true → σ.casesOn? c = none →
       σ.isAtom c = false → σ.axiomatized ci = false → σ.recPre? ci = some pre →
-      ConstAt c (ci.levelParams.map .param) pre →
-      (∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil List.nil pre p) →
-      TrM E B lps .nil List.nil (.const c us) t →
-      ErasesMR E B lps σ .nil ([(some x, .vfix t)] : MLCtx ζ lps.length 0) (Pure.instLevels ci.levelParams us pre) b →
-      closedn 1 (toBvar x 0 b) = true → (∀ y, hasFVar y (toBvar x 0 b) = false) →
-      ErasesMR E B lps σ Γ Δ (.const c us) (.fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0)
+      FixBlock E B lps σ ci.levelParams us ms → ms[i]? = some m → m.name = c →
+      (∀ m' ∈ ms, ErasesMR E B lps σ .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b) →
+      closedn 0 (.fix (fixDefs ms) i) = true → (∀ y, hasFVar y (.fix (fixDefs ms) i) = false) →
+      ErasesMR E B lps σ Γ Δ (.const c us) (.fix (fixDefs ms) i)
   /-- MetaRocq's `erases_tConstruct` (`:106`, for a constructor whose inductive is not in `Prop`)
   under applications; the parameters stay arguments. -/
   | ctor {as : List Lean.Expr} {as' : List LBTerm} :
@@ -281,6 +279,41 @@ inductive ErasesAltMR {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
         (ns, t) →
       ErasesAltMR E B lps σ Γ Δ (k + 1) e (nmb :: ns, t)
 end
+
+/-- The rule `constFix` for a definition that is alone in its block. -/
+theorem ErasesMR.constFix1 {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {lps : List Name} {σ : EvalEnv} {n : Nat}
+    {Γ : Metalean.Ctx ζ lps.length 0 n} {Δ : MLCtx ζ lps.length n} {c : Name} {us : List Level} {ci : ConstantInfo}
+    {pre : Lean.Expr} {x : FVarId} {b : LBTerm} {t : Metalean.Expr ζ lps.length 0}
+    (hci : findDecl σ.decls c = some ci) (hdef : ci.isDefinition = true) (hco : σ.casesOn? c = none)
+    (hat : σ.isAtom c = false) (hax : σ.axiomatized ci = false) (hp : σ.recPre? ci = some pre)
+    (hca : ConstAt c (ci.levelParams.map .param) pre)
+    (htr : ∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil List.nil pre p)
+    (ht : TrM E B lps .nil List.nil (.const c us) t)
+    (hb : ErasesMR E B lps σ .nil ([(some x, .vfix t)] : MLCtx ζ lps.length 0) (Pure.instLevels ci.levelParams us pre) b)
+    (hcl : closedn 1 (toBvar x 0 b) = true) (hfv : ∀ y, hasFVar y (toBvar x 0 b) = false) :
+    ErasesMR E B lps σ Γ Δ (.const c us) (.fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0) :=
+  .constFix (ms := [⟨c, x, pre, t, b⟩]) (i := 0) hci hdef hco hat hax hp (.single hci hp hca htr ht) rfl rfl
+    (fun m hm => by cases List.mem_singleton.1 hm; exact hb) (fixDefs_single_closed hcl hfv).1 (fixDefs_single_closed hcl hfv).2
+
+/-- The fixpoint of `ErasesDeclM` for a definition that is alone in its block. -/
+theorem erasesDeclM_fix1 {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {σ : EvalEnv} {ci : ConstantInfo}
+    {cb : ConstantBody} {pre : Lean.Expr} {x : FVarId} {b : LBTerm} {t : Metalean.Expr ζ ci.levelParams.length 0}
+    (hci : findDecl σ.decls ci.name = some ci) (hp : σ.recPre? ci = some pre)
+    (hbd : cb.cst_body = some (.fix [⟨fixDefName ci.name, toBvar x 0 b, 0⟩] 0))
+    (hca : ConstAt ci.name (ci.levelParams.map .param) pre)
+    (htr : ∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil List.nil pre p)
+    (ht : TrM E B ci.levelParams .nil List.nil (.const ci.name (ci.levelParams.map .param)) t)
+    (hb : ErasesM E B ci.levelParams σ .nil ([(some x, .vfix t)] : MLCtx ζ ci.levelParams.length 0) pre b)
+    (hcl : closedn 1 (toBvar x 0 b) = true) (hfv : ∀ y, hasFVar y (toBvar x 0 b) = false) :
+    ∃ (pre : Lean.Expr) (ms : List (FixMember ζ ci.levelParams.length)) (i : Nat)
+      (m : FixMember ζ ci.levelParams.length), σ.recPre? ci = some pre ∧
+      cb.cst_body = some (.fix (fixDefs ms) i) ∧
+      FixBlock E B ci.levelParams σ ci.levelParams (ci.levelParams.map .param) ms ∧
+      ms[i]? = some m ∧ m.name = ci.name ∧
+      (∀ m' ∈ ms, ErasesM E B ci.levelParams σ .nil (fixCtx ms) m'.pre m'.b) ∧
+      closedn 0 (.fix (fixDefs ms) i) = true ∧ ∀ y, hasFVar y (.fix (fixDefs ms) i) = false :=
+  ⟨pre, [⟨ci.name, x, pre, t, b⟩], 0, _, hp, hbd, .single hci hp hca htr ht, rfl, rfl,
+    fun m hm => by cases List.mem_singleton.1 hm; exact hb, (fixDefs_single_closed hcl hfv).1, (fixDefs_single_closed hcl hfv).2⟩
 
 variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P : List ConstantInfo}
   {lps : List Name} {σ : EvalEnv} {lenv : GlobalDeclarations}

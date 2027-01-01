@@ -35,14 +35,14 @@ theorem keq_lambdabox_vdataTD {σ : EvalEnv} {C : Expr → Expr → Prop} (pc : 
     (hc : VCode σ C (progOfComps (findConst pc.decls) comps).withSucc [] RCtx.none [] []
       (Pure.instLevels ci.levelParams [] e) body)
     (hfr : LetFresh [] body)
-    (hchk : checkAll pc comps f = true) {vT : Val}
+    {ic : Bool} (hchk : checkAll pc comps f ic = true) {vT : Val}
     (hTyped : evalDeclT (findConst pc.decls) (progOfComps (findConst pc.decls) comps) fuel f =
       .ok vT)
     (hTrans : ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws))
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws))
     {v : Expr} (hev : SrcEval σ C (.const f []) v) :
     ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws) ∧
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws) ∧
       LBEvalPD (natRealizer (findConst pc.decls)) defaultFlags lenv main
         (srcErase σ v []) := by
   obtain ⟨fuel', w, hrun, hrel⟩ := vdecl_sim hwf hN hd hp hb hu hc hfr hev
@@ -73,7 +73,7 @@ deterministically (`LBEvalPD`), with first-order results. -/
 def LBoxDT : Lang where
   Prog := (Name → Option ConstantInfo) × GlobalDeclarations × LBTerm
   Val := LBTerm
-  Eval p w := LBEvalPD (natRealizer p.1) defaultFlags p.2.1 p.2.2 w ∧ FOTerm w
+  Eval p w := LBEvalPD (natRealizer p.1) defaultFlags p.2.1 p.2.2 w ∧ FOTermN w
 
 /-- **The LCNF front on every kernel value, into deterministic λ□** (`lcnfFrontN` with
 `keq_lambdabox_vdataTD`). -/

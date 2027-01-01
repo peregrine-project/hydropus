@@ -79,7 +79,7 @@ theorem ev_mkApps_ctorX [hρ : GEnvC ρ iid N k] (c : Fin N) :
     have hstep : Ev ρ (.app f a) (mkApps (.construct iid c.val List.nil) (args0 ++ w :: List.nil)) := by
       rw [NaturalModel.Asm.mkApps_snoc]
       obtain ⟨_, _, hl⟩ := lookup_GX (ρ := ρ) (iid := iid) (k := k) c
-      exact LBEval.construct (by rw [hρ.h.fl]; rfl) hl hf
+      exact Ev.construct (by rw [hρ.h.fl]; rfl) hl hf
         (by simp only [List.length_cons] at hlen; show args0.length < 0 + k c; omega) haw
     have := ih (f := .app f a) (args0 := args0 ++ w :: List.nil) hstep
       (by simp only [List.length_append, List.length_cons, List.length_nil] at hlen ⊢; omega)
@@ -105,7 +105,7 @@ theorem final_mkApps_ctorX [hρ : GEnvC ρ iid N k] (c : Fin N) {ws : List LBTer
   have hev := ev_mkApps_ctorX c h2 (f := .construct iid c.val List.nil) (args0 := List.nil)
     (.atom hat) (by simpa using hlen)
   simp only [List.nil_append] at hev
-  exact ⟨hev, fun _ hr => Test.LBEval.deterministic hr hev⟩
+  exact ⟨hev, fun _ hr => Ev.det hr hev⟩
 
 theorem closedn_mkApps_ctorX (c : Fin N) {ws : List LBTerm} (hws : ∀ w ∈ ws, closedn 0 w = true) :
     closedn 0 (mkApps (.construct iid c.val List.nil) ws) = true :=
@@ -115,8 +115,8 @@ theorem ev_fix1X (hfl : ρ.fl = defaultFlags) {b f a av r : LBTerm}
     (hf : Ev ρ f (fix1 b)) (ha : Ev ρ a av) (hav : Ev ρ av av)
     (hr : Ev ρ (csubst av 0 (csubst (fix1 b) 1 b)) r) :
     Ev ρ (.app f a) r :=
-  LBEval.fix (argsv := List.nil) (by rw [hfl]; rfl) hf ha (cunfold_fix1 b)
-    (LBEval.beta (.atom (by rw [hfl]; rfl)) hav hr)
+  Ev.fix (argsv := List.nil) (by rw [hfl]; rfl) hf ha (cunfold_fix1 b)
+    (Ev.beta (.atom (by rw [hfl]; rfl)) hav hr)
 
 /-! ## The small types and the packed trees over any `ρ` -/
 

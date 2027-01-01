@@ -267,7 +267,7 @@ theorem lokNil : LOK (List.nil : List (GBlk ρB)) where
   pw := List.Pairwise.nil
   neB := fun _ h => nomatch h
 
-theorem bEnvB : NaturalModel.Struct3.SK.GP.BEnv ρB := ⟨rfl, rfl⟩
+theorem bEnvB : NaturalModel.Struct3.SK.GP.BEnv ρB := ⟨rfl, rfl, rfl⟩
 
 universe u
 

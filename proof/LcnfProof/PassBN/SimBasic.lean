@@ -188,20 +188,46 @@ theorem natDirect?_of_body {kn : Kername} {decl : ConstantBody} {body : LBTerm} 
   subst hb
   simp [natDirect?, hl]
 
+/-- The operation of a spine of a realised axiom whose arguments evaluate to numbers `xs`, applied
+to `n` further arguments: a direct call if and only if the arity is `xs.length + n`. -/
+theorem spineOp_of_natArgs {ρ : List EVal} :
+    ∀ {f : LBTerm} {op : AsmNat.NatOp} {xs : List Nat} {n : Nat},
+    NatArgs lenv ρ f op xs →
+      spineOp lenv f n = if op.ar = xs.length + n then some op else none
+  | _, _, _, n, .head hl hop => by simp [spineOp, natDirect?, hl, hop]
+  | _, _, _, n, .arg hs _ _ => by
+    rw [spineOp, spineOp_of_natArgs hs]
+    simp only [List.length_append, List.length_cons, List.length_nil]
+    congr 2
+    omega
+
+/-- The operation of a spine is one of the table. -/
+theorem NatArgs.natOpOf {ρ : List EVal} : ∀ {f : LBTerm} {op : AsmNat.NatOp} {xs : List Nat},
+    NatArgs lenv ρ f op xs → ∃ c, natOpOf c = some op
+  | _, _, _, .head _ hop => ⟨_, hop⟩
+  | _, _, _, .arg hs _ _ => hs.natOpOf
+
+/-- The operation of a saturated spine. -/
+theorem natHead_of_natArgs {ρ : List EVal} {f : LBTerm} {op : AsmNat.NatOp} {xs : List Nat}
+    (hs : NatArgs lenv ρ f op xs) (har : op.ar = xs.length + 1) : natHead lenv f = some op := by
+  rw [natHead, spineOp_of_natArgs hs, if_pos har]
+
+/-- A term that evaluates, applied to further arguments, is not a direct call. -/
+theorem spineOp_none_of_eval {ρ : List EVal} : ∀ {f : LBTerm} {vf : EVal} {n : Nat}, 1 ≤ n →
+    EvalEnv lenv ρ f vf → spineOp lenv f n = none
+  | .const _, _, _, _, .const hl hb _ => natDirect?_of_body hl hb
+  | .app _ _, _, n, _, .app hf _ _ => by
+    rw [spineOp]; exact spineOp_none_of_eval (by omega) hf
+  | .app _ _, _, n, hn, .natOp hs _ _ har _ => by
+    rw [spineOp, spineOp_of_natArgs hs, if_neg (by omega)]
+  | .box, _, _, _, _ | .bvar _, _, _, _, _ | .fvar _, _, _, _, _ | .prim _, _, _, _, _
+  | .lambda _ _, _, _, _, _ | .letIn _ _ _, _, _, _, _ | .construct _ _ _, _, _, _, _
+  | .case _ _ _, _, _, _, _ | .proj _ _, _, _, _, _ | .fix _ _, _, _, _, _ => rfl
+
 /-- The head of an application that evaluates is not a direct call. -/
 theorem natHead_none_of_eval {ρ : List EVal} {f : LBTerm} {vf : EVal}
-    (h : EvalEnv lenv ρ f vf) : natHead lenv f = none := by
-  rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | hs
-  · cases h with
-    | const hl hb _ => exact natDirect?_of_body hl hb
-  · cases h with
-    | app hf _ _ =>
-      cases hf with
-      | const hl hb _ => exact natDirect?_of_body hl hb
-    | natOp1 hl hop har _ _ _ =>
-      simp [natHead, natDirect?, hl, hop, har]
-  · unfold natHead
-    split <;> simp_all [natShape]
+    (h : EvalEnv lenv ρ f vf) : natHead lenv f = none :=
+  spineOp_none_of_eval (Nat.le_refl 1) h
 
 theorem sim_app (H : CodeHyp lenv P) {R : List Kername} {ρ : List EVal} {f a : LBTerm}
     {vf va v : EVal} (hn : natHead lenv f = none) (ihf : TermSim lenv P O R ρ f vf)

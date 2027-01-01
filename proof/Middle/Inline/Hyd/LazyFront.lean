@@ -46,34 +46,104 @@ theorem setVal_levelParams (F : DefinitionVal → Lean.Expr) (ci : ConstantInfo)
 theorem setVal_type (F : DefinitionVal → Lean.Expr) (ci : ConstantInfo) : (setVal F ci).type = ci.type := by
   cases ci <;> rfl
 
-/-- The conditions on the compiled pre-definitions hold in the new environment. -/
-theorem preDefsOK_setVal {ζ : Sigs} {E E' : Env ζ} {B : Binds ζ} {view : EnvView} {cfg : ErasureConfig} {P : List ConstantInfo}
-    (F : DefinitionVal → Lean.Expr) (hR : EnvRepl E E') (h : PreDefsOK E B view cfg P) : PreDefsOK E' B view cfg (P.map (setVal F)) := by
-  intro P₁ ci' P₀ pre hP hpre
-  obtain ⟨Q₁, rest, rfl, -, hrest⟩ := List.map_eq_append_iff.1 hP
-  obtain ⟨ci, Q₀, rfl, hci, hQ₀⟩ := List.map_eq_cons_iff.1 hrest
-  subst hci hQ₀
-  rw [preDef?_setVal] at hpre
-  obtain ⟨hin, hat, p, T, hp, hT, hty⟩ := h Q₁ ci Q₀ pre rfl hpre
-  refine ⟨?_, ?_, ?_⟩
-  · rw [setVal_name]
-    refine NonRec.ConstsIn_mono (fun c hc => hc.imp id fun hc => ?_) hin
-    rw [findDecl_setVal, Option.isSome_map]; exact hc
-  · rw [setVal_name, setVal_levelParams]; exact hat
-  · rw [setVal_levelParams, setVal_type]
-    exact ⟨p, T, trM_envRepl hR hp, trM_envRepl hR hT, defeq_envRepl hR hty⟩
+theorem setVal_all (F : DefinitionVal → Lean.Expr) (ci : ConstantInfo) : (setVal F ci).all = ci.all := by
+  cases ci <;> rfl
+
+/-- An evident proposition does not depend on the values. -/
+theorem evidentProp_setVal (F : DefinitionVal → Lean.Expr) (P : List ConstantInfo) (x : Lean.Expr) :
+    EvidentProp (P.map (setVal F)) x = EvidentProp P x := by
+  induction x with
+  | forallE _ _ b _ _ ihb => simp only [EvidentProp]; exact ihb
+  | mdata _ e ih => simp only [EvidentProp]; exact ih
+  | _ =>
+    simp only [EvidentProp]
+    generalize Lean.Expr.getAppFn _ = g
+    cases g <;> try rfl
+    dsimp only
+    rw [findDecl_setVal]
+    rename_i h _
+    cases findDecl P h with
+    | none => rfl
+    | some ci => cases ci <;> rfl
+
+/-- The recognized `casesOn` functions are the same in the program with the values `F`. -/
+abbrev CasesKept (F : DefinitionVal → Lean.Expr) (view : EnvView) (cfg : ErasureConfig) (P : List ConstantInfo) : Prop :=
+  ∀ c, (evalEnvOf view cfg (P.map (setVal F))).casesOn? c = (evalEnvOf view cfg P).casesOn? c
+
+/-- The atoms do not depend on the values. -/
+theorem isAtom_setVal {F : DefinitionVal → Lean.Expr} {view : EnvView} {cfg : ErasureConfig} {P : List ConstantInfo}
+    (hc : CasesKept F view cfg P) (c : Name) :
+    (evalEnvOf view cfg (P.map (setVal F))).isAtom c = (evalEnvOf view cfg P).isAtom c := by
+  have hd : findDecl (evalEnvOf view cfg (P.map (setVal F))).decls c = (findDecl (evalEnvOf view cfg P).decls c).map (setVal F) :=
+    findDecl_setVal F P c
+  have hu : ((evalEnvOf view cfg (P.map (setVal F))).unfold? c).isNone = ((evalEnvOf view cfg P).unfold? c).isNone := by
+    unfold EvalEnv.unfold?
+    rw [hd, hc c]
+    cases findDecl (evalEnvOf view cfg P).decls c with
+    | none => rfl
+    | some ci =>
+      cases ci with
+      | defnInfo v =>
+        dsimp only [Option.map_some, setVal]
+        split <;> split
+        · rfl
+        · rename_i h1 h2; exact absurd h1 h2
+        · rename_i h1 h2; exact absurd h2 h1
+        · rfl
+      | _ => rfl
+  have hE : ∀ x, EvidentProp (evalEnvOf view cfg (P.map (setVal F))).decls x = EvidentProp (evalEnvOf view cfg P).decls x :=
+    evidentProp_setVal F P
+  unfold EvalEnv.isAtom
+  simp only [hu, hc c, hd, hE]
+  cases findDecl (evalEnvOf view cfg P).decls c with
+  | none => rfl
+  | some ci => cases ci <;> rfl
+
+/-- **The conditions on the compiled pre-definitions hold in the new environment**, for blocks of several functions too. For these the step has to
+keep the recognized `casesOn` functions. -/
+theorem preDefsB_setVal {ζ : Sigs} {E E' : Env ζ} {B : Binds ζ} {view : EnvView} {cfg : ErasureConfig} {P : List ConstantInfo}
+    (F : DefinitionVal → Lean.Expr) (hR : EnvRepl E E') (hc : SingleBlocks P ∨ CasesKept F view cfg P) (h : PreDefsB E B view cfg P) :
+    PreDefsB E' B view cfg (P.map (setVal F)) := by
+  have hdef : ∀ d', ConstantInfo.defnInfo d' ∈ P.map (setVal F) →
+      ∃ d, ConstantInfo.defnInfo d ∈ P ∧ d' = { d with value := F d } := by
+    intro d' hd'
+    obtain ⟨ci, hci, he⟩ := List.mem_map.1 hd'
+    cases ci with
+    | defnInfo d => exact ⟨d, hci, by simpa [setVal] using he.symm⟩
+    | _ => simp [setVal] at he
+  refine ⟨fun d' hd' => ?_, fun d' hd' => ?_, fun ci' hci' pre hp => ?_⟩
+  · obtain ⟨d, hd, rfl⟩ := hdef d' hd'
+    exact h.single d hd
+  · obtain ⟨d, hd, rfl⟩ := hdef d' hd'
+    rcases hc with hs | hc
+    · exact .inl (by show d.all.length = 1; rw [hs d hd]; rfl)
+    · refine (h.cases d hd).imp id fun h => ?_
+      show (evalEnvOf view cfg (P.map (setVal F))).casesOn? d.name = none ∧ (evalEnvOf view cfg (P.map (setVal F))).isAtom d.name = false
+      rw [hc, isAtom_setVal hc]
+      exact h
+  · obtain ⟨ci, hci, rfl⟩ := List.mem_map.1 hci'
+    rw [preDef?_setVal] at hp
+    obtain ⟨hn, hnd, P₁, P₀, hP, hm, hin, hat, p, T, ht, hT, hty⟩ := h.pre ci hci pre hp
+    rw [setVal_name, setVal_all, setVal_levelParams, setVal_type]
+    refine ⟨hn, hnd, P₁.map (setVal F), P₀.map (setVal F), by rw [hP, List.map_append], fun g hg => ?_, ?_, hat, p, T,
+      trM_envRepl hR ht, trM_envRepl hR hT, defeq_envRepl hR hty⟩
+    · obtain ⟨d, hd, h1, h2, h3⟩ := hm g hg
+      exact ⟨{ d with value := F d }, by rw [findDecl_setVal, hd]; rfl, h1, h2, h3⟩
+    · refine NonRec.ConstsIn_mono (fun c hc => hc.imp id fun hc => ?_) hin
+      rw [findDecl_setVal, Option.isSome_map]; exact hc
 
 /-- **A step with convertible values keeps the premise `FrontHyp` of the main theorem.** `view'` is the view of the new program: it has the
-new declarations, and its compiled pre-definitions satisfy their conditions over the user's environment. -/
+new declarations, and its compiled pre-definitions satisfy their conditions over the user's environment. If a definition is in a block of several
+functions, the step has to keep the recognized `casesOn` functions (`hc`). -/
 theorem front_step {p : FrontProg} (hF : FrontHyp p) (F : DefinitionVal → Lean.Expr) (hV : ValsConv F p.P) {view' : EnvView}
-    (hview : ViewAgrees view' (p.P.map (setVal F))) (hpre : PreDefsOK p.E p.B view' p.cfg p.P) {e' : Lean.Expr}
-    (he : Conv p.E p.B p.lps p.e e') :
+    (hview : ViewAgrees view' (p.P.map (setVal F))) (hpre : PreDefsB p.E p.B view' p.cfg p.P)
+    (hc : SingleBlocks p.P ∨ CasesKept F view' p.cfg p.P) {e' : Lean.Expr} (he : Conv p.E p.B p.lps p.e e') :
     ∃ (E' : Env p.ζ) (t' : Metalean.Expr p.ζ p.lps.length 0), FrontHyp (stepProg p F view' e' E' t') ∧ EnvRepl p.E E' ∧
       EnvRepl E' p.E ∧ ∀ T, Defeq p.E .nil p.t p.t T → Defeq E' .nil t' p.t T := by
   obtain ⟨E', hP', hE', hR, hL⟩ := progEnv_setVal F hF.henv hF.hwf hV
   obtain ⟨T, hT⟩ := hF.hty
   obtain ⟨t', ht', hq⟩ := he p.t T hF.he hT
-  refine ⟨E', t', ⟨hP', hE', hview, preDefsOK_setVal F hR hpre, trM_envRepl hR ht', T, defeq_envRepl hR hq.left⟩, hR, hL, fun T' hT' => ?_⟩
+  refine ⟨E', t', ⟨hP', hE', hview, preDefsB_setVal F hR hc hpre, trM_envRepl hR ht', T, defeq_envRepl hR hq.left⟩, hR, hL, fun T' hT' => ?_⟩
   exact defeq_envRepl hR (Metalean.Defeq.retype hF.hwf .nil hq.symm hT').symm
 
 /-- **Unfolding the functions of a table is a step with convertible values**, for every program: `F v` is the old value or its unfolding,
@@ -255,13 +325,13 @@ program evaluates to a number at all. -/
 theorem lazy_text {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : Pipeline.Spec.OpTypes p.E p.B) {F : DefinitionVal → Lean.Expr}
     (hV : ValsConv F p.P) {s : Middle.FrontProg.Closed.FrontSrc} (hP : s.P = p.P.map (setVal F)) (hcfg : s.cfg = Middle.FrontProg.Inst.cfgK)
     (hpc : p.cfg = s.cfg) (hview : ViewAgrees s.view s.P) (hx : s.view.isExtern = p.view.isExtern)
-    (hpre : PreDefsOK p.E p.B s.view p.cfg p.P) (hK : DeclsKept p.σ (evalEnvOf s.view p.cfg s.P)) (he : Conv p.E p.B p.lps p.e s.e)
+    (hpre : PreDefsB p.E p.B s.view p.cfg p.P) (hK : DeclsKept p.σ (evalEnvOf s.view p.cfg s.P)) (he : Conv p.E p.B p.lps p.e s.e)
     {r : Route} {ds : Array (Decl .impure)} {txt : String} (ht : r.frontText s = .ok (ds, txt))
-    (hcost : Middle.RouteRR.RcR.BudgetR (r.ds ds)) {n : Nat} (hn : LeanMN.Eval p n) :
+    {n : Nat} (hn : LeanMN.Eval p n) :
     ∃ (E' : Env p.ζ) (t' : Metalean.Expr p.ζ p.lps.length 0), FrontHyp (stepProg p F s.view s.e E' t') ∧
       ∀ m, LeanMN.Eval (stepProg p F s.view s.e E' t') m → m = n ∧
         ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q n := by
-  obtain ⟨E', t', hF', hR, hL, hq⟩ := front_step hF F hV (hP ▸ hview) hpre he
+  obtain ⟨E', t', hF', hR, hL, hq⟩ := front_step hF F hV (hP ▸ hview) hpre (.inr (hP ▸ hK).cases) he
   have hsrc : MachineSrc E' p.B p.lps (evalEnvOf s.view p.cfg (p.P.map (setVal F))) := machineSrc_step hR hL hx (hP ▸ hK) hM.src
   have hM' : Checked (stepProg p F s.view s.e E' t') := ⟨hsrc, by
     show Iface2.boolIndB (p.P.map (setVal F)) _ = true
@@ -284,7 +354,7 @@ theorem lazy_text {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : Pipe
           rw [hrun] at hrun'
           cases hrun'
           have H := Middle.RouteRR.RcB.leanPure_at (p := stepProg p F s.view s.e E' t') hcfg hP.symm rfl hpc rfl hF' hsrc (opTypes_envRepl hR hOp) hf hc 3 ds hcp m hm
-          exact Route.text_correct H.1 H.2.wcheck htxt hcost
+          exact Route.text_correct H.1 H.2.wcheck htxt
         · cases ht
       · cases ht
     · cases ht

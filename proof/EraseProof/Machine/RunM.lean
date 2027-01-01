@@ -69,26 +69,28 @@ theorem cov {n : Name} (h : Covered view cfg decls n) :
 theorem vw {y : ConstantInfo} (hy : y ∈ decls) : view.find? y.name = some y :=
   hr.hview y (hr.sub y hy)
 
-/-- A declaration of the closure that is no `@[extern]` leaf is `Scanned`. -/
-theorem scanS {ci : ConstantInfo} (hci : ci ∈ decls) (hnl : externLeaf view cfg ci = false) :
+/-- A declaration of the closure that is no `@[extern]` leaf and has no compiled body is `Scanned`. -/
+theorem scanS {ci : ConstantInfo} (hci : ci ∈ decls) (hnl : externLeaf view cfg ci = false)
+    (hnc : compiledLeaf view cfg ci = false) :
     Scanned view cfg (Covered view cfg decls) decls cases ci := by
-  rcases hr.scan ci hci with h | ⟨hleaf, -⟩
+  rcases hr.scan ci hci with h | ⟨hleaf, -⟩ | ⟨hleaf, -⟩
   · exact h
   · rw [hleaf] at hnl; cases hnl
+  · rw [hleaf] at hnc; cases hnc
 
 /-- A declaration of the closure that is not a recursor was scanned by `closureStep`. -/
 theorem scanned {ci : ConstantInfo} (hci : ci ∈ decls) (hnr : ∀ R, ci ≠ .recInfo R)
-    (hnl : externLeaf view cfg ci = false) :
+    (hnl : externLeaf view cfg ci = false) (hnc : compiledLeaf view cfg ci = false) :
     ∃ ns ro, closureStep view cfg ci = .ok (ns, ro) ∧ (∀ n ∈ ns, Covered view cfg decls n) ∧
       (∀ r, ro = some r → r ∈ decls) ∧ (∀ r d, ro = some r → ci = .defnInfo d → ci.name ∈ cases) := by
-  rcases hr.scanS hci hnl with h | ⟨R, rfl, -⟩
+  rcases hr.scanS hci hnl hnc with h | ⟨R, rfl, -⟩
   · exact h
   · exact absurd rfl (hnr R)
 
 /-- The constructors and block members of an inductive of the closure are covered. -/
 theorem ind_reads {iv : InductiveVal} (hiv : .inductInfo iv ∈ decls) :
     (∀ n ∈ iv.ctors, Covered view cfg decls n) ∧ ∀ n ∈ iv.all, Covered view cfg decls n := by
-  obtain ⟨ns, ro, hcs, hns, -, -⟩ := hr.scanned hiv nofun rfl
+  obtain ⟨ns, ro, hcs, hns, -, -⟩ := hr.scanned hiv nofun rfl rfl
   have spec := closureStep_spec hcs
   refine ⟨fun n hn => hns n ((spec.2.2.2.2.2.1 iv rfl).1 n hn), fun n hn => ?_⟩
   rcases spec.2.2.1 n hn with h | h
@@ -131,7 +133,7 @@ theorem recog_ds {d : DefinitionVal} {I : InductiveVal} {R : RecursorVal}
   obtain ⟨T, hT, hI, hR, hct, hc⟩ := recognize_iff.1 hrec
   obtain ⟨hIf, hIn⟩ := viewFind_eq hI
   obtain ⟨hRf, hRn⟩ := viewFind_eq hR
-  obtain ⟨ns, ro, hcs, hns, hro, -⟩ := hr.scanned hd nofun (leaf_false_of_recog hrec)
+  obtain ⟨ns, ro, hcs, hns, hro, -⟩ := hr.scanned hd nofun (leaf_false_of_recog hrec) (compiled_false_of_recog hrec)
   have spec := closureStep_spec hcs
   rcases spec.2.2.2.1 d rfl with ⟨hnone, -, -⟩ | ⟨I', R', ctors', hrec', hIns, hro', -⟩
   · rw [hnone] at hrec; cases hrec
@@ -167,12 +169,12 @@ theorem recog_of_ds {d : DefinitionVal} {iv : InductiveVal} (hd : .defnInfo d �
   recog_of_ds_of hr.closed hr.hview hr.sub hr.inds hd hcs
 
 /-- Every expression the traversal reads from the closure, other than the value of an `@[extern]`
-leaf, was scanned, with its names covered. -/
+leaf or of a definition with a compiled body, was scanned, with its names covered. -/
 theorem read {ci : ConstantInfo} (hci : ci ∈ decls) {x : Lean.Expr} (hx : ReadExpr decls ci x)
-    (hl : externLeaf view cfg ci = false ∨ x = ci.type) :
+    (hl : (externLeaf view cfg ci = false ∧ compiledLeaf view cfg ci = false) ∨ x = ci.type) :
     ∃ xs, exprConsts cfg x = .ok xs ∧ ∀ n ∈ xs, Covered view cfg decls n := by
   rcases hr.scan ci hci with (⟨ns, ro, hcs, hns, -, -⟩ | ⟨R, rfl, ⟨tys, htys, htc⟩, -⟩) |
-    ⟨hleaf, tys, htys, htc⟩
+    ⟨hleaf, tys, htys, htc⟩ | ⟨hleaf, ns, hns, hnc⟩
   · have spec := closureStep_spec hcs
     rcases hx with rfl | ⟨d, rfl, rfl, hnone⟩ | ⟨o, rfl, rfl⟩
     · obtain ⟨ty, hty, hsub⟩ := spec.2.1
@@ -186,9 +188,13 @@ theorem read {ci : ConstantInfo} (hci : ci ∈ decls) {x : Lean.Expr} (hx : Read
     · exact ⟨tys, htys, htc⟩
     · cases h
     · cases h
-  · rcases hl with hl | rfl
+  · rcases hl with ⟨hl, -⟩ | rfl
     · rw [hleaf] at hl; cases hl
     · exact ⟨tys, htys, htc⟩
+  · rcases hl with ⟨-, hl⟩ | rfl
+    · rw [hleaf] at hl; cases hl
+    · obtain ⟨-, ty, ps, hty, rfl, -⟩ := compiledReads_ok hns
+      exact ⟨ty, hty, fun n hn => hnc n (List.mem_append_left _ (List.mem_append_left _ hn))⟩
 
 /-- The compiled pre-definition of a declaration of the closure that is not a recognized `casesOn`
 was scanned, with its names covered. -/
@@ -201,7 +207,17 @@ theorem readPre {ci : ConstantInfo} (hci : ci ∈ decls) {p : Lean.Expr}
     cases ci with
     | defnInfo d => exact ⟨d, rfl⟩
     | _ => simp [preDef?] at hp
-  obtain ⟨ns, ro, hcs', hns, -, -⟩ := hr.scanned hci nofun hnl
+  by_cases hleaf : compiledLeaf view cfg (.defnInfo d) = true
+  · rcases hr.scan _ hci with (⟨ns, ro, hcs', hns, -, -⟩ | ⟨R, hR, -⟩) | ⟨hl, -⟩ | ⟨-, ns, hns, hnc⟩
+    · rcases (closureStep_spec hcs').2.2.2.1 d rfl with ⟨-, -, -, hpre⟩ | ⟨I, R, ctors, hrec, -⟩
+      · obtain ⟨ps, hps, hsub⟩ := hpre p hp
+        exact ⟨ps, hps, fun n hn => hns n (hsub n hn)⟩
+      · rw [compiled_false_of_recog hrec] at hleaf; cases hleaf
+    · cases hR
+    · rw [hl] at hnl; cases hnl
+    · obtain ⟨-, ty, ps, -, rfl, hps, -⟩ := compiledReads_ok hns
+      exact ⟨ps, hps p hp, fun n hn => hnc n (List.mem_append_left _ (List.mem_append_right _ hn))⟩
+  obtain ⟨ns, ro, hcs', hns, -, -⟩ := hr.scanned hci nofun hnl (Bool.eq_false_iff.2 hleaf)
   rcases (closureStep_spec hcs').2.2.2.1 d rfl with ⟨-, -, -, hpre⟩ | ⟨I, R, ctors, hrec, -⟩
   · obtain ⟨ps, hps, hsub⟩ := hpre p hp
     exact ⟨ps, hps, fun n hn => hns n (hsub n hn)⟩
@@ -211,7 +227,7 @@ theorem readPre {ci : ConstantInfo} (hci : ci ∈ decls) {p : Lean.Expr}
 /-- The inductive block of a recursor of the closure is in the closure. -/
 theorem recr_all {R : RecursorVal} (hR : .recInfo R ∈ decls) :
     ∀ n ∈ R.all, Covered view cfg decls n := by
-  rcases hr.scanS hR rfl with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R', hR', -, -, cj, hcj, ns, hcs⟩
+  rcases hr.scanS hR rfl rfl with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R', hR', -, -, cj, hcj, ns, hcs⟩
   · -- a scanned recursor: its type names its inductive, whose block is covered
     obtain ⟨iv, hivP, -, hivall, -, hocc⟩ := (hr.closed _ (hr.sub _ hR)).recr R rfl
     obtain ⟨ty, hty, hsub⟩ := (closureStep_spec hcs).2.1
@@ -225,6 +241,7 @@ theorem recr_all {R : RecursorVal} (hR : .recInfo R ∈ decls) :
   obtain ⟨-, hkind⟩ := spec.2.2.2.2.2.2.2 _ rfl
   obtain ⟨ns', ro', hcs', hns', hro', -⟩ := hr.scanned hcj
     (by rcases hkind with ⟨d, rfl⟩ | ⟨iv', rfl⟩ <;> exact nofun) (leaf_false_of_step hcs)
+    (compiled_false_of_step hcs)
   rw [hcs] at hcs'
   simp only [Except.ok.injEq, Prod.mk.injEq] at hcs'
   obtain ⟨rfl, rfl⟩ := hcs'
@@ -315,7 +332,7 @@ theorem rec_sibs {R : RecursorVal} (hR : .recInfo R ∈ decls)
   by_cases hne : mkRecName n = R.name
   · rw [hne]
     exact ⟨_, hR, rfl, fun R' h => by cases h; exact hd⟩
-  rcases hr.scanS hR rfl with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R', hR', -, hsib, -⟩
+  rcases hr.scanS hR rfl rfl with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R', hR', -, hsib, -⟩
   · exact hns _ (closureStep_rec hcs n hn hne)
   · cases hR'
     refine hsib _ ?_

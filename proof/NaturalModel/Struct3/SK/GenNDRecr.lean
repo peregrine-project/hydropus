@@ -186,7 +186,7 @@ theorem real_recrGenND {n : Nat} {Γ : Ctx ζ 0 0 n} (hΓ : E[Γ] ⊢ ok) {s : F
   have hev := ev_recG a.1 (fun f => (hws f).1.2) hm
     (fun c => substl σ (erS Ep (canonPf E) Γ (mins' 0 c))) vs hvs (fun c => (hvv c).1.2) hr0
   refine ⟨⟨r0, hev⟩, fun r hr => ?_⟩
-  obtain rfl := Test.LBEval.deterministic hr hev
+  obtain rfl := NaturalModel.SetModel.Real.Ev.det hr hev
   exact C.2 r hr0
 
 end recrND

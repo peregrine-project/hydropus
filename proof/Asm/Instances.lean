@@ -202,7 +202,7 @@ theorem erase_side {P decls : List ConstantInfo} {ζ : Metalean.Sigs}
     {e : Expr} {t : Metalean.Expr ζ lps.length 0} {lenv : GlobalDeclarations} {tb : LBTerm}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t)
     (hty : ∃ T, E[.nil] ⊢ t : T) (hfrag : collectDeps view cfg e = .ok decls)
     (hrun : eraseEntry view cfg e = pure (.untyped lenv (some tb), inl)) :
     BodiesClosedL lenv ∧ G0.LenvWfix lenv ∧ closedn 0 tb = true ∧ G0.wfix tb = true ∧

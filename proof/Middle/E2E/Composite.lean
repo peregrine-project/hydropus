@@ -122,7 +122,7 @@ theorem leanVeirM_rel {l n : Nat} {p : LeanFO.Prog} {lenv : GlobalDeclarations} 
   subst hs'
   exact ⟨w, w', rv, hfo, hr.trans hu, hB, hK, hR⟩
 
-/-- **Lean to VeIR with the middle-end passes, checked form.** Under `FrontHyp`, the success of
+/-- **Lean to VeIR with the middle-end passes, checked form.** Under `FrontHypS`, the success of
 `#erase`'s pure path, the check of the shrink pass, `envCheck` and `inputCheck` on the program
 after `n` rounds of shrinking, the success of pass B on it, of the emitter and of VeIR's parser
 on the declarations after the known-call pass, and the emitter's checks on them: either VeIR's
@@ -130,7 +130,7 @@ interpretation returns a value that realises (`EmitRel`) a λpure value `w'` of 
 program, related (`VR`) to the value `w` of pass B's program, which represents the first-order
 λ□env value whose read-back is the structural erasure of the Lean value; or the model of the
 emitted program fails at every fuel. -/
-theorem lean_veir_middle_correct (l n : Nat) {p : FrontProg} (H : FrontHyp p)
+theorem lean_veir_middle_correct (l n : Nat) {p : FrontProg} (H : FrontHypS p)
     {lenv : GlobalDeclarations} {tb : LBTerm} {ds : Array (Decl .impure)} {q : VProg} {v : Expr}
     (hf : frontCompile p = .ok (lenv, tb)) (hs : shrinkCheck (lenv, tb) = true)
     (hk : envCheck (shrIter {} n (lenv, tb)).1 (shrIter {} n (lenv, tb)).2 = true)
@@ -155,7 +155,7 @@ discharged: `envCheck` on the front's output implies `shrinkCheck` on it and `en
 `inputCheck` on the shrunk program (both checks carry over along `shrIter`). The remaining
 hypotheses are those of `lean_veir_correct_checked` (with the emitter on the
 translated declarations). -/
-theorem lean_veir_middle_correct' (l n : Nat) {p : FrontProg} (H : FrontHyp p)
+theorem lean_veir_middle_correct' (l n : Nat) {p : FrontProg} (H : FrontHypS p)
     {lenv : GlobalDeclarations} {tb : LBTerm} {ds : Array (Decl .impure)} {q : VProg} {v : Expr}
     (hf : frontCompile p = .ok (lenv, tb)) (hk : envCheck lenv tb = true)
     (hds : LcnfProof.PassB.passBDecls (shrIter {} n (lenv, tb)).1 (shrIter {} n (lenv, tb)).2 =

@@ -7,10 +7,10 @@ A realised operation applied to at least its arity is left unchanged by the pass
 whose main term and stored bodies satisfy `satT` (pass B's expandedness, MetaRocq's `isEtaExp`)
 is its own image: `etaOps_id`.
 
-* `etaAr_le_two`: the arity of the expansion is at most `2` (`natOpOf_ar`), and `0` at a constant
-  that is not realised.
-* `etaA_satT`, `etaA_satH`: `etaA` fixes a term with `satT` (applied to any number of arguments)
-  and a term with `satH` applied to at least one argument.
+* `etaAr_le_axAr`: the arity of the expansion is at most that of the operation, and `0` at a
+  constant that is not realised.
+* `etaA_satT`, `etaA_satS`: `etaA` fixes a term with `satT` (applied to any number of arguments)
+  and a term with `satS k` applied to at least `k` arguments.
 * `etaOps_id`: `satT` of the main term and `satLB` of the environment give `etaOps p = p`.
 
 Counterpart: Peregrine/MetaRocq `EEtaExpand.v`, where `eta_expand` is the identity on
@@ -35,12 +35,6 @@ theorem etaAr_le_axAr (lenv : GlobalDeclarations) (c : Kername) : etaAr lenv c �
     · exact Nat.le_refl _
     · exact Nat.zero_le _
 
-theorem etaAr_le_two (lenv : GlobalDeclarations) (c : Kername) : etaAr lenv c ≤ 2 := by
-  refine Nat.le_trans (etaAr_le_axAr lenv c) ?_
-  cases hop : natOpOf c with
-  | none => simp [axAr, hop]
-  | some op => rw [axAr_of hop]; rcases natOpOf_ar hop with h | h <;> omega
-
 theorem etaAr_none {c : Kername} (h : natOpOf c = none) : etaAr lenv c = 0 := by
   simp [etaAr, h]
 
@@ -55,7 +49,7 @@ theorem etaA_satT : ∀ (n : Nat) (t : LBTerm), satT t = true → etaA lenv n t 
     simp only [etaA, etaAr_none h, Nat.not_lt_zero, ↓reduceIte]
   | n, .app f a, h => by
     simp only [satT, Bool.and_eq_true] at h
-    exact etaA_app_of (etaA_satH n f h.1) (etaA_satT 0 a h.2)
+    exact etaA_app_of (etaA_satS 1 (n + 1) f (by omega) h.1) (etaA_satT 0 a h.2)
   | _, .lambda _ b, h => by
     simp only [satT, Bool.and_eq_true] at h
     simp only [etaA, etaA_satT 0 b h.2]
@@ -78,77 +72,36 @@ theorem etaA_satT : ∀ (n : Nat) (t : LBTerm), satT t = true → etaA lenv n t 
   | _, .bvar _, _ => rfl
   | _, .fvar _, _ => rfl
   | _, .prim _, _ => rfl
-theorem etaA_satH : ∀ (n : Nat) (t : LBTerm), satH t = true → etaA lenv (n + 1) t = t
-  | n, .const c, h => by
-    simp only [satH, Bool.or_eq_true, Option.isNone_iff_eq_none, beq_iff_eq] at h
-    have : ¬ n + 1 < etaAr lenv c := by
-      rcases h with h | h
-      · rw [etaAr_none h]; omega
-      · have := etaAr_le_axAr lenv c; omega
+theorem etaA_satS : ∀ (k n : Nat) (t : LBTerm), k ≤ n → satS k t = true → etaA lenv n t = t
+  | k, n, .const c, hk, h => by
+    simp only [satS, decide_eq_true_eq] at h
+    have : ¬ n < etaAr lenv c := by have := etaAr_le_axAr lenv c; omega
     simp only [etaA, this, ↓reduceIte]
-  | n, .app (.const c) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    have : ¬ n + 1 + 1 < etaAr lenv c := by have := etaAr_le_two lenv c; omega
-    refine etaA_app_of ?_ (etaA_satT 0 a h.2)
-    simp only [etaA, this, ↓reduceIte]
-  | n, .app (.app f a') a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of (etaA_satH (n + 1) (.app f a') h.1) (etaA_satT 0 a h.2)
-  | n, .app (.lambda na b) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of (etaA_satH (n + 1) (.lambda na b)
-      (by simp only [satH, Bool.and_eq_true]; exact h.1)) (etaA_satT 0 a h.2)
-  | n, .app (.letIn na b c) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of (etaA_satH (n + 1) (.letIn na b c)
-      (by simp only [satH, Bool.and_eq_true]; exact h.1)) (etaA_satT 0 a h.2)
-  | n, .app (.construct i k as) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of (etaA_satH (n + 1) (.construct i k as) h.1) (etaA_satT 0 a h.2)
-  | n, .app (.case ip d bs) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of (etaA_satH (n + 1) (.case ip d bs)
-      (by simp only [satH, Bool.and_eq_true]; exact h.1)) (etaA_satT 0 a h.2)
-  | n, .app (.proj p d) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of (etaA_satH (n + 1) (.proj p d) h.1) (etaA_satT 0 a h.2)
-  | n, .app (.fix ds i) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of (etaA_satH (n + 1) (.fix ds i) h.1) (etaA_satT 0 a h.2)
-  | n, .app .box a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of rfl (etaA_satT 0 a h.2)
-  | n, .app (.bvar j) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of rfl (etaA_satT 0 a h.2)
-  | n, .app (.fvar x) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of rfl (etaA_satT 0 a h.2)
-  | n, .app (.prim p) a, h => by
-    simp only [satH, Bool.and_eq_true] at h
-    exact etaA_app_of rfl (etaA_satT 0 a h.2)
-  | _, .lambda _ b, h => by
-    simp only [satH, Bool.and_eq_true] at h
+  | k, n, .app f a, hk, h => by
+    simp only [satS, Bool.and_eq_true] at h
+    exact etaA_app_of (etaA_satS (k + 1) (n + 1) f (by omega) h.1) (etaA_satT 0 a h.2)
+  | _, _, .lambda _ b, _, h => by
+    simp only [satS, Bool.and_eq_true] at h
     simp only [etaA, etaA_satT 0 b h.2]
-  | _, .letIn _ b c, h => by
-    simp only [satH, Bool.and_eq_true] at h
+  | _, _, .letIn _ b c, _, h => by
+    simp only [satS, Bool.and_eq_true] at h
     simp only [etaA, etaA_satT 0 b h.1, etaA_satT 0 c h.2]
-  | _, .construct _ _ as, h => by
-    simp only [satH] at h
+  | _, _, .construct _ _ as, _, h => by
+    simp only [satS] at h
     simp only [etaA, etaAL_satL as h]
-  | _, .case _ d bs, h => by
-    simp only [satH, Bool.and_eq_true] at h
+  | _, _, .case _ d bs, _, h => by
+    simp only [satS, Bool.and_eq_true] at h
     simp only [etaA, etaA_satT 0 d h.1, etaAB_satB bs h.2]
-  | _, .proj _ d, h => by
-    simp only [satH] at h
+  | _, _, .proj _ d, _, h => by
+    simp only [satS] at h
     simp only [etaA, etaA_satT 0 d h]
-  | _, .fix ds _, h => by
-    simp only [satH] at h
+  | _, _, .fix ds _, _, h => by
+    simp only [satS] at h
     simp only [etaA, etaAD_satD ds h]
-  | _, .box, _ => rfl
-  | _, .bvar _, _ => rfl
-  | _, .fvar _, _ => rfl
-  | _, .prim _, _ => rfl
+  | _, _, .box, _, _ => rfl
+  | _, _, .bvar _, _, _ => rfl
+  | _, _, .fvar _, _, _ => rfl
+  | _, _, .prim _, _, _ => rfl
 theorem etaAL_satL : ∀ as : List LBTerm, satL as = true → etaAL lenv as = as
   | [], _ => rfl
   | a :: as, h => by

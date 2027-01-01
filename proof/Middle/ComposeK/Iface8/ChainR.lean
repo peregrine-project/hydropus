@@ -128,7 +128,7 @@ theorem travMRStatementFN_of_premisesR
       hdd := h.hdd
       hq := h.hq
       hmut := EraseProof.Machine.Iface8.hMutE_of hG h.hM hinj hnat hirr (realisedAxV_of_B hrb)
-        (hall_of hG (hall_of_src (view := p.view) (cfg := p.cfg) hF.henv hsub hM.tableNS hM.natDecl))
+        (hall_of (realisedAxV_of_B hrb) (hall_of_src (view := p.view) (cfg := p.cfg) hF.henv hsub hM.tableNS hM.natDecl))
         hsl.1 hsl.2.1
       hchkS := h.hchkS
       hphase := h.hphase

@@ -2,15 +2,14 @@ import LcnfProof.Keq.TypedRun
 import LcnfProof.Keq.SimData
 
 /-!
-# `Nat.succ` without the 63-bit bound
+# `Nat.succ` as a builtin
 
-The program of `#erase_lcnf` (`progOfComps`) runs `Nat.succ` as the builtin of `natPrims63`, stuck
-at `2 ^ 63`; the simulation's rules for `Nat.succ` need a successor that always returns
-(`SuccOK`). `Prog.withSucc P` is `P` with the unbounded successor. A successful run of a program
+The simulation's rules for `Nat.succ` need a successor that always returns
+(`SuccOK`). `Prog.withSucc P` is `P` with the successor of numbers as the builtin `Nat.succ`. A successful run of a program
 is a run of every program with the same declarations and constructors whose builtins extend its
 builtins (`PrimExt`, `ext_sound`), so a successful run of `progOfComps` (the typed run of the
 check) is a run of `(progOfComps …).withSucc` with the same value, which the simulation in
-`withSucc` then meets (`evalDecl_ext`).
+`withSucc` then meets (`evalDecl_ext`). For `progOfComps`, whose builtins have no bound, the two programs are the same.
 -/
 
 open Lean Lean.Compiler.LCNF Erasure.FromLCNF
@@ -19,12 +18,9 @@ namespace LcnfProof.Keq
 
 open LcnfProof.Sim
 
-/-- The unbounded successor on numbers. -/
-def succInf : List Val → Option Val
-  | [.nat a] => some (.nat (a + 1))
-  | _ => none
+export LcnfProof (succInf)
 
-/-- `P` with the unbounded successor as the builtin `Nat.succ`. -/
+/-- `P` with the successor of numbers as the builtin `Nat.succ`. -/
 def _root_.LcnfProof.Prog.withSucc (P : Prog) : Prog :=
   { P with prim? := fun c => if c == ``Nat.succ then some (1, succInf) else P.prim? c }
 
@@ -223,7 +219,7 @@ theorem evalDecl_ext {P Q : Prog} (h : PrimExt P Q) {fuel : Nat} {f : Name} {v :
       · simp only [hp, ite_true] at hr ⊢; exact (ext_sound h fuel).1 _ _ _ hr
       · simp only [hp, ite_false, Bool.false_eq_true] at hr ⊢; exact hr
 
-/-- The successor of `natPrims63` is the unbounded one where it returns. -/
+/-- The successor of `natPrimsS` is that of `withSucc`. -/
 theorem withSucc_ext (F : Name → Option ConstantInfo) (comps : List Component) :
     PrimExt (progOfComps F comps) (progOfComps F comps).withSucc where
   decl := rfl
@@ -232,17 +228,10 @@ theorem withSucc_ext (F : Name → Option ConstantInfo) (comps : List Component)
     by_cases hs : (c == ``Nat.succ) = true
     · have hs' : c = ``Nat.succ := by simpa using hs
       subst hs'
-      have hc' : natPrims63 ``Nat.succ = some (ar, g) := hc
-      simp only [natPrims63, beq_self_eq_true, ite_true, Option.some.injEq, Prod.mk.injEq] at hc'
+      have hc' : natPrimsS ``Nat.succ = some (ar, g) := hc
+      simp only [natPrimsS, beq_self_eq_true, ite_true, Option.some.injEq, Prod.mk.injEq] at hc'
       obtain ⟨rfl, rfl⟩ := hc'
-      refine ⟨succInf, by simp [LcnfProof.Prog.withSucc], ?_⟩
-      intro vs r hr
-      match vs, hr with
-      | [.nat a], hr =>
-        simp only at hr
-        split at hr
-        · cases hr; rfl
-        · cases hr
+      exact ⟨succInf, by simp [LcnfProof.Prog.withSucc], fun _ _ h => h⟩
     · refine ⟨g, ?_, fun _ _ h => h⟩
       simp only [Prog.withSucc, hs, Bool.false_eq_true, ite_false]
       exact hc

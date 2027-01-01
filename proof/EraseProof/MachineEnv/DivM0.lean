@@ -51,7 +51,7 @@ theorem frontGen_of_cLit {k tk : Nat} {s : FrontSrc} {L : CLit} {g : GEnv s.P}
   · rw [hi] at ht; cases ht
   have key : frontGen k tk s = .ok ⟨⟨s.P, L.ζ, L.E, L.B, s.view, s.cfg, List.nil, s.e, t⟩,
       rfl, rfl, rfl, rfl, rfl, ⟨h.1, h.2, viewAgrees_of_B hv,
-        fun P₁ ci P₀ pre h hp => hpre P₁ ci P₀ pre h hp, htr, hty⟩⟩ := by
+        PreDefsOK.toB ⟨hpre.1, fun P₁ ci P₀ pre h hp => hpre.2 P₁ ci P₀ pre h hp⟩ h.1, htr, hty⟩⟩ := by
     unfold frontGen
     rw [hA]
     simp only [CLit.genv, hv, hp', ht', hi, dite_true]

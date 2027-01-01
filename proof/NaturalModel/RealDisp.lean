@@ -1,6 +1,6 @@
 import NaturalModel.Disp
 import NaturalModel.SetModel
-import EraseProof.Target
+import NaturalModel.EvSys
 
 /-!
 # The realizability display over λ□
@@ -53,11 +53,118 @@ structure RParams where
   pairV : LBTerm → LBTerm → LBTerm
   /-- The λ□ value of a W-type node with shape realizer and children function. -/
   nodeV : LBTerm → LBTerm → LBTerm
+  /-- The evaluation of λ□: by default MetaRocq's `LBEval fl lenv` (`EvSys.lb`). -/
+  [sys : EvSys fl lenv]
 
 variable (ρ : RParams)
 
 /-- Evaluation in λ□. -/
-def Ev (t w : LBTerm) : Prop := LBEval ρ.fl ρ.lenv t w
+def Ev (t w : LBTerm) : Prop := ρ.sys.Ev t w
+
+/-- The `λ`s that the evaluation of `ρ` applies: all of them for `LBEval`. -/
+def BetaOK (na : BinderName) (b : LBTerm) : Prop := ρ.sys.betaOK na b
+
+theorem betaOK_anon (b : LBTerm) : BetaOK ρ .anon b := ρ.sys.betaOK_anon b
+
+theorem betaOK_head (na : BinderName) (b : LBTerm) (h : headOf b ≠ .bvar 0) : BetaOK ρ na b :=
+  ρ.sys.betaOK_head na b h
+
+/-- `BetaOK` for an anonymous binder, by assumption, for the default evaluation, or for a body that
+is not an application of the bound variable. -/
+macro "beta_ok" : tactic =>
+  `(tactic|
+    first
+    | exact NaturalModel.SetModel.Real.betaOK_anon _ _
+    | assumption
+    | exact trivial
+    | exact NaturalModel.SetModel.Real.betaOK_head _ _ _ (by intro h; cases h))
+
+namespace Ev
+
+variable {ρ}
+variable {t v v' f f' a a' r b b0 b0' b1 body discr res av fn : LBTerm} {na : BinderName}
+  {ind : InductiveId} {c pars : Nat} {args argsv : List LBTerm} {cdecl : ConstructorBody}
+  {brs : List (List BinderName × LBTerm)} {br : List BinderName × LBTerm}
+  {mfix : List (@FixDef LBTerm)} {idx narg : Nat}
+
+theorem inv (h : Ev ρ t v) :
+    EvStep ρ.fl ρ.lenv ρ.sys.ax ρ.sys.axK ρ.sys.axStep ρ.sys.betaOK (Ev ρ) t v :=
+  ρ.sys.step.1 h
+
+theorem mk (h : EvStep ρ.fl ρ.lenv ρ.sys.ax ρ.sys.axK ρ.sys.axStep ρ.sys.betaOK (Ev ρ) t v) :
+    Ev ρ t v :=
+  ρ.sys.step.2 h
+
+theorem idem (h : Ev ρ t v) : Ev ρ v v := ρ.sys.idem h
+
+theorem det (h : Ev ρ t v) (h' : Ev ρ t v') : v = v' := ρ.sys.det h h'
+
+theorem appSplit : Ev ρ (.app f a) r ↔ ∃ wf wa, Ev ρ f wf ∧ Ev ρ a wa ∧ Ev ρ (.app wf wa) r :=
+  ρ.sys.appSplit
+
+theorem atom (h : lbAtom ρ.fl ρ.lenv t = true) : Ev ρ t t := mk (.atom h)
+
+theorem box (hf : Ev ρ f .box) (ha : Ev ρ a a') : Ev ρ (.app f a) .box := mk (.box hf ha)
+
+theorem beta (hf : Ev ρ f (.lambda na b)) (ha : Ev ρ a a') (hr : Ev ρ (csubst a' 0 b) res)
+    (ho : BetaOK ρ na b := by beta_ok) : Ev ρ (.app f a) res := mk (.beta hf ha hr ho)
+
+theorem zeta (h0 : Ev ρ b0 b0') (h1 : Ev ρ (csubst b0' 0 b1) res) : Ev ρ (.letIn na b0 b1) res :=
+  mk (.zeta h0 h1)
+
+theorem iota (hb : ρ.fl.with_constructor_as_block = false)
+    (hd : Ev ρ discr (mkApps (.construct ind c []) args))
+    (hp : ctorIsPropParsDecl ρ.lenv ind c = some (false, pars, cdecl)) (hbr : brs[c]? = some br)
+    (hl : args.length = pars + cdecl.nargs) (hl' : (args.drop pars).length = br.1.length)
+    (hr : Ev ρ (iotaRed pars args br) res) : Ev ρ (.case (ind, pars) discr brs) res :=
+  mk (.iota hb hd hp hbr hl hl' hr)
+
+theorem fix (hg : ρ.fl.with_guarded_fix = true) (hf : Ev ρ f (mkApps (.fix mfix idx) argsv))
+    (ha : Ev ρ a av) (hu : cunfoldFix mfix idx = some (argsv.length, fn))
+    (hr : Ev ρ (.app (mkApps fn argsv) av) res) : Ev ρ (.app f a) res :=
+  mk (.fix hg hf ha hu hr)
+
+theorem fixValue (hg : ρ.fl.with_guarded_fix = true) (hf : Ev ρ f (mkApps (.fix mfix idx) argsv))
+    (ha : Ev ρ a av) (hu : cunfoldFix mfix idx = some (narg, fn)) (hlt : argsv.length < narg) :
+    Ev ρ (.app f a) (.app (mkApps (.fix mfix idx) argsv) av) :=
+  mk (.fixValue hg hf ha hu hlt)
+
+theorem delta {k : Kername} {decl : ConstantBody} (hl : lookupConst ρ.lenv k = some decl)
+    (hb : decl.cst_body = some body) (hr : Ev ρ body res) : Ev ρ (.const k) res :=
+  mk (.delta hl hb hr)
+
+theorem proj {p : ProjectionInfo} (hb : ρ.fl.with_constructor_as_block = false)
+    (hd : Ev ρ discr (mkApps (.construct p.indType 0 []) args))
+    (hp : ctorIsPropParsDecl ρ.lenv p.indType 0 = some (false, p.paramCount, cdecl))
+    (hl : args.length = p.paramCount + cdecl.nargs)
+    (ha : args[p.paramCount + p.fieldIdx]? = some a) (hr : Ev ρ a res) : Ev ρ (.proj p discr) res :=
+  mk (.proj hb hd hp hl ha hr)
+
+theorem construct {mdecl idecl} (hb : ρ.fl.with_constructor_as_block = false)
+    (hl : lookupCtor ρ.lenv ind c = some (mdecl, idecl, cdecl))
+    (hf : Ev ρ f (mkApps (.construct ind c []) args)) (hlt : args.length < mdecl.npars + cdecl.nargs)
+    (ha : Ev ρ a a') : Ev ρ (.app f a) (.app (mkApps (.construct ind c []) args) a') :=
+  mk (.construct hb hl hf hlt ha)
+
+/-- The function part of the application of a computed constant is none of the values that an
+application inspects. -/
+theorem ax_ne (h : ρ.sys.ax t) :
+    (∀ na b, t ≠ .lambda na b) ∧ t ≠ .box ∧ (∀ m i as, t ≠ mkApps (.fix m i) as) ∧
+      (∀ i c as, t ≠ mkApps (.construct i c []) as) :=
+  ρ.sys.ax_ne h
+
+end Ev
+
+/-- The evaluation of `ρ` is MetaRocq's `LBEval`. This holds by `rfl` for every `ρ` that does not
+name an evaluation. -/
+def Plain : Prop := ρ.sys = EvSys.lb _ _
+
+omit ρ in
+theorem Plain.ev {ρ : RParams} (h : Plain ρ) : Ev ρ = LBEval ρ.fl ρ.lenv := by
+  unfold Ev; rw [show ρ.sys = EvSys.lb _ _ from h]; rfl
+
+/-- `Plain ρ` by assumption or by computation. -/
+macro "plain" : tactic => `(tactic| first | assumption | exact rfl)
 
 /-- Displayed types of the realizability display. -/
 inductive RTy {ℓ : Nat} (A : SU.{u} ℓ) : Type (u + 1)

@@ -1,3 +1,4 @@
+import Middle.ComposeK.Iface18.CkptOps
 import Middle.ComposeK.PrimP1.Log2.Gen
 
 /-! # `log2Main 6`: `Nat.decEq`

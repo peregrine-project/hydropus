@@ -85,10 +85,14 @@ theorem TrLet.substHeads {Γ₁ Γ₂ : Ctx} {Xc : Name → Prop} (hF : Γ₂.F 
     (hH : ∀ n t, Γ₁.H n t → Γ₂.H n (subst σ t)) (hC : ∀ c, Γ₁.C c → Γ₂.C c) {v : LetValue .pure} {t : LBTerm}
     (ht : TrLetX Γ₁ Xc v t) (hv : letVarsAll p v = true) : TrLetX Γ₂ Xc v (subst σ t) := by
   cases ht with
-  | natLit hn => exact .natLit hn
-  | natSplit hm hb ha hs =>
-    simp only [subst]
-    exact .natSplit hm hb (hH _ _ ha) (hH _ _ hs)
+  | natLit hn =>
+    refine .natLit ?_
+    clear hv
+    induction hn with
+    | small hn => rw [subst_natTerm]; exact .small hn
+    | split ha hs _ ih =>
+      simp only [subst, subst_natTerm]
+      exact .split (hH _ _ ha) (hH _ _ hs) ih
   | strLit => exact .strLit
   | erased => exact .erased
   | proj hi hc htab hj =>

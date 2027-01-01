@@ -193,13 +193,15 @@ theorem natLB_realizes {ρ : RParams} {E : Metalean.Env ζ} {ε : Metalean.OldSe
     {m₀ : MutualInductiveBody} {i₀ : OneInductiveBody} {c₀ : ConstructorBody}
     {m₁ : MutualInductiveBody} {i₁ : OneInductiveBody} {c₁ : ConstructorBody}
     (hl0 : lookupCtor ρ.lenv iid 0 = some (m₀, i₀, c₀))
-    (hl1 : lookupCtor ρ.lenv iid 1 = some (m₁, i₁, c₁)) (hn1 : 0 < m₁.npars + c₁.nargs) (k : Nat) :
+    (hl1 : lookupCtor ρ.lenv iid 1 = some (m₁, i₁, c₁)) (hn1 : 0 < m₁.npars + c₁.nargs) (k : Nat)
+    (hpl : NaturalModel.SetModel.Real.Plain ρ := by plain) :
     er Ep (natLitM ηNat k : Metalean.Expr ζ 0 0) = natLB iid k ∧
     Ev ρ (natLB iid k) (natLB iid k) ∧
     RelZ (aden ρ ε ![] (.ind ηNat 0 ![] ![] ![] : Metalean.Expr ζ 0 0)) (natDen ρ ε ηNat k) (natLB iid k) := by
   have her : er Ep (natLitM ηNat k : Metalean.Expr ζ 0 0) = natLB iid k := by
     rw [← erG_zero]; exact erG_natLitM h0 h1 k
-  have hev : Ev ρ (natLB iid k) (natLB iid k) := natLB_eval hfl hl0 hl1 hn1 k
+  have hev : Ev ρ (natLB iid k) (natLB iid k) := by
+    rw [hpl.ev]; exact natLB_eval hfl hl0 hl1 hn1 k
   refine ⟨her, hev, ?_⟩
   have hC := asm_closed hrule hE hc O (natLitM_typed' (E := E) (lps := List.nil) (Γ := .nil) ηNat k)
   rw [her] at hC

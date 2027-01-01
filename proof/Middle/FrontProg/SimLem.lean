@@ -94,18 +94,14 @@ theorem rnatS_add : RNatS addK = some (2, gS opAdd) := rfl
 theorem rnatS_sub : RNatS subK = some (2, gS opSub) := rfl
 theorem rnatS_beq : RNatS beqK = some (2, gS opBeq) := rfl
 
-theorem rnatS_ar {c : Kername} {ar : Nat} {g : List LBTerm → Option LBTerm}
-    (h : RNatS c = some (ar, g)) : ar ≤ 2 := by
-  unfold RNatS at h
-  simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
-  obtain ⟨op, hop, rfl, -⟩ := h
-  have hm := List.mem_of_find?_eq_some hop
-  rcases natOps_mem hm with hm | hm
-  · simp only [natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hm
-    rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-  · rcases uintOps_shape hm with ⟨n, g, rfl, -⟩ | ⟨n, g, rfl, -⟩ | ⟨n, g, rfl, -⟩ <;>
-      simp [opU2_ar, opU1_ar, opUD_ar]
+/-- A value of the unary side is not related to a proper partial application of a realised axiom, nor to
+one that lacks its last argument, whatever the arity: only `Nat.add m 1` of `NR.succ` is a realised spine. -/
+theorem NR.axSpine_ar {c : Kername} {ar : Nat} {g : List LBTerm → Option LBTerm} (hR : RNatS c = some (ar, g))
+    {as : List LBTerm} {v : LBTerm} (h : NR v (mkApps (.const c) as)) : ar = 2 ∧ 2 ≤ as.length := by
+  obtain ⟨rfl, hl⟩ := NR.inv_axSpine (by rw [hR]; simp) as h
+  rw [show RNatS (kNat ``Nat.add) = some (2, gS opAdd) from rfl] at hR
+  cases hR
+  exact ⟨rfl, hl⟩
 
 theorem gS_two {op : NatOp} (h2 : op.ar = 2) {a b r : LBTerm} (h : gS op (List.cons a (List.cons b List.nil)) = some r) :
     ∃ x y, decS a = some x ∧ decS b = some y ∧ r = (op.f (List.cons x (List.cons y List.nil))).toLB := by

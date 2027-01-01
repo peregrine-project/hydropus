@@ -34,6 +34,7 @@ namespace Middle.Feat.Nat
 theorem mem_builtinTbl_of_nat {op : Middle.Feat.Builtin.BuiltinOp}
     (h : op ∈ Middle.Feat.Builtin.natTblPart) : op ∈ Middle.Feat.Builtin.builtinTbl := by
   unfold Middle.Feat.Builtin.builtinTbl
-  exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ h))
+  exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+    (List.mem_append_left _ h)))
 
 end Middle.Feat.Nat

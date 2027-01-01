@@ -70,13 +70,8 @@ theorem compileTerm_fresh (Γ : List FVarId) : ∀ t, Fresh lenv (compileTerm Γ
     simp only [compileTerm]
     repeat (first | exact compileTerm_fresh _ b0 | exact compileTerm_fresh _ b1 | nfresh_step')
   | .app f a => by
-    have ihf := compileTerm_fresh Γ f
-    have iha := compileTerm_fresh Γ a
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]; exact Fresh.appConst kn iha ihf
-    · have ih0 := compileTerm_fresh Γ a0
-      rw [compileTerm_app_app_const]; exact Fresh.appConst2 kn ih0 iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact Fresh.appGenK ihf iha
+    rw [compileTerm_app]
+    exact Fresh.appNat f (compileArgs_fresh Γ f) (compileTerm_fresh Γ a) (compileTerm_fresh Γ f)
   | .proj _ d => by
     simp only [compileTerm]
     repeat (first | exact compileTerm_fresh _ d | nfresh_step')
@@ -154,6 +149,14 @@ theorem compileTerm_fresh (Γ : List FVarId) : ∀ t, Fresh lenv (compileTerm Γ
     split at h8
     · exact hAB.trans ((Fresh.bind (Fresh.bindV (lenv := lenv) _) fun _ => Fresh.pure _).run _ _ _ h8)
     · cases h8
+termination_by t => sizeOf t
+
+theorem compileArgs_fresh (Γ : List FVarId) : ∀ t, Fresh lenv (compileArgs Γ t)
+  | .app f a => by
+    rw [compileArgs_app]; exact Fresh.argSnoc (compileArgs_fresh Γ f) (compileTerm_fresh Γ a)
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => by
+    rw [compileArgs_nil Γ (by simp)]; repeat nfresh_step'
 termination_by t => sizeOf t
 
 theorem compileAlts_fresh (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId)

@@ -101,7 +101,7 @@ theorem natOK_of_B {σ : EvalEnv} (h : natOKB σ = true) : NatOK σ := by
 structural erasure is the numeral of `n`, or the literal `n`. -/
 def SrcOK (s : FrontSrc) (n : Nat) : Prop :=
   ∃ p : Pipeline.FrontProg, p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.lps = List.nil ∧
-    p.e = s.e ∧ Pipeline.FrontHyp p ∧ ∃ v, SrcEval p.σ (SrcConv p.E p.B p.lps) p.e v ∧
+    p.e = s.e ∧ Pipeline.FrontHypS p ∧ ∃ v, SrcEval p.σ (SrcConv p.E p.B p.lps) p.e v ∧
       ((FirstOrderValue p.σ v ∧ foErase p.σ v List.nil = Middle.FrontProg.numP n) ∨
         (v = .lit (.natVal n) ∧ NatOK p.σ))
 
@@ -126,7 +126,9 @@ theorem srcNat_of_evalSrc {k tk fuel : Nat} {s : FrontSrc} {n : Nat}
   unfold evalSrc at h
   split at h
   · rename_i r hr
+    have hs := frontGen_single hr
     obtain ⟨p, hP, hv, hc, hl, he, hF⟩ := r
+    have hF := hF.toS (hP ▸ hs)
     simp only at h
     split at h
     · rename_i v hev

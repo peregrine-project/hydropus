@@ -114,6 +114,7 @@ theorem hev : SrcEval (evalEnvOf view cfg P) C e cT := ev_succ (ev_succ ev_ih0)
 /-- `hpre`: no declaration of `P` has a compiled pre-definition (`preDef?` is `none`:
 the view holds no `_unsafe_rec` companion), so `PreDefsOK` holds vacuously. -/
 theorem hpre : PreDefsOK E B view cfg P := by
+  refine ⟨singleBlocks_of_C (by krfl), ?_⟩
   intro _ ci _ _ hP h
   have hn : P.all (fun ci => (preDef? view cfg ci).isNone) = true := by krfl
   rw [Option.isNone_iff_eq_none.mp (List.all_eq_true.mp hn ci (by rw [hP]; simp))] at h
@@ -127,7 +128,7 @@ theorem final :
     ∃ lenv tb vb, p0 = .untyped lenv (some tb) ∧
       Erases E B [] (evalEnvOf view cfg P) .nil [] cT vb ∧ LBEval defaultFlags lenv tb vb ∧
       ∀ T, E[.nil] ⊢ tE : T → ∃ t', TrM E B [] .nil [] cT t' ∧ E[.nil] ⊢ tE ≡ t' : T :=
-  erase_correct henv hwf hview hpre he hty hfrag hrun hev
+  erase_correct henv hwf hview (hpre.toB henv) he hty hfrag hrun hev
 
 /-- `B.t` is a first-order value: a constructor of `B : Type` with no parameter and no field. -/
 theorem fo_cT : FirstOrderValue (evalEnvOf view cfg P) cT :=
@@ -138,6 +139,6 @@ theorem fo_cT : FirstOrderValue (evalEnvOf view cfg P) cT :=
 evaluates in λ□ to `B.t`'s structural erasure, the constructor `1` of `B`'s block. -/
 theorem firstorder :
     ∃ lenv tb, p0 = .untyped lenv (some tb) ∧ LBEval defaultFlags lenv tb (.construct iidB 1 []) :=
-  erase_correct_firstorder henv hwf hview hpre he hty hfrag hrun hev fo_cT
+  erase_correct_firstorder henv hwf hview (hpre.toB henv) he hty hfrag hrun hev fo_cT
 
 end EraseProof.Test.NVL

@@ -59,11 +59,11 @@ theorem p0_eq : ListRun.p0 = .untyped lenvP (some ListRun.eL) := rfl
 theorem hlenvS : lenvP = ParBox.mapLenv npS lenvS := rfl
 
 def ρS : RParams := ⟨defaultFlags, lenvS, fun _ _ => .box, fun _ _ => .box⟩
-def ρP : RParams := { ρS with lenv := lenvP }
+def ρP : RParams := { ρS with lenv := lenvP, sys := .lb _ _ }
 
 theorem gLS : GEnvC ρS ListRun.iidL 2 (fun c => c.val + c.val) :=
   ⟨⟨rfl, Erasure.nameToString `List, ![Erasure.nameToString `List.nil, Erasure.nameToString `List.cons], rfl⟩⟩
-theorem bEnvS : BEnv ρS := ⟨rfl, rfl⟩
+theorem bEnvS : BEnv ρS := ⟨rfl, rfl, rfl⟩
 
 def bLS : GBlk ρS where
   ζ := ζB

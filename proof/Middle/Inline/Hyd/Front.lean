@@ -1,6 +1,8 @@
 import Middle.Inline.Hyd.Route
 import Middle.Typed.Full
 import Middle.HeadlineL.LcnfTotalE
+import Middle.Shrink.Red.Opt
+import Middle.LcnfCert.Lit.Run
 
 /-!
 # From Lean to VeIR with the checked inliner and with jumps
@@ -10,8 +12,7 @@ For every choice of the options `r : Route`, so also for the default `{}`:
 * **`leanVeirHyd_of_front`**: the kernel front, in the form of `leanVeirMR_of_front`; `leanVeirHyd_text`: for the text that
   the driver writes with its default options.
 * **`typedVeirHyd_of_front`**: the kernel front with typing as the premise (`typed_front_full`): no premise of evaluation.
-* **`lcnfVeirHyd_of_checks`**, `lcnfVeirHyd_text`: the LCNF front, with the static checks of `lean_veir_lcnf_totalX`; the
-  number is `n % 2 ^ 63`, or the LCNF program overflows.
+* **`lcnfVeirHyd_of_checks`**, `lcnfVeirHyd_text`: the LCNF front, with the static checks of `lean_veir_lcnf_totalX`, for numbers of any size.
 -/
 
 open Lean Lean.Compiler.LCNF EraseProof
@@ -23,7 +24,6 @@ namespace Middle.Inline.Hyd
 
 open Middle.RouteRR.RcM (VBuilt FewFuncs)
 open Middle.RouteRR.RcB (leanPure_of_frontK leanPure_of_gen gen_of_front leanPure_at)
-open Middle.RouteRR.RcR (BudgetR)
 
 /-! ## The kernel front -/
 
@@ -40,11 +40,11 @@ theorem leanVeirHyd_of_gen {s : FrontSrc} (r₀ : FrontOK s) {k' k'' : Nat} (hcf
     ∃ p : FrontProg, p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.lps = [] ∧ p.e = s.e ∧
       FrontHyp p ∧
       ∀ (r : Route) (n₀ : Nat) (ds : Array (Decl .impure)) (q : VBuilt),
-        compileK4E n₀ p = .ok ds → r.gate ds = true → r.emit ds = some q → FewFuncs q → BudgetR (r.ds ds) →
+        compileK4E n₀ p r.box = .ok ds → r.gate ds = true → r.emit ds = some q → FewFuncs q →
         ∀ n, LeanMN.Eval p n → r.Correct ds q n := by
   obtain ⟨p, hP, hv, hcf, hl, he, hH, H⟩ := leanPure_of_gen r₀ hcfg h ho hf hc
-  exact ⟨p, hP, hv, hcf, hl, he, hH, fun r n₀ ds q hcp hk hq hfew hcost n hev =>
-    r.correct (H n₀ ds hcp n hev).1 (H n₀ ds hcp n hev).2.wcheck hk hq hfew hcost⟩
+  exact ⟨p, hP, hv, hcf, hl, he, hH, fun r n₀ ds q hcp hk hq hfew n hev =>
+    r.correct (H n₀ ds hcp n hev).1 (H n₀ ds hcp n hev).2.wcheck hk hq hfew⟩
 
 /-- **The compiler theorem of the route with options**: from the four kernel evaluations of `leanVeir_of_front` at a
 front source, for all options `r`, every compilation to a λpure program whose optimised form passes the gate, every
@@ -57,7 +57,7 @@ theorem leanVeirHyd_of_front {s : FrontSrc} (hcfg : s.cfg = cfgK)
     ∃ p : FrontProg, p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.lps = [] ∧ p.e = s.e ∧
       FrontHyp p ∧
       ∀ (r : Route) (n₀ : Nat) (ds : Array (Decl .impure)) (q : VBuilt),
-        compileK4E n₀ p = .ok ds → r.gate ds = true → r.emit ds = some q → FewFuncs q → BudgetR (r.ds ds) →
+        compileK4E n₀ p r.box = .ok ds → r.gate ds = true → r.emit ds = some q → FewFuncs q →
         ∀ n, LeanMN.Eval p n → r.Correct ds q n :=
   have ⟨r, _, h, ho⟩ := gen_of_front h ho
   leanVeirHyd_of_gen r hcfg h ho hf hc
@@ -69,15 +69,15 @@ theorem leanVeirHyd_text_of_gen {s : FrontSrc} (r : FrontOK s) {k' k'' : Nat} (h
     ∃ p : FrontProg, p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.lps = [] ∧ p.e = s.e ∧
       FrontHyp p ∧
       ∀ (n₀ : Nat) (ds : Array (Decl .impure)) (txt : String),
-        compileK4E n₀ p = .ok ds → Route.text {} ds = .ok txt → BudgetR (Route.ds {} ds) →
+        compileK4E n₀ p {} = .ok ds → Route.text {} ds = .ok txt →
         ∀ n, LeanMN.Eval p n → ∃ q : VBuilt, txt = q.C.module.print ∧ Route.Correct {} ds q n := by
   obtain ⟨p, hP, hv, hcf, hl, he, hH, H⟩ := leanPure_of_gen r hcfg h ho hf hc
-  exact ⟨p, hP, hv, hcf, hl, he, hH, fun n₀ ds txt hcp ht hcost n hev =>
-    Route.text_correct (H n₀ ds hcp n hev).1 (H n₀ ds hcp n hev).2.wcheck ht hcost⟩
+  exact ⟨p, hP, hv, hcf, hl, he, hH, fun n₀ ds txt hcp ht n hev =>
+    Route.text_correct (H n₀ ds hcp n hev).1 (H n₀ ds hcp n hev).2.wcheck ht⟩
 
 /-- **The theorem of the driver at its default options**: a text that `Route.text {}` writes is the text of a built
 module whose run returns the value of the Lean program and frees its memory, or the model fails. The gate and the
-success of the emitter are not premises; the bound on the counts of the run is. -/
+success of the emitter are not premises. -/
 theorem leanVeirHyd_text {s : FrontSrc} (hcfg : s.cfg = cfgK)
     (h : k1EnvCheck 300 300 300 s = true)
     (ho : k1EnvRun (fun r => EraseProof.Machine.Iface2.opTypesR 300 r) 300 300 s = true)
@@ -85,7 +85,7 @@ theorem leanVeirHyd_text {s : FrontSrc} (hcfg : s.cfg = cfgK)
     ∃ p : FrontProg, p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.lps = [] ∧ p.e = s.e ∧
       FrontHyp p ∧
       ∀ (n₀ : Nat) (ds : Array (Decl .impure)) (txt : String),
-        compileK4E n₀ p = .ok ds → Route.text {} ds = .ok txt → BudgetR (Route.ds {} ds) →
+        compileK4E n₀ p {} = .ok ds → Route.text {} ds = .ok txt →
         ∀ n, LeanMN.Eval p n → ∃ q : VBuilt, txt = q.C.module.print ∧ Route.Correct {} ds q n :=
   have ⟨r, _, h, ho⟩ := gen_of_front h ho
   leanVeirHyd_text_of_gen r hcfg h ho hf hc
@@ -140,12 +140,12 @@ theorem typedVeirHyd_of_gen (fb : Bool) {s : FrontSrc} (r₀ : FrontOK s) {k' k'
       p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.e = s.e ∧ FrontHyp p ∧
       (Defeq p.E .nil p.t p.t (natM ηs.N) → ∃ n, Outcome.{w} fb p hl ηs n ∧
         ∀ (r : Route) (n₀ : Nat) (ds : Array (Decl .impure)) (q : VBuilt),
-          compileK4E n₀ p = .ok ds → r.gate ds = true → r.emit ds = some q → FewFuncs q → BudgetR (r.ds ds) →
+          compileK4E n₀ p r.box = .ok ds → r.gate ds = true → r.emit ds = some q → FewFuncs q →
           r.Correct ds q n) := by
   obtain ⟨p, hl, ηs, hP, hv, hcf, he, hF, -, -, -, H⟩ := typed_front_full_of_gen.{w} fb r₀ hcfg h ho hr hf hc ht
   refine ⟨p, hl, ηs, hP, hv, hcf, he, hF, fun hT => ?_⟩
   obtain ⟨n, hn⟩ := H hT
-  refine ⟨n, hn, fun r n₀ ds q hcp hk hq hfew hcost => ?_⟩
+  refine ⟨n, hn, fun r n₀ ds q hcp hk hq hfew => ?_⟩
   obtain ⟨p', hP', hv', hcf', he', hF', hM', hOp'⟩ : ∃ p' : FrontProg, p'.P = s.P ∧ p'.view = s.view ∧
       p'.cfg = s.cfg ∧ p'.e = s.e ∧ FrontHyp p' ∧ MachineSrc p'.E p'.B p'.lps p'.σ ∧ OpTypes p'.E p'.B :=
     ⟨r₀.1, r₀.2.1, r₀.2.2.1, r₀.2.2.2.1, r₀.2.2.2.2.2.1, r₀.2.2.2.2.2.2, machineSrc_of_checks r₀ h,
@@ -154,7 +154,7 @@ theorem typedVeirHyd_of_gen (fb : Bool) {s : FrontSrc} (r₀ : FrontOK s) {k' k'
     obtain ⟨h1, h2⟩ := frontWf_at hcfg hP' hv' hcf' he' hF' hM' hOp' hf hc (q := L)
       (by rw [frontM_eq] at hL ⊢; rw [hv', hcf', he', ← hv, ← hcf, ← he]; exact hL)
     exact ⟨h1, h2, fun _ => (hn.front L hL n).2 rfl⟩) hcp ((hn.source n).2 rfl)
-  exact r.correct hm hw.wcheck hk hq hfew hcost
+  exact r.correct hm hw.wcheck hk hq hfew
 
 /-- **`typed_front_full` for the route with options**: a front source that passes the checks, in the fragment `CTyped`. If
 its Metalean term has the type `Nat`, there is a number `n` that is the only value of the Lean program (`Outcome`), and
@@ -168,7 +168,7 @@ theorem typedVeirHyd_of_front (fb : Bool) {s : FrontSrc} (hcfg : s.cfg = cfgK)
       p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.e = s.e ∧ FrontHyp p ∧
       (Defeq p.E .nil p.t p.t (natM ηs.N) → ∃ n, Outcome.{w} fb p hl ηs n ∧
         ∀ (r : Route) (n₀ : Nat) (ds : Array (Decl .impure)) (q : VBuilt),
-          compileK4E n₀ p = .ok ds → r.gate ds = true → r.emit ds = some q → FewFuncs q → BudgetR (r.ds ds) →
+          compileK4E n₀ p r.box = .ok ds → r.gate ds = true → r.emit ds = some q → FewFuncs q →
           r.Correct ds q n) := by
   obtain ⟨r, hg, h, ho⟩ := gen_of_front h ho
   unfold k1EnvRun at hr
@@ -206,9 +206,50 @@ theorem pure_of_lbox {lenv : GlobalDeclarations} {tb : LBTerm} {out : LcnfProof.
   subst hw'
   exact hw
 
-/-- **The runs and the checks of the LCNF route up to pass B**: those of `routeAllLXT`, without the emitter. -/
-structure LcnfRun (chk : GlobalDeclarations → LBTerm → LcnfProg → Bool) (x : AllInL) where
-  a : AdeqOK x.s
+/-- The λ□ program `(lenvE, tb)` computes the number of the main term of `s`: if the term has a value that is the number `n`, the λ□ program
+evaluates to the numeral of `n`. The kernel front's program does (`computes_of_frontCompile`), and so does the program with large literals in binary
+(`LcnfCert/Lit/`). -/
+def Computes {s : FrontSrc} (a : AdeqOKB s) (lenvE : GlobalDeclarations) (tb : LBTerm) : Prop :=
+  natDeclB s.P = true → ∀ v n, SrcEval (evalEnvOf s.view s.cfg s.P) (SrcConv a.1.E a.1.B List.nil) s.e v → IsNatVal v n →
+    LBEval defaultFlags lenvE tb (LM.Init.numL natIndP' n)
+
+theorem computes_of_frontCompile {s : FrontSrc} {a : AdeqOKB s} {lenvE : GlobalDeclarations} {tb : LBTerm}
+    (h : Pipeline.frontCompile a.1.front = .ok (lenvE, tb)) : Computes a lenvE tb := by
+  intro hN v n hev hv
+  obtain ⟨hP, hvw, hcf, hee, H⟩ := a.2
+  obtain ⟨-, inl, -, hrun⟩ := Pipeline.eraseEntry_of_frontCompile h
+  have hFE : FragE a.1 := ⟨Pipeline.frontCheck_of_frontCompile h, by rw [hP]; exact hN⟩
+  have hev' : SrcEval (evalEnvOf a.1.view a.1.cfg a.1.P) (SrcConv a.1.E a.1.B List.nil) a.1.e v := by
+    rw [hP, hvw, hcf, hee]
+    exact hev
+  exact (erasedAdequacyE_fragE.{0} a.1 hFE H.henv H.hwf H.hview H.hpre H.he H.hB H.hty _ _ inl hrun v n hev' hv).1
+
+/-- **The λ□ program `(lenvE, tb)` comes from the main term of `s` by a run of the eraser**: a computed fact, from which `Erased.computes` proves
+`Computes`. -/
+inductive Erased {s : FrontSrc} (a : AdeqOKB s) (lenvE : GlobalDeclarations) (tb : LBTerm) : Prop
+  /-- the program of the kernel front -/
+  | front (h : Pipeline.frontCompile a.1.front = .ok (lenvE, tb))
+  /-- the program with large literals in binary -/
+  | literals (r : LcnfGen.Lit.LitRun a.1) (hC : r.C = lenvE) (ht : r.tb = tb)
+
+theorem Erased.computes {s : FrontSrc} {a : AdeqOKB s} {lenvE : GlobalDeclarations} {tb : LBTerm} (h : Erased a lenvE tb) :
+    Computes a lenvE tb := by
+  cases h with
+  | front h => exact computes_of_frontCompile h
+  | literals r hC ht =>
+    subst hC ht
+    intro hN v n hev hv
+    obtain ⟨hP, hvw, hcf, hee, H⟩ := a.2
+    have hev' : SrcEval (evalEnvOf a.1.view a.1.cfg a.1.P) (SrcConv a.1.E a.1.B List.nil) a.1.e v := by
+      rw [hP, hvw, hcf, hee]
+      exact hev
+    exact r.eval H (by rw [hP]; exact hN) hev' hv
+
+/-- **The runs and the checks of the LCNF route up to pass B**: those of `routeAllLXT`, without the emitter. `bo` selects the
+optional λ□ passes after M1–M9; without it there are none. The λ□ program of the kernel term is that of the eraser, or the one
+with large literals in binary (`erased`). -/
+structure LcnfRun (chk : GlobalDeclarations → LBTerm → LcnfProg → Bool) (x : AllInL) (bo : Middle.Red.BoxOpts := .off) where
+  a : AdeqOKB x.s
   lenvE : GlobalDeclarations
   tb : LBTerm
   F : Name → Option ConstantInfo
@@ -216,74 +257,56 @@ structure LcnfRun (chk : GlobalDeclarations → LBTerm → LcnfProg → Bool) (x
   main : LBTerm
   pq' : GlobalDeclarations × LBTerm
   out : LcnfProof.PassB.PassBOut
-  erased : Pipeline.frontCompile a.1.front = .ok (lenvE, tb)
+  erased : Erased a lenvE tb
   checked : lcnfCheckT x.p.toProg = true
   compiled : lcnfCompile x.p.toProg = .ok (F, lenv, main)
   bridge : bridgeChk (F, lenv, main) = true
-  passes : M4.m4Prog x.kM (lenv, main) = some pq'
+  passes : Middle.Red.boxRun bo x.kM (lenv, main) = some pq'
   frontOK : LBoxNat.frontCheckS (lenv, main) = true
   natOK : LcnfProof.PassB.N.natChecks pq'.1 pq'.2 = true
   passB : LcnfProof.PassB.N.passBOut pq'.1 pq'.2 = .ok out
   related : chk lenvE tb x.p.toProg = true
 
-/-- A successful run of the present LCNF route gives the runs and checks up to pass B. -/
+/-- A successful run of the LCNF route without the optional λ□ passes gives the runs and checks up to pass B. -/
 def LcnfRun.ofRoute {chk : GlobalDeclarations → LBTerm → LcnfProg → Bool} {lbl : String} {x : AllInL}
     {o : AllOutL x} (h : routeAllLXT chk lbl x = .ok o) : LcnfRun chk x :=
   have F := routeAllLXT_facts h
   { o with
-    erased := F.2.2.1, checked := F.2.2.2.1, compiled := F.2.2.2.2.1, bridge := F.2.2.2.2.2.1,
-    passes := F.2.2.2.2.2.2.1, frontOK := F.2.2.2.2.2.2.2.1, natOK := F.2.2.2.2.2.2.2.2.1,
+    a := o.a.toB, erased := .front F.2.2.1, checked := F.2.2.2.1, compiled := F.2.2.2.2.1, bridge := F.2.2.2.2.2.1,
+    passes := (Middle.Red.boxRun_off _ _).trans F.2.2.2.2.2.2.1, frontOK := F.2.2.2.2.2.2.2.1, natOK := F.2.2.2.2.2.2.2.2.1,
     passB := F.2.2.2.2.2.2.2.2.2.1, related := F.2.2.2.2.2.2.2.2.2.2.2.2 }
 
 /-- The λpure program of the LCNF route. -/
-def LcnfRun.ds {chk : GlobalDeclarations → LBTerm → LcnfProg → Bool} {x : AllInL} (o : LcnfRun chk x) :
+def LcnfRun.ds {chk : GlobalDeclarations → LBTerm → LcnfProg → Bool} {x : AllInL} {bo : Middle.Red.BoxOpts} (o : LcnfRun chk x bo) :
     Array (Decl .impure) := m4Ds o.out.decls
 
 /-- **From the LCNF front to λpure**: `lean_veir_lcnf_totalX` without the emitter. -/
 theorem LcnfRun.pure {chk : GlobalDeclarations → LBTerm → LcnfProg → Bool} (hs : RunSound chk) {x : AllInL}
-    (o : LcnfRun chk x) (hN : natDeclB x.s.P = true) :
+    {bo : Middle.Red.BoxOpts} (o : LcnfRun chk x bo) (hN : natDeclB x.s.P = true) :
     ∀ v n, SrcEval (evalEnvOf x.s.view x.s.cfg x.s.P) (SrcConv o.a.1.E o.a.1.B List.nil) x.s.e v → IsNatVal v n →
-      PureN.Eval o.ds (n % 2 ^ 63) ∨ Overflow63N x.p.toProg := by
+      PureN.Eval o.ds n := by
   intro v n hev hv
-  obtain ⟨hP, hvw, hcf, hee, H⟩ := o.a.2
-  obtain ⟨-, inl, -, hrun⟩ := Pipeline.eraseEntry_of_frontCompile o.erased
-  have hFE : FragE o.a.1 := ⟨Pipeline.frontCheck_of_frontCompile o.erased, by rw [hP]; exact hN⟩
-  have hev' : SrcEval (evalEnvOf o.a.1.view o.a.1.cfg o.a.1.P) (SrcConv o.a.1.E o.a.1.B List.nil)
-      o.a.1.e v := by
-    rw [hP, hvw, hcf, hee]
-    exact hev
-  obtain ⟨hlb, -⟩ := erasedAdequacyE_fragE.{0} o.a.1 hFE H.henv H.hwf H.hview H.hpre H.he H.hB
-    H.hty _ _ inl hrun v n hev' hv
-  rcases soundT_of_runSound hs o.checked o.related hlb with ⟨k, hk', hr⟩ | hov
-  · obtain ⟨_, hdp⟩ := LBoxNat.m4Prog_dp o.passes
-    exact .inl (pure_of_lbox o.natOK o.passB (LBoxNat.m4Prog_evalS o.passes (LBoxNat.m5Check_of_front o.frontOK hdp)
-      (LcnfProof.AllProg.lcnf_front_typedS (p := fuelAt x.p.toProg k) hk' o.compiled o.bridge hr)))
-  · exact .inr hov
+  obtain ⟨k, hk', hr⟩ := soundT_of_runSound hs o.checked o.related (o.erased.computes hN v n hev hv)
+  exact pure_of_lbox o.natOK o.passB (Middle.Red.boxRun_eval o.frontOK o.passes
+    (LcnfProof.AllProg.lcnf_front_typedS (p := fuelAt x.p.toProg k) hk' o.compiled o.bridge hr))
 
 /-- **The LCNF front to counted code, with options**: for a run `o` of the LCNF route up to pass B, for every source
 value `v` of the main term that is the number `n`, and for all options `r`: if the λpure program passes `wcheck` and its
-optimised form the gate, then the built module returns `n % 2 ^ 63` and frees every heap object that it allocated, or the
-model fails; or the LCNF program overflows the 63-bit representation. -/
+optimised form the gate, then the built module returns `n` and frees every heap object that it allocated, or the
+model fails (`Route.Correct`). -/
 theorem lcnfVeirHyd_of_checks {chk : GlobalDeclarations → LBTerm → LcnfProg → Bool} (hs : RunSound chk) {x : AllInL}
-    (o : LcnfRun chk x) (hN : natDeclB x.s.P = true) (hw : wcheck o.ds = true) :
+    {bo : Middle.Red.BoxOpts} (o : LcnfRun chk x bo) (hN : natDeclB x.s.P = true) (hw : wcheck o.ds = true) :
     ∀ v n, SrcEval (evalEnvOf x.s.view x.s.cfg x.s.P) (SrcConv o.a.1.E o.a.1.B List.nil) x.s.e v → IsNatVal v n →
-      (∀ (r : Route) (q : VBuilt), r.gate o.ds = true → r.emit o.ds = some q → FewFuncs q → BudgetR (r.ds o.ds) →
-        r.Correct o.ds q (n % 2 ^ 63)) ∨ Overflow63N x.p.toProg := by
-  intro v n hev hv
-  rcases o.pure hs hN v n hev hv with hm | hov
-  · exact .inl fun r q hk hq hl hcost => r.correct hm hw hk hq hl hcost
-  · exact .inr hov
+      ∀ (r : Route) (q : VBuilt), r.gate o.ds = true → r.emit o.ds = some q → FewFuncs q → r.Correct o.ds q n :=
+  fun v n hev hv r _ hk hq hl => r.correct (o.pure hs hN v n hev hv) hw hk hq hl
 
 /-- **The LCNF front and the text of the driver at its default options.** -/
 theorem lcnfVeirHyd_text {chk : GlobalDeclarations → LBTerm → LcnfProg → Bool} (hs : RunSound chk) {x : AllInL}
-    (o : LcnfRun chk x) (hN : natDeclB x.s.P = true) (hw : wcheck o.ds = true) {txt : String}
-    (ht : Route.text {} o.ds = .ok txt) (hcost : BudgetR (Route.ds {} o.ds)) :
+    {bo : Middle.Red.BoxOpts} (o : LcnfRun chk x bo) (hN : natDeclB x.s.P = true) (hw : wcheck o.ds = true) {txt : String}
+    (ht : Route.text {} o.ds = .ok txt) :
     ∀ v n, SrcEval (evalEnvOf x.s.view x.s.cfg x.s.P) (SrcConv o.a.1.E o.a.1.B List.nil) x.s.e v → IsNatVal v n →
-      (∃ q : VBuilt, txt = q.C.module.print ∧ Route.Correct {} o.ds q (n % 2 ^ 63)) ∨ Overflow63N x.p.toProg := by
-  intro v n hev hv
-  rcases o.pure hs hN v n hev hv with hm | hov
-  · exact .inl (Route.text_correct hm hw ht hcost)
-  · exact .inr hov
+      ∃ q : VBuilt, txt = q.C.module.print ∧ Route.Correct {} o.ds q n :=
+  fun v n hev hv => Route.text_correct (o.pure hs hN v n hev hv) hw ht
 
 end
 

@@ -28,9 +28,9 @@ open PureVeir.Proof.RcTag (tagT tagOKT)
 namespace Middle.Inline.Dir
 
 open Middle.Inline.Hyd Middle.Inline.Tag
-open Middle.RouteRR.Rc0 (RcRt eV srcDs)
+open Middle.RouteRR.Rc0 (RcRt eV)
 open Middle.RouteRR.RcM (VBuilt buildC)
-open Middle.RouteRR.RcR (cntR rcCheckR0)
+open Middle.RouteRR.RcR (srcDs cntR rcCheckR0)
 
 /-- The module of the emitter with calls of closures on registers. -/
 def dirC (d : Bool) (C : Compiled) : Compiled := dirMod d applyRCLit inlineDec C
@@ -61,19 +61,19 @@ def emitBuildD (d on lp : Bool) (K : Kd) (ds : Array (Decl .impure)) : Option VB
   | .error _ => none
 
 /-- **The gate of the module with direct calls.** -/
-def rcCheckDir (cx on lp : Bool) (K : Kd) (ds : Array (Decl .impure)) : Bool :=
-  rcCheckC cx K ds && match emitR eV LcnfProof.PassB.mainName (srcDs ds) K with
+def rcCheckDir (on lp : Bool) (K : Kd) (ds : Array (Decl .impure)) : Bool :=
+  rcCheckR0 K ds && match emitR eV LcnfProof.PassB.mainName (srcDs ds) K with
     | .ok C => dirOutB true on lp C (cntR K ds)
     | .error _ => false
 
 /-- **The conclusion for a table `t`**: VeIR's run of the built module returns the box of `n` and every heap object that the run
-allocated is freed, or the model over the functions `t`, with the multiplication `R`, fails at every fuel and level. -/
-def VeirNumK (R : OvfRt) (t : List (ByteArray × MFunc)) (rt : RcRt) (l : Nat) (q : VBuilt) (n : Nat) : Prop :=
-  (∃ r, interpretSym (q.M rt) E2E.rootSym #[] (q.m₀ rt l) = .ok r ∧ RunFreed n (q.m₀ rt l) r) ∨
-  ∀ fi fuel lv, ∃ op, @knotRCN R E2E.Tm fi (fueled (fuel + 4) t) lv E2E.rootSym #[] (q.m₀ rt l) = .fail op
+allocated is freed, or the model over the functions `t`, with the multiplication `R`, fails at every fuel and level. The run starts from the memory `μ`. -/
+def VeirNumK (R : OvfRt) (t : List (ByteArray × MFunc)) (rt : RcRt) (μ : MemoryState) (q : VBuilt) (n : Nat) : Prop :=
+  (∃ r, interpretSym (q.M rt) E2E.rootSym #[] μ = .ok r ∧ RunFreed n μ r) ∨
+  ∀ fi fuel lv, ∃ op, @knotRCN R E2E.Tm fi (fueled (fuel + 4) t) lv E2E.rootSym #[] μ = .fail op
 
-theorem veirNumK_tag {R : OvfRt} {on lp : Bool} {rt : RcRt} {l n : Nat} {X : Cnt} {q : VBuilt} :
-    VeirNumK R (tableT on lp X) rt l q n ↔ VeirNumT R on lp rt l X q n := Iff.rfl
+theorem veirNumK_tag {R : OvfRt} {on lp : Bool} {rt : RcRt} {μ : MemoryState} {n : Nat} {X : Cnt} {q : VBuilt} :
+    VeirNumK R (tableT on lp X) rt μ q n ↔ VeirNumT R on lp rt μ X q n := Iff.rfl
 
 /-- Why the pass leaves the module as it is: the companions that it cannot read, and the functions other than `pg_apply_1`
 that call through a pointer. `none`: the pass applies. -/

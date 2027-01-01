@@ -50,7 +50,7 @@ theorem ensureAxiom_ok {n : Name} {s u s'} (hok : StateOK E B σ s) (hinj : Kern
     have hnew : s2.constants[n]? = none := by
       rw [AssocMap.contains_eq_isSome_getElem?] at hcn
       exact Option.not_isSome_iff_eq_none.1 (by rw [hcn]; decide)
-    exact StateOK.register hok hinj hc hnb hnew hd (fun b hb => by cases hb)
+    exact StateOK.register hok hinj hc hnb hnew hd (fun b hb => by cases hb) hd.alone_of_none
   · simp only [hcn, ↓reduceIte] at k1
     obtain ⟨-, rfl⟩ := k1.pure
     exact ⟨hok, Steps.LenvExt.refl⟩

@@ -260,7 +260,7 @@ theorem DvL.inv {e : LetValue .impure} (h : DvL P ρ e) :
 /-- The values with the property `Q` lead to a run of the target that is out of fuel at `m`. The pair (fuel of the target, fuel
 of the checker) is at most `(m, g)`. -/
 def RetD (P P' : IProg) (m g : Nat) (κ : Kt) (Q : IVal → Prop) (ρ' : IEnv) : Prop :=
-  ∀ v, Q v → ∀ ρ'', Ext ρ' ρ'' → ∀ m' g', (m' < m ∨ m' = m ∧ g' ≤ g) → ∀ K B s c'', DomB ρ'' B → KOK ρ'' K → Den ρ'' s v →
+  ∀ v, Q v → ∀ ρ'', Ext ρ' ρ'' → ∀ m' g', (m' < m ∨ m' = m ∧ g' ≤ g) → ∀ K B s c'', DomB ρ'' B → KOK P ρ'' K → Den ρ'' s v →
     chkRet (chk P g') κ s K B c'' = true → evalCode P' m' ρ'' c'' = .timeout
 
 /-- The join points in scope, for divergence. -/
@@ -268,7 +268,7 @@ abbrev JD (P P' : IProg) (m : Nat) (Q : IVal → Prop) : IEnv → JS → IEnv �
   JOK (fun _ ρ c => HD P Q ρ c) (fun m ρ c => evalCode P' m ρ c = .timeout) m
 
 def DSim (P P' : IProg) (m g : Nat) : Prop :=
-  ∀ σ J κ K B ρ ρ' c c' Q, chk P g σ J κ K B c c' = true → SOK ρ' σ ρ → JD P P' m Q ρ' J ρ → KOK ρ' K → DomB ρ' B →
+  ∀ σ J κ K B ρ ρ' c c' Q, chk P g σ J κ K B c c' = true → SOK ρ' σ ρ → JD P P' m Q ρ' J ρ → KOK P ρ' K → DomB ρ' B →
     RetD P P' m g κ Q ρ' → HD P Q ρ c → evalCode P' m ρ' c' = .timeout
 
 def DCall (P P' : IProg) (m : Nat) : Prop := ∀ f vs, DvF P f vs → callDecl P' m f vs = .timeout
@@ -290,22 +290,22 @@ variable {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : Facts} {B : List FVarId}
 
 /-- The target keeps a `let` whose value is known. -/
 theorem dKeep {x : FVarId} {k k' : Cd} {d' : LetDecl .impure} {s : Sa} {u : IVal} (ih' : ∀ i, i < m → ∀ g, DSim P P' i g)
-    (h : chkKeep (chk P g) σ J κ K B x k d'.fvarId s k' = true) (hx : notKey J x = true) (hu : TL P' ρ' d'.value u)
-    (hs : Den ρ' s u) (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ) (hK : KOK ρ' K) (hB : DomB ρ' B)
+    (h : chkKeep (chk P g) σ J κ K B x k d' s k' = true) (hx : notKey J x = true) (hp : TL P ρ' d'.value u)
+    (hu : TL P' ρ' d'.value u) (hs : Den ρ' s u) (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ) (hK : KOK P ρ' K) (hB : DomB ρ' B)
     (hR : RetD P P' m g κ Q ρ') (hk : HD P Q ((x, u) :: ρ) k) : evalCode P' m ρ' (.let d' k') = .timeout := by
   simp only [chkKeep, Bool.and_eq_true, Bool.not_eq_true'] at h
   have e := Ext.cons hB h.1 u
   refine let_timeout hu fun i hi => ih' i hi _ _ _ _ _ _ _ _ _ _ _ h.2 ?_ (((hJ.le (Nat.le_of_lt hi)).ext e).cons hx) ?_
     (hB.cons _ _) ((hR.le (.inl hi)).ext e) hk
   · exact (hS.ext e).cons (by simp only [Den, argVal]; exact ofOption_some find?_cons_eq)
-  · exact (hK.ext e).cons find?_cons_eq (hs.ext e)
+  · exact (hK.ext e).cons find?_cons_eq (hs.ext e) (hp.ext e)
 
 /-- The target has inlined a call: the call runs forever, or the rest does. -/
 theorem dInl {x : FVarId} {k c' : Cd} {f : Name} {ss : List Sa} {vs : List IVal} (ih : DSim P P' m g)
     (ih' : ∀ i, i < m → ∀ g, DSim P P' i g) (ihg : ∀ g', g' ≤ g → DSim P P' m g') (hd : DenL ρ' ss vs)
     (hc : DvF P f vs ∨ ∃ u, (∃ n, callDecl P n f vs = .ok u) ∧ HD P Q ((x, u) :: ρ) k)
     (h : chkInl P (chk P g) σ J κ K B x k f ss c' = true)
-    (hx : notKey J x = true) (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ) (hK : KOK ρ' K) (hB : DomB ρ' B)
+    (hx : notKey J x = true) (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ) (hK : KOK P ρ' K) (hB : DomB ρ' B)
     (hR : RetD P P' m g κ Q ρ') : evalCode P' m ρ' c' = .timeout := by
   unfold chkInl at h
   split at h
@@ -313,7 +313,7 @@ theorem dInl {x : FVarId} {k c' : Cd} {f : Name} {ss : List Sa} {vs : List IVal}
     rcases hc with hc | ⟨u, ⟨n, hc⟩, hk⟩
     · obtain ⟨d, _, hd', _⟩ := hc.body
       rw [hdf] at hd'; cases hd'
-    · exact ih _ _ _ _ _ _ _ _ _ _ h (hS.cons (foldV_den hc hd hK)) (hJ.cons hx) hK hB hR hk
+    · exact ih _ _ _ _ _ _ _ _ _ _ h (hS.cons (seenC_den hc hd hK)) (hJ.cons hx) hK hB hR hk
   · rename_i d hdf
     split at h
     · cases h
@@ -396,13 +396,31 @@ theorem dInl {x : FVarId} {k c' : Cd} {f : Name} {ss : List Sa} {vs : List IVal}
           · exact key h
         · exact key h
 
+/-- The target has no `let` for a call. If it has computed the call before, then the call returns, and the rest runs forever. -/
+theorem dCall {x : FVarId} {k c' : Cd} {f : Name} {ss : List Sa} {vs : List IVal} (ih : DSim P P' m g)
+    (ih' : ∀ i, i < m → ∀ g, DSim P P' i g) (ihg : ∀ g', g' ≤ g → DSim P P' m g') (hd : DenL ρ' ss vs)
+    (hc : DvF P f vs ∨ ∃ u, (∃ n, callDecl P n f vs = .ok u) ∧ HD P Q ((x, u) :: ρ) k)
+    (h : chkCall P (chk P g) σ J κ K B x k f ss c' = true)
+    (hx : notKey J x = true) (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ) (hK : KOK P ρ' K) (hB : DomB ρ' B)
+    (hR : RetD P P' m g κ Q ρ') : evalCode P' m ρ' c' = .timeout := by
+  unfold chkCall at h
+  split at h
+  · rename_i y hy
+    rcases hc with hc | ⟨u, hc, hk⟩
+    · obtain ⟨s, e, hm, he⟩ := eqVar_mem hy
+      obtain ⟨v, -, -, hv⟩ := hK _ hm
+      obtain ⟨n, hn⟩ := callEq_inv he hd hv
+      rw [hc n] at hn; cases hn
+    · exact ih _ _ _ _ _ _ _ _ _ _ h (hS.cons (hK.eqVar hy fun _ he => callEq_ok he hd hc)) (hJ.cons hx) hK hB hR hk
+  · exact dInl ih ih' ihg hd hc h hx hS hJ hK hB hR
+
 end
 
 theorem dLet (hP : ProgOK P P') {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : Facts} {B : List FVarId} {d : LetDecl .impure}
     {k c' : Cd} (ihg : ∀ g', g' ≤ g → DSim P P' m g') (ih' : ∀ i, i < m → ∀ g, DSim P P' i g)
     (ihC : ∀ i, i < m → DCall P P' i) (ihA : ∀ i, i < m → DApp P P' i)
     (h : chkLet P (chk P g) σ J κ K B d.fvarId d.value k c' = true) (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ)
-    (hK : KOK ρ' K) (hB : DomB ρ' B) (hR : RetD P P' m g κ Q ρ') (hH : HD P Q ρ (.let d k)) :
+    (hK : KOK P ρ' K) (hB : DomB ρ' B) (hR : RetD P P' m g κ Q ρ') (hH : HD P Q ρ (.let d k)) :
     evalCode P' m ρ' c' = .timeout := by
   have ih := ihg g (Nat.le_refl g)
   simp only [chkLet, Bool.and_eq_true] at h
@@ -411,7 +429,7 @@ theorem dLet (hP : ProgOK P P') {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : F
   · -- the value runs forever
     rcases hd.inv with ⟨f, as, hp, vs, e1, h1, h2⟩ | ⟨x, as, u, vs, e1, h1, hu, h2⟩
     · rw [e1] at h
-      simp only [sym] at h
+      simp only [symV] at h
       have hd := DenL.map hS h1
       -- the target keeps the call
       split at h
@@ -450,10 +468,10 @@ theorem dLet (hP : ProgOK P P') {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : F
             obtain ⟨d0, _, h3, _⟩ := h2.body
             simp only [foldV, h3] at ht
             cases ht
-          · exact dInl ih ih' ihg hd (.inl h2) h hx hS hJ hK hB hR
-      · exact dInl ih ih' ihg hd (.inl h2) h hx hS hJ hK hB hR
+          · exact dCall ih ih' ihg hd (.inl h2) h hx hS hJ hK hB hR
+      · exact dCall ih ih' ihg hd (.inl h2) h hx hS hJ hK hB hR
     · rw [e1] at h
-      simp only [sym] at h
+      simp only [symV] at h
       obtain ⟨f, us, a, ws, ar, rfl, rfl, _⟩ := h2.call
       split at h
       · cases h
@@ -509,7 +527,7 @@ theorem dLet (hP : ProgOK P P') {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : F
         · cases e2
         · unfold symApp at e2; split at e2 <;> cases e2
   · -- the value is `u`
-    have hs := sym_ok hP he hS hK
+    have hs := sym_ok he hS hK
     have drop : ∀ s, Den ρ' s u → chk P g ((d.fvarId, s) :: σ) J κ K B k c' = true → evalCode P' m ρ' c' = .timeout :=
       fun s hs h => ih _ _ _ _ _ _ _ _ _ _ h (hS.cons hs) (hJ.cons hx) hK hB hR hk
     split at h
@@ -522,26 +540,27 @@ theorem dLet (hP : ProgOK P P') {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : F
         · rename_i hc
           have := isErasedSa_den hs hc.1.1
           subst this
-          exact dKeep ih' h hx (isErased_ok hc.2) (by simp only [Den]) hS hJ hK hB hR hk
+          exact dKeep ih' h hx (isErased_ok hc.2) (isErased_ok hc.2) (by simp only [Den]) hS hJ hK hB hR hk
         · exact drop _ hs h
       · exact drop _ hs h
     · rename_i e' s e1
       rw [e1] at hs
       simp only [SvOK] at hs
+      obtain ⟨hs, he⟩ := hs
+      have he1 := he P fun _ => rfl
       split at h
       · split at h
         · rename_i hc
-          obtain ⟨i, hi⟩ := hs.2
-          exact dKeep ih' h hx ⟨i, by rw [valEq_ok hc.2]; exact hi⟩ hs.1 hS hJ hK hB hR hk
-        · exact drop _ hs.1 h
-      · exact drop _ hs.1 h
+          exact dKeep ih' h hx (he1.valEq hc.2) ((he P' hP.arity).valEq hc.2) hs hS hJ hK hB hR hk
+        · exact drop _ (seen_den hK hs he1) h
+      · exact drop _ (seen_den hK hs he1) h
     · rename_i y as e1
       rw [e1] at hs
       simp only [SvOK] at hs
       obtain ⟨i, t, vs, _, h1, h2, h3⟩ := hs
       split at h
       · simp only [Bool.and_eq_true] at h
-        exact dKeep ih' h.2 hx (appEq_ok h.1 h1 h2 ((sim_all hP i).2.2.1 _ _ _ h3)) (by simp only [Den]) hS hJ hK hB hR hk
+        exact dKeep ih' h.2 hx (appEq_ok h.1 h1 h2 ⟨i, h3⟩) (appEq_ok h.1 h1 h2 ((sim_all hP i).2.2.1 _ _ _ h3)) (by simp only [Den]) hS hJ hK hB hR hk
       · cases h
     · rename_i f ss e1
       rw [e1] at hs
@@ -550,19 +569,172 @@ theorem dLet (hP : ProgOK P P') {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : F
       split at h
       · split at h
         · rename_i hh
-          exact dKeep ih' h hx (callEq_ok hh.2 hd ((sim_all hP i).2.1 _ _ _ hc)) (by simp only [Den]) hS hJ hK hB hR hk
+          exact dKeep ih' h hx (callEq_ok hh.2 hd ⟨i, hc⟩) (callEq_ok hh.2 hd ((sim_all hP i).2.1 _ _ _ hc)) (by simp only [Den]) hS hJ hK hB hR hk
         · split at h
           · rename_i hh
             obtain ⟨t, ht, hT⟩ := cstEq_ok (P' := P') (ρ' := ρ') hh.2
             have := foldV_ok hc hd hK ht
             subst this
-            exact dKeep ih' h hx hT (foldV_den hc hd hK) hS hJ hK hB hR hk
-          · exact dInl ih ih' ihg hd (.inr ⟨u, ⟨i, hc⟩, hk⟩) h hx hS hJ hK hB hR
-      · exact dInl ih ih' ihg hd (.inr ⟨u, ⟨i, hc⟩, hk⟩) h hx hS hJ hK hB hR
+            obtain ⟨t', ht', hT'⟩ := cstEq_ok (P' := P) (ρ' := ρ') hh.2
+            rw [ht] at ht'; cases ht'
+            exact dKeep ih' h hx hT' hT (foldV_den hc hd hK) hS hJ hK hB hR hk
+          · exact dCall ih ih' ihg hd (.inr ⟨u, ⟨i, hc⟩, hk⟩) h hx hS hJ hK hB hR
+      · exact dCall ih ih' ihg hd (.inr ⟨u, ⟨i, hc⟩, hk⟩) h hx hS hJ hK hB hR
+
+/-- An application of the target that runs forever, before any code. -/
+theorem appEq_timeout {x : FVarId} {as : List Ar} {d' : LetDecl .impure} {k' : Cd} {u : IVal} {vs : List IVal} {m : Nat}
+    (ihA : ∀ i, i < m → DApp P P' i) (h : appEq x as d'.value = true) (hx : ρ'.find? x = some u)
+    (ha : as.mapM (argVal ρ') = .ok vs) (hd : DvA P u vs) : evalCode P' m ρ' (.let d' k') = .timeout := by
+  cases m with
+  | zero => simp only [evalCode]
+  | succ i =>
+    simp only [evalCode]
+    have : evalLet P' i ρ' d'.value = .timeout := by
+      unfold appEq at h
+      split at h
+      · rename_i hval
+        simp only [Bool.and_eq_true] at h
+        obtain ⟨hf, h⟩ := h
+        have hf := eq_of_beq hf
+        subst hf
+        cases i with
+        | zero => simp only [evalLet]
+        | succ i =>
+          rw [hval]
+          simp only [evalLet, argVals]
+          rw [← asEq_ok h, ha]
+          show (match ρ'.find? _ with | some v => applyVal P' i v _ | none => .stuck) = _
+          rw [hx]
+          exact ihA i (by omega) _ _ hd
+      · cases h
+    rw [this]; rfl
+
+/-- **The jumps do the first application**, for divergence: the source code `b` runs forever before the application, in it, or after it. The
+first case does not occur, because only values are built there. -/
+theorem dBegin (hP : ProgOK P P') {j' : FVarId} {mask : List Bool} {K : Facts} {ρj' : IEnv} {ps' : List FVarId} {b' : Cd}
+    {m0 : Nat} (ihA : ∀ i, i < m0 → DApp P P' i) : ∀ (b : Cd) {m : Nat} {σ : Sub} {ss : List Sa} {vs : List IVal} {B : List FVarId}
+    {ρ ρ' : IEnv} {c' : Cd} {xs : List FVarId} {r : Cd}, m ≤ m0 → splitApp b = some (xs, r) → HD P Q ρ b →
+    chkBegin j' mask K b σ ss B c' = true → SOK ρ' σ ρ → KOK P ρ' K → DomB ρ' B → DenL ρ' ss vs →
+    ρ'.find? j' = some (.jp ρj' ps' b') →
+    (∀ us, xs.length = us.length → HD P Q (bindParams ρ xs us) r → ps'.length = (sel mask (vs ++ us)).length ∧
+      ∀ i, i < m → evalCode P' i (bindParams ρj' ps' (sel mask (vs ++ us))) b' = .timeout) →
+    evalCode P' m ρ' c' = .timeout
+  | .let d k, m, σ, ss, vs, B, ρ, ρ', c', xs, r, hm, hsp, hH, h, hS, hK, hB, hd, hj, hr => by
+    simp only [chkBegin] at h
+    rcases splitApp_let hsp with ⟨⟨f, as, a, l, e, e'⟩, rfl, rfl⟩ | ⟨hv, hv', ys, hy, rfl⟩
+    · -- the application
+      rcases symV_fvar (σ := σ) (K := K) (f := f) e' with e1 | ⟨y, bs, e1⟩
+      · rw [e, e1] at h; cases h
+      · rw [e, e1] at h
+        simp only at h
+        split at h
+        · rename_i d' k'
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+          rcases hH.let with h1 | ⟨u, ⟨n, h1⟩, h2⟩
+          · -- it runs forever
+            rcases h1.inv with ⟨_, _, _, _, e2, _⟩ | ⟨x, as2, u, us, e2, h2, h3, h4⟩
+            · rw [e] at e2; cases e2
+            · rw [e] at e2; cases e2
+              have h5 := h.1.1
+              simp only [symV, e', symApp] at e1
+              split at e1
+              · rename_i x' zs hx' hz
+                cases e1
+                rw [e'] at h2
+                exact appEq_timeout (fun i hi => ihA i (by omega)) h5 ((hS _ _ h3).var hx') (allAr_ok hz (DenL.map hS h2)) h4
+              · cases e1
+          · have hs := sym_ok h1 hS hK
+            rw [e, e1] at hs
+            simp only [SvOK] at hs
+            obtain ⟨i, t, us, _, h3, h4, h5⟩ := hs
+            have e2 := Ext.cons hB h.1.2 u
+            obtain ⟨h6, h7⟩ := hr [u] rfl (by rw [bindParams_cons, bindParams_nil]; exact h2)
+            refine let_timeout (appEq_ok h.1.1 h3 h4 ((sim_all hP i).2.2.1 _ _ _ h5)) fun i hi => ?_
+            refine jmpEq_timeout h.2 ?_ (e2 _ _ hj) h6 fun i2 hi2 => h7 i2 (by omega)
+            exact (DenL.snoc (by simp only [Den, argVal]; exact ofOption_some find?_cons_eq) (DenL.ext e2 _ _ hd)).sel
+        · cases h
+    · -- a value before it
+      rcases hH.let with h1 | ⟨u, ⟨n, h1⟩, h2⟩
+      · rcases h1.inv with ⟨f, as, hp, _, e2, _⟩ | ⟨f, as, _, _, e2, _⟩
+        · exact absurd e2 (hv' f as hp)
+        · exact absurd e2 (hv f as)
+      · have hs := sym_ok h1 hS hK
+        have hr' : ∀ m', m' ≤ m → ∀ us, ys.length = us.length → HD P Q (bindParams ((d.fvarId, u) :: ρ) ys us) r →
+            ps'.length = (sel mask ((vs ++ [u]) ++ us)).length ∧
+              ∀ i, i < m' → evalCode P' i (bindParams ρj' ps' (sel mask ((vs ++ [u]) ++ us))) b' = .timeout := by
+          intro m' hm' us hl hb
+          have := hr (u :: us) (by simp [hl]) (by rw [bindParams_cons]; exact hb)
+          simp only [List.append_assoc, List.cons_append, List.nil_append]
+          exact ⟨this.1, fun i hi => this.2 i (by omega)⟩
+        have drop : ∀ s, Den ρ' s u → chkBegin j' mask K k ((d.fvarId, s) :: σ) (ss ++ [s]) B c' = true →
+            evalCode P' m ρ' c' = .timeout := fun s hs h =>
+          dBegin hP ihA k hm hy h2 h (hS.cons hs) hK hB (DenL.snoc hs hd) hj (hr' m (Nat.le_refl m))
+        split at h
+        · rename_i s e1
+          rw [e1] at hs
+          exact drop _ hs h
+        · rename_i e' s e1
+          rw [e1] at hs
+          simp only [SvOK] at hs
+          split at h
+          · rename_i d' k'
+            split at h
+            · rename_i hh
+              simp only [Bool.and_eq_true, Bool.not_eq_true'] at h hh
+              have e2 := Ext.cons hB h.1 u
+              have hn : Den ((d'.fvarId, u) :: ρ') (.ar (.fvar d'.fvarId)) u := by
+                simp only [Den, argVal]; exact ofOption_some find?_cons_eq
+              exact let_timeout ((hs.2 P' hP.arity).valEq hh.2) fun i hi =>
+                dBegin hP ihA k (by omega) hy h2 h.2 ((hS.ext e2).cons hn) (hK.ext e2) (hB.cons _ _)
+                  (DenL.snoc hn (DenL.ext e2 _ _ hd)) (e2 _ _ hj) (hr' i (Nat.le_of_lt hi))
+            · exact drop _ hs.1 h
+          · exact drop _ hs.1 h
+        · rename_i e1
+          obtain ⟨f, bs, e2⟩ := symV_app e1
+          exact absurd e2 (hv f bs)
+        · cases h
+  | .jp _ _, _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .jmp _ _, _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .cases _, _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .return _, _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .unreach _, _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .uset .., _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .sset .., _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .oset .., _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .setTag .., _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .inc .., _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .dec .., _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+  | .del .., _, _, _, _, _, _, _, _, _, _, _, hsp, _, _, _, _, _, _, _, _ => by simp [splitApp] at hsp
+
+theorem dPushJp {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : Facts} {B : List FVarId} {j j' : FVarId} {ps : List FVarId}
+    {ps' : List (Param .impure)} {b k v' k' : Cd} (ih' : ∀ i, i < m → ∀ g, DSim P P' i g) {i : Nat} (hi : i < m)
+    (h : chkPushJp (chk P g) σ J κ K B j ps b k j' ps' v' k' = true) (hj : notKey J j = true) (hj' : B.contains j' = false)
+    (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ) (hK : KOK P ρ' K) (hB : DomB ρ' B) (hR : RetD P P' m g κ Q ρ')
+    (hk : HD P Q ((j, .jp ρ ps b) :: ρ) k) : evalCode P' i ((j', .jp ρ' (ps'.map (·.fvarId)) v') :: ρ') k' = .timeout := by
+  unfold chkPushJp at h
+  split at h
+  · cases h
+  · rename_i xs r hsp
+    split at h
+    · rename_i mask σv Bv hp
+      simp only [Bool.and_eq_true] at h
+      obtain ⟨⟨hps, h1⟩, h2⟩ := h
+      have e := Ext.cons hB hj' (.jp ρ' (ps'.map (·.fvarId)) v')
+      refine ih' i hi g _ _ _ _ _ _ _ _ _ _ h2 ((hS.ext e).cons (by simp only [Den])) ?_ (hK.ext e) (hB.cons _ _)
+        ((hR.le (.inl hi)).ext e) hk
+      simp only [JOK]
+      refine ⟨((hJ.le (Nat.le_of_lt hi)).ext e).cons hj, ρ, ρ', _, v', xs, r, find?_cons_eq, find?_cons_eq, hS.ext e, hsp, ?_⟩
+      intro i2 hi2 vs hl hb
+      have hi2 : i2 < m := by omega
+      obtain ⟨h3, _, h4, h5, h6⟩ := pairP_ok hp hl hS hB
+      refine ⟨by simpa using h3, ?_⟩
+      exact ih' i2 hi2 g _ _ _ _ _ _ _ _ _ _ h1 h4 (((hJ.le (Nat.le_of_lt hi2)).ext h6).bindParams hps) (hK.ext h6) h5
+        ((hR.le (.inl hi2)).ext h6) hb
+    · cases h
 
 theorem dJp {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : Facts} {B : List FVarId} {j : FVarId}
     {ps : List FVarId} {b k c' : Cd} (ih : DSim P P' m g) (ih' : ∀ i, i < m → ∀ g, DSim P P' i g)
-    (h : chkJp (chk P g) σ J κ K B j ps b k c' = true) (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ) (hK : KOK ρ' K)
+    (h : chkJp (chk P g) σ J κ K B j ps b k c' = true) (hS : SOK ρ' σ ρ) (hJ : JD P P' m Q ρ' J ρ) (hK : KOK P ρ' K)
     (hB : DomB ρ' B) (hR : RetD P P' m g κ Q ρ') (hk : HD P Q ((j, .jp ρ ps b) :: ρ) k) :
     evalCode P' m ρ' c' = .timeout := by
   simp only [chkJp, Bool.and_eq_true] at h
@@ -594,7 +766,11 @@ theorem dJp {m g : Nat} {σ : Sub} {J : JS} {κ : Kt} {K : Facts} {B : List FVar
         refine ⟨by simpa [jpParams_mk] using h1, ?_⟩
         exact ih' i2 hi2 g _ _ _ _ _ _ _ _ _ _ h.1 h3 (((hJ.le (Nat.le_of_lt hi2)).ext h5).bindParams hps) (hK.ext h5) h4
           ((hR.le (.inl hi2)).ext h5) hb
-      · cases h
+      · cases m with
+        | zero => simp only [evalCode]
+        | succ i =>
+          simp only [evalCode]
+          exact dPushJp ih' (Nat.lt_succ_self i) h hj hj' hS hJ hK hB hR hk
     · exact copy h
   · exact copy h
 
@@ -614,6 +790,16 @@ theorem dSim_step (hP : ProgOK P P') {m g : Nat} (ihg : ∀ g', g' ≤ g → DSi
     simp only [chkJmp] at h
     split at h
     · cases h
+    · rename_i j' mask σj ps2 b2 Jt e
+      obtain ⟨ρj2, ρj', ps', b', xs, r, h3, h4, h5, hsp, h6⟩ := hJ.push e
+      rw [h2] at h3; cases h3
+      cases m with
+      | zero => simp only [evalCode]
+      | succ i =>
+      refine dBegin hP ihA _ (Nat.le_refl _) hsp hb h (bindS_ok hd h5) (KOK.nil _) hB hd h4 fun us hu hH => ?_
+      have hl' : (ps ++ xs).length = (vs ++ us).length := by simp [hl, hu]
+      have hH' : HD P Q (bindParams ρj (ps ++ xs) (vs ++ us)) r := by rw [bindParams_append hl]; exact hH
+      exact ⟨(h6 i (Nat.lt_succ_self i) _ hl' hH').1, fun i2 hi2 => (h6 i2 hi2 _ hl' hH').2⟩
     · rename_i j' mask Jt e
       obtain ⟨ρj2, ps2, b2, ρj', ps', b', h3, h4, h5⟩ := hJ.out e
       rw [h2] at h3; cases h3

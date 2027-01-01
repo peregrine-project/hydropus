@@ -1,3 +1,4 @@
+import EraseProof.MachineEnv.SubShl
 import Middle.ComposeK.PrimP1.Log2.Gen
 
 /-! # `log2Main 6`: the equations of `sub`, `mul`, `shiftLeft`

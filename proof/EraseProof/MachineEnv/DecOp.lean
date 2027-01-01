@@ -103,7 +103,7 @@ def isNN {ι : Metalean.IndSig} (ηN : Head ζ (.inductive ι)) : Metalean.Expr 
 def typedB (k tk : Nat) (E : Metalean.Env ζ) (hE : EnvWF E) (B : Binds ζ) (e : Lean.Expr)
     (T : Metalean.Expr ζ 0 0) : Bool :=
   match trAny E B hE k tk List.nil e with
-  | some ⟨t, _⟩ => (checkTypedP (ProgModel.SlowW.recSel k) hE ctxWF_nil t T).toBool
+  | some ⟨t, _⟩ => (checkTypedP (ProgModel.SlowC.recSelC k) hE ctxWF_nil t T).toBool
   | none => false
 
 /-- The equation of the comparison `c`. -/
@@ -112,7 +112,7 @@ def eqnB (k tk : Nat) (E : Metalean.Env ζ) (hE : EnvWF E) (B : Binds ζ) {ι : 
   match trAny E B hE k tk List.nil (.const c List.nil),
       trAny E B hE k tk List.nil (rDec c) with
   | some ⟨t, _⟩, some ⟨r, _⟩ =>
-    match (ProgModel.SlowW.recSel k).infer hE ctxWF_nil t with
+    match (ProgModel.SlowC.recSelC k).infer hE ctxWF_nil t with
     | .ok ⟨T, _⟩ => isNN ηN T && (defeqCheck k hE ctxWF_nil T t r).toBool
     | .error _ => false
   | _, _ => false

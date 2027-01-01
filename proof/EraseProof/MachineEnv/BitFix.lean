@@ -9,8 +9,7 @@ import EraseProof.MachineEnv.GcdFix
 `n = 0` (then `if f false true then m else 0`), `m = 0` (then `if f true false then n else 0`),
 and `f (decide (n % 2 = 1)) (decide (m % 2 = 1)) = true` (then `r + r + 1`, else `r + r`, with
 `r = go k ⟨n / 2, m / 2⟩ …`). The judgements (`BitSchemas`) reuse the atoms, builders and contexts
-of `GcdFix.lean` (the atom `gcd` is the operation, `gp1` is the auxiliary proof
-constant `Nat.bitwise._unary._proof_1` that Lean generates) and add
+of `GcdFix.lean` (the atom `gcd` is the operation, `gp1` is the constant `bp1Name`) and add
 `Nat.div`, `Nat.add`, `f` and `instDecidableEqNat` (`BExtra`). The branches are decided by
 `BoolOpEq` of `Nat.beq` (`n = 0`, `m = 0`, the parities) and closed judgements of `f` on literals;
 `n / 2`, `n % 2`, `r + r` go through `NatOpEq` of `Nat.div`, `Nat.mod`, `Nat.add`.
@@ -54,10 +53,13 @@ def decNT (x : Expr ζ 0 n) : Expr ζ 0 n :=
 /-- `f (decide (a % 2 = 1)) (decide (b % 2 = 1))` -/
 def condT (a b : Expr ζ 0 n) : Expr ζ 0 n :=
   fapp X (decNT A X (modT A a (twoT A))) (decNT A X (modT A b (twoT A)))
-/-- `r = go fuel ⟨n / 2, m / 2⟩ (fix._proof_1 … (bitwise._unary._proof_1 n m rA))` -/
+/-- The proof of `a / 2 < a` at the recursive call, from `h`: since Lean 4.37 `Nat.bitwise_rec_lemma h`, without `b`. This
+definition and `bp1Name` are all that depends on the version of Lean here. -/
+def bgp1T (a _b h : Expr ζ 0 n) : Expr ζ 0 n := ap2 A.gp1 a h
+/-- `r = go fuel ⟨n / 2, m / 2⟩ (fix._proof_1 … (bgp1T n m rA))` -/
 def recT (fu a b h rA : Expr ζ 0 n) : Expr ζ 0 n :=
   goT A fu (A.pmk (divT X a (twoT A)) (divT X b (twoT A)))
-    (fp1T A fu (A.pmk a b) h (A.pmk (divT X a (twoT A)) (divT X b (twoT A))) (gp1T A a b rA))
+    (fp1T A fu (A.pmk a b) h (A.pmk (divT X a (twoT A)) (divT X b (twoT A))) (bgp1T A a b rA))
 
 end Terms
 
@@ -172,7 +174,7 @@ structure BitSchemas (E : Env ζ) : Prop where
   decTy : E[Γb A] ⊢ decT A (v 0) : A.bool
   decLit : ∀ b : Bool, E[(Ctx.nil : Ctx ζ 0 0 0)] ⊢ decT A (A.lit b) ≡ A.lit b : A.bool
   fpTy : E[ΓB A false] ⊢ fp1T A (v 0) (A.pmk (v 1) (v 2)) (v 3)
-      (A.pmk (divT X (v 1) (twoT A)) (divT X (v 2) (twoT A))) (gp1T A (v 1) (v 2) (v 4)) :
+      (A.pmk (divT X (v 1) (twoT A)) (divT X (v 2) (twoT A))) (bgp1T A (v 1) (v 2) (v 4)) :
     ltT A (divT X (v 1) (twoT A)) (v 0)
   goTy : E[Γg A] ⊢ goT A (v 0) (A.pmk (v 1) (v 2)) (v 3) : A.nat
   ltTy : E[Γ2 A] ⊢ ltT A (v 0) (v 1) : Expr.prop
@@ -224,7 +226,7 @@ end XSubst
 syntax "subst_normB" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| subst_normB $[$loc]?) => `(tactic| simp (disch := decide) only [ap2, ltT, beqT, modT,
-    gcdT, reflT, prET, eagerT, goT, fp1T, fp2T, gp1T, GcdFix.decT, rdecT, caseT, eagerCase, oneT, twoT,
+    gcdT, reflT, prET, eagerT, goT, fp1T, fp2T, bgp1T, gp1T, GcdFix.decT, rdecT, caseT, eagerCase, oneT, twoT,
     divT, addT, fapp, decNT, condT, recT, caseA, caseB, caseC, subst_cond,
     Expr.subst, gM_nat, gM_zero, gM_succ, gM_bool, gM_lit, gM_eqN, gM_eqB, gM_pmk, gM_lt, gM_go,
     gM_fp1, gM_fp2, gM_gcd, gM_eager, gM_beq, gM_mod, gM_refl, gM_prE, gM_gp1, gM_cases, gM_dec,
@@ -468,11 +470,11 @@ theorem goEvalB (h : BitSchemas (Gₘ) (Xₘ) f E)
               (divT (Xₘ) (nl b) (twoT (Gₘ)))).extend
               (fp1T (Gₘ) (nl k) ((Gₘ).pmk (nl a) (nl b)) hf
                 ((Gₘ).pmk (divT (Xₘ) (nl a) (twoT (Gₘ))) (divT (Xₘ) (nl b) (twoT (Gₘ))))
-                (gp1T (Gₘ) (nl a) (nl b) (prET (Gₘ) (nl a) (Gₘ).zero))) ≡
+                (bgp1T (Gₘ) (nl a) (nl b) (prET (Gₘ) (nl a) (Gₘ).zero))) ≡
             (((s0.extend (nl k)).extend (nl (a / 2))).extend (nl (b / 2))).extend
               (fp1T (Gₘ) (nl k) ((Gₘ).pmk (nl a) (nl b)) hf
                 ((Gₘ).pmk (divT (Xₘ) (nl a) (twoT (Gₘ))) (divT (Xₘ) (nl b) (twoT (Gₘ))))
-                (gp1T (Gₘ) (nl a) (nl b) (prET (Gₘ) (nl a) (Gₘ).zero))) ⊣ Γg (Gₘ) := by
+                (bgp1T (Gₘ) (nl a) (nl b) (prET (Gₘ) (nl a) (Gₘ).zero))) ⊣ Γg (Gₘ) := by
           refine Metalean.SubstEq.extend ?_ (Metalean.SubstEq.extend ?_ (Metalean.SubstEq.extend ?_
             (Metalean.SubstEq.extend ?_ Metalean.SubstEq.nil)))
           all_goals subst_normB
@@ -709,7 +711,7 @@ def bitSchemasG : Bool :=
   defeq0 k hE A.bool (decT A (A.lit false)) (A.lit false) &&
   defeq0 k hE A.bool (decT A (A.lit true)) (A.lit true) &&
   tyIn k hE (cBb k hE A false) (fp1T A (v 0) (A.pmk (v 1) (v 2)) (v 3)
-      (A.pmk (divT X (v 1) (twoT A)) (divT X (v 2) (twoT A))) (gp1T A (v 1) (v 2) (v 4)))
+      (A.pmk (divT X (v 1) (twoT A)) (divT X (v 2) (twoT A))) (bgp1T A (v 1) (v 2) (v 4)))
     (ltT A (divT X (v 1) (twoT A)) (v 0)) &&
   tyIn k hE (cG k hE A) (goT A (v 0) (A.pmk (v 1) (v 2)) (v 3)) A.nat &&
   tyIn k hE (c2 k hE A) (ltT A (v 0) (v 1)) Expr.prop &&
@@ -784,10 +786,9 @@ end Check
 section B
 variable {B : Binds ζ}
 
-/-- The (private) name of `Nat.bitwise._unary._proof_1` in this toolchain. -/
-def bp1Name : Name :=
-  .str (.str (.str (.str (.num `_private.Init.Data.Nat.Bitwise.Basic 0) "Nat") "bitwise") "_unary")
-    "_proof_1"
+/-- The proof that the recursive call of `Nat.bitwise` decreases. Lean v4.36 had the auxiliary theorem
+`Nat.bitwise._unary._proof_1 n m h` here; Lean v4.37 applies the lemma. -/
+def bp1Name : Name := ``Nat.bitwise_rec_lemma
 
 /-- The parts of the judgements of the operation `opName = Nat.bitwise f`: `f` from the value of
 `opName`, the fix parts from the value of `Nat.bitwise._unary` at `f`; `gcd`, `mod`, `beq`, `div`

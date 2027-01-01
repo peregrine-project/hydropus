@@ -79,8 +79,8 @@ theorem vdecide_alpha {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ : Sig
     rw [erS_agree hE (pfL_ok hE) (canonPf_ok hE) Ep t .nil hty hfr]
     exact hw
   have hfl : ρ.fl.with_constructor_as_block = false := by rw [hB.fl]; rfl
-  have a1 := Anon.an_eval hfl hw'
-  have a2 := Anon.an_eval hfl hev
+  have a1 := Anon.an_eval hfl (hB.plain.ev ▸ hw')
+  have a2 := Anon.an_eval hfl (hB.plain.ev ▸ hev)
   rw [halpha] at a2
   have e := Test.LBEval.deterministic a1 a2
   have hwv : w = .construct i c List.nil := an_eq_ctor_nil (by rw [e]; rfl)
@@ -145,7 +145,8 @@ theorem vdecide_alpha_par {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ :
     (hfo : ∀ o, (SR hm hi ρ).RelO ((MR hm hi ρ).decode (den E (MR hm hi ρ) H ν0 Ctx.nil tB Fin.elim0))
       o (.construct i c List.nil) → o = den E (MR hm hi ρ) H ν0 Ctx.nil ttrue Fin.elim0)
     (halpha : Anon.an tb = Anon.an (ParBox.ap np (erS Ep (pfL E) Ctx.nil t)))
-    (hev : Ev ρE tb (.construct i c List.nil)) :
+    (hev : Ev ρE tb (.construct i c List.nil))
+    (hplE : NaturalModel.SetModel.Real.Plain ρE := by plain) :
     den E (MR hm hi ρ) H ν0 Ctx.nil t Fin.elim0 = den E (MR hm hi ρ) H ν0 Ctx.nil ttrue Fin.elim0 := by
   have h := hA.inv hm hi hL hB
   have hE := h.1
@@ -159,11 +160,10 @@ theorem vdecide_alpha_par {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ :
     rw [erS_agree hE (pfL_ok hE) (canonPf_ok hE) Ep t .nil hty hfr]
     exact hw
   have hfb : ρ.fl.with_constructor_as_block = false := by rw [hB.fl]; rfl
-  have a1 := Anon.an_eval hfb (ParBox.ap_eval (np := np) hfb hw')
+  have a1 := Anon.an_eval hfb (ParBox.ap_eval (np := np) hfb (hB.plain.ev ▸ hw'))
   have hev' : LBEval ρ.fl (ParBox.mapLenv np ρ.lenv) tb (.construct i c List.nil) := by
     have := hev
-    unfold Ev at this
-    rw [hfl, hlenv] at this
+    rw [hplE.ev, hfl, hlenv] at this
     exact this
   have a2 := Anon.an_eval hfb hev'
   rw [halpha] at a2

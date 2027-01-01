@@ -313,15 +313,17 @@ theorem Fresh.boolConv (s : FVarId) : Fresh lenv (N.boolConv s) := by
 theorem Fresh.natCall (op : AsmNat.NatOp) (xs : List FVarId) : Fresh lenv (N.natCall op xs) := by
   unfold N.natCall; repeat (first | exact Fresh.boolConv _ | nfresh_step')
 
-theorem Fresh.appConst (kn : Kername) {ca cf : M (Ctx × Atom)} (ha : Fresh lenv ca)
-    (hf : Fresh lenv cf) : Fresh lenv (N.appConst kn ca cf) := by
-  unfold N.appConst
-  repeat (first | exact ha | exact Fresh.natCall _ _ | exact Fresh.appGenK hf ha | nfresh_step')
+/-- One more argument of a spine. -/
+theorem Fresh.argSnoc {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)} (hs : Fresh lenv cs)
+    (ha : Fresh lenv ca) : Fresh lenv (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  repeat (first | exact hs | exact ha | nfresh_step')
 
-theorem Fresh.appConst2 (kn : Kername) {c0 ca cf : M (Ctx × Atom)} (h0 : Fresh lenv c0)
-    (ha : Fresh lenv ca) (hf : Fresh lenv cf) : Fresh lenv (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
-  repeat (first | exact h0 | exact ha | exact Fresh.natCall _ _ | exact Fresh.appGenK hf ha |
+theorem Fresh.appNat (f : LBTerm) {cs : M (Ctx × List FVarId)} {ca cf : M (Ctx × Atom)}
+    (hs : Fresh lenv cs) (ha : Fresh lenv ca) (hf : Fresh lenv cf) :
+    Fresh lenv (N.appNat f cs ca cf) := by
+  unfold N.appNat
+  repeat (first | exact Fresh.argSnoc hs ha | exact Fresh.natCall _ _ | exact Fresh.appGenK hf ha |
     nfresh_step')
 
 end LcnfProof.PassB.N

@@ -49,7 +49,7 @@ theorem tabRes_of_eval (hT : TableOK σ) {e v : Lean.Expr} (hev : SrcEvalMA σ C
       refine .mk ?_ ?_
       · intro c' us' as op hx hk
         obtain ⟨rfl, -, -⟩ := SrcDefeq.spine_const hx.symm
-        have := (kernelOp_ar hk).1
+        have := kernelOp_ar hk
         simp; omega
       · intro c' us' cv as _ hx
         obtain ⟨rfl, -, -⟩ := SrcDefeq.spine_const hx.symm
@@ -88,7 +88,7 @@ theorem tabRes_of_eval (hT : TableOK σ) {e v : Lean.Expr} (hev : SrcEvalMA σ C
     refine .mk ?_ ?_
     · intro c' us' as op hx hk
       obtain ⟨rfl, -, -⟩ := SrcDefeq.spine_const hx.symm
-      have := (kernelOp_ar hk).1
+      have := kernelOp_ar hk
       simp; omega
     · intro c' us' cv as _ hx
       obtain ⟨rfl, -, -⟩ := SrcDefeq.spine_const hx.symm

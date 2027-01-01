@@ -137,8 +137,9 @@ structure SrcModel (P : List ConstantInfo) (e v : Lean.Expr) : Prop where
 
 /-- `hpre` for a program without compiled pre-definitions, for every model. -/
 theorem hpre_of {P : List ConstantInfo}
-    (hn : P.all (fun ci => (preDef? (viewOf P) cfg ci).isNone) = true) {ζ : Metalean.Sigs}
-    {E : Metalean.Env ζ} {B : Binds ζ} : PreDefsOK E B (viewOf P) cfg P := by
+    (hn : P.all (fun ci => (preDef? (viewOf P) cfg ci).isNone) = true) (hs : singleBlocksC P = true)
+    {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} : PreDefsOK E B (viewOf P) cfg P := by
+  refine ⟨singleBlocks_of_C hs, ?_⟩
   intro _ ci _ _ hP h
   rw [Option.isNone_iff_eq_none.mp (List.all_eq_true.mp hn ci (by rw [hP]; simp))] at h
   cases h
@@ -207,7 +208,7 @@ theorem double_correct (H : SrcModel PD eD (natE 6)) :
     ∃ n w, Impure.evalDecl (progOfDecls outD.decls) n mainName = .ok w ∧
       FOPure (lenvOf rD.1) (foErase (evalEnvOf (viewOf PD) cfg PD) (natE 6) List.nil) w := by
   obtain ⟨ζ, E, B, t, henv, hwf, he, hty, hev⟩ := H.model
-  exact lean_pure_correct_fo henv hwf double_hview (hpre_of double_nopre) he hty double_frag
+  exact lean_pure_correct_fo henv hwf double_hview ((hpre_of double_nopre (by decide)).toB henv) he hty double_frag
     double_hrun hev double_fo double_hp double_out
 
 theorem double_foErase :
@@ -277,7 +278,7 @@ theorem add_correct (H : SrcModel PA eA (natE 3)) :
     ∃ n w, Impure.evalDecl (progOfDecls outA.decls) n mainName = .ok w ∧
       FOPure (lenvOf rA.1) (foErase (evalEnvOf (viewOf PA) cfg PA) (natE 3) List.nil) w := by
   obtain ⟨ζ, E, B, t, henv, hwf, he, hty, hev⟩ := H.model
-  exact lean_pure_correct_fo henv hwf add_hview (hpre_of add_nopre) he hty add_frag
+  exact lean_pure_correct_fo henv hwf add_hview ((hpre_of add_nopre (by decide)).toB henv) he hty add_frag
     add_hrun hev add_fo add_hp add_out
 
 theorem add_foErase :

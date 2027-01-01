@@ -296,7 +296,7 @@ theorem erases_correct_deltaEq {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : B
         ∃ z, Erases E B lps σ .nil List.nil w z ∧ LBEval defaultFlags lenv a' z :=
       fun i a w a' ha hw ha' => harg i a w a' ha hw (forall₂_getElem? hall i a a' ha ha')
         (hdas a' (List.mem_of_getElem? ha'))
-    rcases head_inv hc hco hrp hhd with ⟨rfl, -⟩ | rfl | ⟨x, b, t₁, rfl, hca, hp, ht₁, hbody, hcl, hfv⟩
+    rcases head_inv hc hco hrp hhd with ⟨rfl, -⟩ | rfl | ⟨ms, i, rfl, hBk⟩
     · exact absurd rfl hnb
     · -- the λ□ constant: its declaration is the fixpoint, at the definition's level parameters
       generalize hk : toKername c = kn at hdh
@@ -307,31 +307,14 @@ theorem erases_correct_deltaEq {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : B
       cases hfd₂
       simp only [ErasesDecl, ConstantInfo.value?] at hdecl
       rcases hdecl with ⟨hax', -⟩ | ⟨-, hrp', -⟩ |
-        ⟨-, pre', x, b₀, t₀, hrp', hcb, hca, hp, ht₀, hb₀, hcl, hfv⟩
+        ⟨-, pre', ms, i, m, -, hcb, hFB, hi, hm, hb₀, hcl, hfv⟩
       · rw [hax] at hax'; cases hax'
       · rw [hrp] at hrp'; cases hrp'
-      rw [hrp] at hrp'; cases hrp'
-      obtain ⟨ls, rfl, hls⟩ := SrcDefeq.trM_const_inv' hB hth
-      obtain ⟨p, hpT⟩ := hp
-      have hnd : d.levelParams.Nodup :=
-        henv.levelParams_nodup (findDecl_eq_some (SrcDefeq.findDecl_sub hsub hc)).1
-      have hlu : us.length = d.levelParams.length :=
-        RelLevels.TrM.lvlOK henv hE hsub hth _ hc (.inr (.inl ⟨_, rfl⟩))
-      have hname : (ConstantInfo.defnInfo d).name = c := (findDecl_eq_some hc).2
-      rw [hname] at hca ht₀ hcb
-      obtain ⟨t₀', rfl⟩ : ∃ t₀' : Metalean.Expr ζ d.levelParams.length 0, t₀' = t₀ := ⟨t₀, rfl⟩
-      have ht₁ : TrM E B lps .nil List.nil (.const c us) (t₀'{ls}) := by
-        have := TrM.instL hls ht₀
-        simpa [MLCtx.instL, Pure.instLevels, ConstantInfo.levelParams, ConstantInfo.toConstantVal,
-          map_param_instLevel hnd hlu] using this
-      have hb₁ := RelLevels.Erases.instL_gen henv hE hsub hls hb₀
-        (RelLevels.TrM.lvlOK henv hE hsub hpT)
-      have hb₁' : Erases E B lps σ .nil (List.cons (some x, .vfix (t₀'{ls})) List.nil)
-          (Pure.instLevels d.levelParams us pre) b₀ := hb₁
-      exact unfold_sim henv hE hsub hc hco hat hax hrp hpos hca ⟨p, hpT⟩ ht₁ hb₁'
-        hcl hfv (.delta hl hcb (.atom rfl)) (hbody _ hcb) hne hlen' hlen'' harg' hdas ht₃
-        hd₃ ihb
-    · exact unfold_sim henv hE hsub hc hco hat hax hrp hpos hca hp ht₁ hbody hcl hfv (.atom rfl)
+      obtain ⟨ms', e, hBk⟩ := BlockErases.of_decl henv hE hsub hc hth hFB hi hm hb₀ hcl hfv
+      have hcb := hcb.trans (congrArg (fun l => some (LBTerm.fix l i)) e.symm)
+      exact unfold_sim henv hE hsub hc hco hat hax hrp hpos hBk (.delta hl hcb (.atom rfl)) (hbody _ hcb)
+        hne hlen' hlen'' harg' hdas ht₃ hd₃ ihb
+    · exact unfold_sim henv hE hsub hc hco hat hax hrp hpos hBk (.atom rfl)
         hdh hne hlen' hlen'' harg' hdas ht₃ hd₃ ihb
   · -- `□` after an erasable prefix: the spine is erasable, and so is its value
     have hwhole : ErasableS E B lps .nil List.nil (mkAppN (.const c us) as.toArray) := by
@@ -515,6 +498,9 @@ block is itself. -/
 theorem preDefsOK_of_M {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView}
     {cfg : ErasureConfig} {P : List ConstantInfo} (hs : singleBlocksB P = true)
     (h : PreDefsOKM E B view cfg P) : PreDefsOK E B view cfg P := by
+  refine ⟨fun d hd => ?_, ?_⟩
+  · have h1 := List.all_eq_true.1 hs _ hd
+    simpa only [singleBlockB, beq_iff_eq] using h1
   intro P₁ ci P₀ pre hP hp
   obtain ⟨hc, ha, rest⟩ := h P₁ ci P₀ pre hP hp
   refine ⟨NonRec.ConstsIn_mono (fun c hc' => ?_) hc, ha, rest⟩
@@ -535,7 +521,7 @@ theorem erasedAdequacyEM_of_E.{u} {frag : AdeqProg → Prop} (hA : ErasedAdequac
     ErasedAdequacyEM.{u} (fun p => frag p ∧ singleBlocksB p.P = true) := by
   intro p ⟨hp, hs⟩ henv hwf hview hpre he hB hty lenv tb inl hrun v n hev hv
   rw [normP_of_single hs] at henv hev
-  exact hA p hp henv hwf hview (preDefsOK_of_M hs hpre) he hB hty lenv tb inl hrun v n hev hv
+  exact hA p hp henv hwf hview ((preDefsOK_of_M hs hpre).toB henv) he hB hty lenv tb inl hrun v n hev hv
 
 /-- **`ErasedAdequacyEM` on `FragE`** (single blocks), from `erasedAdequacyE_fragE`. -/
 theorem erasedAdequacyM_fragE.{u} :

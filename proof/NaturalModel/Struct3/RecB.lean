@@ -48,7 +48,9 @@ theorem ev_caseB {d : LBTerm} {c : Nat} (hc : c = 0 ∨ c = 1)
     (hb : ms[c]? = some b) (r : LBTerm) :
     Ev ρB (.case (iidB, 0) d (brs0 ms)) r ↔ Ev ρB b r := by
   have hbr : (brs0 ms)[c]? = some ([], b) := by simp [brs0, hb]
-  unfold Ev at hd hdet ⊢
+  change LBEval ρB.fl ρB.lenv _ _ at hd
+  change ∀ w, LBEval ρB.fl ρB.lenv _ w → _ at hdet
+  change LBEval ρB.fl ρB.lenv _ _ ↔ LBEval ρB.fl ρB.lenv _ _
   constructor
   · intro h
     cases h with

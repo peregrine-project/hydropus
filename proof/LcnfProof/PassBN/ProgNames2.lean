@@ -163,18 +163,23 @@ theorem lookupCtor_spec {ind : InductiveId} {c : Nat} {mib oib cb}
     obtain ⟨cb1, hcb, rfl, rfl, rfl⟩ := h
     exact ⟨hmem, hob, hcb⟩
 
-/-- The operations of `natOps` are named `Nat.<s>`, `UInt64.<s>`, `USize.<s>`, `UInt8.<s>`,
-`UInt16.<s>` or `UInt32.<s>`. -/
+/-- A name `t.s` with `t` other than `passB`, the prefix of the names that pass B creates. -/
+def opNameOK : Name → Bool
+  | .str (.str .anonymous t) _ => t != "passB"
+  | _ => false
+
+/-- The condition on the names of the table, decided for the whole table. -/
+theorem natOps_nameOK : AsmNat.natOps.all (fun op => opNameOK op.name) = true := by decide
+
+/-- The operations of `natOps` have names `t.s` with `t` other than `passB`. -/
 theorem natOps_name {op : AsmNat.NatOp} (hop : op ∈ AsmNat.natOps) :
-    ∃ t s, op.name = .str (.str .anonymous t) s ∧
-      (t = "Nat" ∨ t = "UInt64" ∨ t = "USize" ∨ t = "UInt8" ∨ t = "UInt16" ∨ t = "UInt32") := by
-  rcases AsmNat.natOps_mem hop with hop | hop
-  · simp only [AsmNat.natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hop
-    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, _, rfl, by simp⟩
-  · obtain ⟨t, ht, ⟨s, g, rfl, -⟩ | ⟨s, g, rfl, -⟩ | ⟨s, g, rfl, -⟩⟩ := AsmNat.uintOps_ty hop <;>
-      simp only [AsmNat.uTys, List.mem_cons, List.not_mem_nil, or_false] at ht <;>
-      rcases ht with rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, s, rfl, by simp⟩
+    ∃ t s, op.name = .str (.str .anonymous t) s ∧ t ≠ "passB" := by
+  have h := List.all_eq_true.mp natOps_nameOK op hop
+  unfold opNameOK at h
+  split at h
+  · rename_i t s hn
+    exact ⟨t, s, hn, by simpa using h⟩
+  · cases h
 
 /-- The run of `compileProgramM`: distinct names, the wrappers, and no declaration named as a
 builtin of `natPrimsB`. -/
@@ -373,8 +378,8 @@ theorem compileProgramM_names {t : LBTerm} {s : St}
     · rw [hk] at e; cases e
     · rw [hk] at e; cases e
     · rw [hk] at e; simp [constName] at e
-    · rw [hk] at e; rcases ht with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [mainName] at e
-    · rw [hk] at e; rcases ht with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [boxName] at e
+    · rw [hk] at e; simp only [mainName, Name.str.injEq, true_and] at e; exact ht e.1.symm
+    · rw [hk] at e; simp only [boxName, Name.str.injEq, true_and] at e; exact ht e.1.symm
     · obtain ⟨⟨a, b, c, hw⟩, -⟩ := hWI _ hk
       rw [hw] at e; cases e
   obtain ⟨hmem, hob, hcb⟩ := lookupCtor_spec hl

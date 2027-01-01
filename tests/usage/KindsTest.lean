@@ -4,6 +4,9 @@
 Run from `proof/Middle` after `lake build hydropus`: `lake env lean ../../tests/usage/KindsTest.lean`. Each program is compiled from Lean's
 kernel terms and from the compiler's output. A program that is compiled must print the value of its `#guard`; for a refused one the
 reason is printed. Each call is a process with a limit of 100 s.
+
+`unionFindArray` from the kernel terms also tests the guard of the optional λ□ passes: without the bound on the paths of a function
+(`Middle.Red.pathsOK`) the option `instances` makes the code generator run into the limit.
 -/
 
 def file : String := "../../tests/usage/Kinds.lean"

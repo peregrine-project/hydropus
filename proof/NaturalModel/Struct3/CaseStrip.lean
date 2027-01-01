@@ -19,7 +19,7 @@ two erasures agree up to binder names.
 namespace NaturalModel.Struct3.CaseStrip
 
 open EraseProof
-open NaturalModel.SetModel.Real (RParams ErParams Final Ev)
+open NaturalModel.SetModel.Real (RParams ErParams Final Ev Plain)
 open NaturalModel.EraseSim3 (lams lams_succ closedn_lams substlK)
 
 /-- Strip `k` anonymous λs. -/
@@ -113,8 +113,9 @@ theorem substl_strip_fallback {x : LBTerm} (hx : closedn 0 x = true) (ws : List 
     (by simpa using fun t ht => hws t ht)
   simpa using this
 
-theorem forall2_eval_eq : ∀ {as vs : List LBTerm}, List.Forall₂ (fun a v => LBEval ρ.fl ρ.lenv a v) as vs →
-    (∀ a ∈ as, ∀ v, Ev ρ a v → v = a) → vs = as
+theorem forall2_eval_eq {fl : WcbvFlags} {lenv : GlobalDeclarations} :
+    ∀ {as vs : List LBTerm}, List.Forall₂ (fun a v => LBEval fl lenv a v) as vs →
+    (∀ a ∈ as, ∀ v, LBEval fl lenv a v → v = a) → vs = as
   | [], [], .nil, _ => rfl
   | a :: _, v :: _, .cons h hr, hf => by
     rw [hf a List.mem_cons_self v h,
@@ -128,8 +129,12 @@ theorem ev_caseS [hρ : GEnvC ρ iid N (fun c => k c + j c)] (hcl : LenvClosed �
     (hj : ∀ c, j c = 0) {ar : (c : Fin N) → Fin (j c) → Nat} {xs vs : Fin N → LBTerm} {m w : LBTerm}
     (hxsc : ∀ i, closedn 0 (xs i) = true) (hxs : ∀ i, Ev ρ (xs i) (vs i)) (hvs : ∀ i, Val ρ (vs i))
     (hw : Ev ρ m w) (htv : TV ρ iid k j w) {r : LBTerm}
-    (h : Ev ρ (mkApps (.app (recGPI iid N k j ar) m) (List.ofFn xs)) r) :
+    (h : Ev ρ (mkApps (.app (recGPI iid N k j ar) m) (List.ofFn xs)) r)
+    (hpl : Plain ρ := by plain) :
     Ev ρ (caseS iid k (List.ofFn xs) m) r := by
+  obtain @⟨fl, lenv, pV, nV, sys⟩ := ρ
+  obtain rfl : sys = EvSys.lb _ _ := hpl
+  let ρ : RParams := ⟨fl, lenv, pV, nV⟩
   have hfl : ρ.fl.with_constructor_as_block = false := by rw [hρ.h.fl]; rfl
   obtain ⟨hwc, hwf⟩ := htv.closed_final
   cases htv with
@@ -357,7 +362,7 @@ theorem Asm.snocCS (b : GBlk ρ) (hb : b ∈ L) (har : ∀ c i, b.ar c i = 0) (h
     (hc : Ep.Closed) {ι : IndSig} (e : ι = b.sig) (I : Inductive b.ζ ι) (hIb : castI e I = b.I)
     (hI : InductiveWF E I) (lev : (Fin b.nl → ℕ) → ℕ) (hlev : ∀ us, b.I.level.eval us = lev us + 1)
     (law : FlatLaw b.ns b.Ns b.N b.fl) (flN : Nat → Nat → Nat)
-    (hflN : ∀ s c, flN s.val c.val = (b.fl s c).val) :
+    (hflN : ∀ s c, flN s.val c.val = (b.fl s c).val) (hpl : Plain ρ := by plain) :
     Asm hm hi L (E.snoc (.inductive I)) (H.snoc ((IndL hm hi L).sem E H I))
       (EpSnocCS Ep b.iid b.k flN) := by
   have := b.genv
@@ -370,10 +375,9 @@ theorem Asm.snocCS (b : GBlk ρ) (hb : b ∈ L) (har : ∀ c i, b.ar c i = 0) (h
     (fun _ xs m σ hσ hx hm _ _ _ r hr => ?_)
     (fun _ xs vs m w hxs hmc hxv hvs hmw htv r hr => ev_caseS hcl hj hxs hxv hvs hmw htv hr)
   have h' : LBEval defaultFlags ρ.lenv (caseS b.iid b.k (xs.map (substl σ)) (substl σ m)) r := by
-    rw [← hfl]; exact hr
+    rw [← hfl, ← hpl.ev]; exact hr
   have := caseS_subE hcl b.iid b.k xs m hσ hx hm hnp h'
-  show LBEval ρ.fl ρ.lenv _ r
-  rw [hfl]; exact this
+  rw [hpl.ev, hfl]; exact this
 
 end asm
 

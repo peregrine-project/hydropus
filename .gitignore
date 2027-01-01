@@ -2,6 +2,5 @@
 *.ast
 *.mlf
 LeanToLambdaBox/Test.lean
-HYD/out/
 # λ□ programs that the tests read
 !tests/usage/*.ast

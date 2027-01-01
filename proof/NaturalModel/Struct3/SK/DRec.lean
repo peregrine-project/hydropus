@@ -64,7 +64,8 @@ theorem ev_fnD_base (hzf : Final ρD zv) :
     Ev ρD (.app (fnD zv sv) (.construct iidD 0 List.nil)) zv := by
   refine LBEval.beta (.atom rfl) ev_baseD ?_
   refine LBEval.iota (args := List.nil) rfl ev_baseD rfl rfl rfl rfl ?_
-  convert (show LBEval ρD.fl ρD.lenv zv zv from hzf.1) using 1
+  show Ev ρD _ _
+  convert hzf.1 using 1
   simp [iotaRed, substl, csubst_cl hz]
 
 theorem ev_fnD_step {wa wt r : LBTerm} (haf : Final ρD wa) (hac : closedn 0 wa = true)
@@ -74,7 +75,8 @@ theorem ev_fnD_step {wa wt r : LBTerm} (haf : Final ρD wa) (hac : closedn 0 wa 
   refine LBEval.beta (.atom rfl) (ev_stepD haf.1 htf.1) ?_
   refine LBEval.iota (args := wa :: wt :: List.nil) rfl (ev_stepD haf.1 htf.1) rfl rfl
     (by simp [bodyD]) rfl ?_
-  convert (show LBEval ρD.fl ρD.lenv _ r from h) using 1
+  show Ev ρD _ _
+  convert h using 1
   simp [iotaRed, substl, csubst, csubst_cl hs, csubst_cl (closed_fixD hz hs), csubst_cl hac,
     csubst_cl htc]
 

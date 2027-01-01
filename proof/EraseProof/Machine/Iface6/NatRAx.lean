@@ -10,7 +10,7 @@ members that `declareNatMachineDeps` registers as axioms at the start of the run
 * `natR_reg`: in a state with the predicate `NatR`, the operations of `natAxNames` are registered.
 * `natR_ax`: the condition "is not `Nat.rec`, and has no value or is remapped" on every member of
   `NatIntX ∪ {Nat.rec}` outside `natAxNames` that emits a declaration, from the same condition on
-  the five names `Int.neg`, `Nat.succ`, `Nat.ble`, `_inhabitedExprDummy` and `Nat.rec`.
+  the four names `Nat.succ`, `Nat.ble`, `_inhabitedExprDummy` and `Nat.rec`.
 
 Counterpart: none.
 -/
@@ -53,7 +53,7 @@ theorem mutDeclStepNR_ax {R : ErasureState → Option (Erasure.AssocMap Name FVa
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     {fuel : Nat} {c : Name} (ih : StepIHNR E B view cfg decls R Q fuel) :
     MutualSpecNR E B view cfg decls R (fuel + 1) c := by
@@ -72,10 +72,10 @@ theorem natR_reg : ∀ st fv c, NatR st fv → c ∈ natAxNames → st.constants
   fun _ _ c ⟨hI, _, _⟩ hc => by rw [hI c hc]; exact Option.some_ne_none _
 
 /-- A constant of `NatIntX ∪ {Nat.rec}` outside `natAxNames` that emits a declaration is not
-`Nat.rec`, and has no value or is remapped, if this holds at the five names outside `natAxNames`.
+`Nat.rec`, and has no value or is remapped, if this holds at the four names outside `natAxNames`.
 Counterpart: none. -/
 theorem natR_ax
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -87,7 +87,7 @@ theorem natR_ax
   intro c hc hm
   apply hnx c
   rcases hc with h | h
-  · rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact absurd (by simp [natAxNames]) hm
     · exact absurd (by simp [natAxNames]) hm
     · exact absurd (by simp [natAxNames]) hm
@@ -95,8 +95,7 @@ theorem natR_ax
     · exact .inl rfl
     · exact .inr (.inl rfl)
     · exact .inr (.inr (.inl rfl))
-    · exact .inr (.inr (.inr (.inl rfl)))
-  · exact .inr (.inr (.inr (.inr h)))
+  · exact .inr (.inr (.inr h))
 
 /-- **The open step's conclusion at `R := NatR`, with the realised operations as axioms**
 (`erasePureD_travMR_natR` with `mutDeclStepNR_ax`): a constant of `NatIntX ∪ {Nat.rec}` outside
@@ -105,7 +104,7 @@ is erased as an axiom (`hnx`, weaker than `erasePureD_travMR_natR`'s). Counterpa
 (`MR E/ErasureFunction.v:1228`). -/
 theorem erasePureD_travMR_natRAx (hG : CoreEnvM E B P decls view cfg)
     (hM : MutEnvMR E B P decls view cfg (fun _ => False) Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -145,7 +144,7 @@ theorem erasePureD_travMR_natRAx (hG : CoreEnvM E B P decls view cfg)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)

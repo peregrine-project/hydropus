@@ -48,7 +48,7 @@ theorem lokNilN : LOK (List.nil : List (GBlk ρN)) where
   pw := List.Pairwise.nil
   neB := fun _ h => nomatch h
 
-theorem bEnvN : NaturalModel.Struct3.SK.GP.BEnv ρN := ⟨rfl, rfl⟩
+theorem bEnvN : NaturalModel.Struct3.SK.GP.BEnv ρN := ⟨rfl, rfl, rfl⟩
 
 /-- The two main terms are not α-equivalent: STRUCT's inlines `B.neg` and β-expands the `case`. -/
 theorem alpha_failsN : Anon.an tbN ≠ Anon.an (erS Ep3A (pfL E3) .nil tE) := by

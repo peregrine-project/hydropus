@@ -1,5 +1,6 @@
 import EraseProof.Source.ProofSound
 import EraseProof.Bridge.LargeElim
+import EraseProof.Machine.DepClosedA
 import EraseProof.Simulation.Ind
 import EraseProof.Oracle.Sound
 
@@ -66,13 +67,33 @@ theorem eligible_of_sortZeroOrPos (henv : ProgEnv P ζ E B) (hE : Metalean.EnvWF
     rw [hlv L, Metalean.Level.eval_inst] at hν
     exact (TrLevel.isNeverZero_iff ha).1 hnz _ hν
 
+/-- If the level of a block is zero at some instance, the eraser's test does not say that the sort of its
+inductive types is never zero. -/
+theorem sortNeverZero_of_eval (henv : ProgEnv P ζ E B) (hE : Metalean.EnvWF E)
+    {iv : InductiveVal} (hiv : findDecl P iv.name = some (.inductInfo iv)) {ι : Metalean.IndSig}
+    {η : Metalean.Head ζ (.inductive ι)} {s : Fin ι.nsorts} (hB : B iv.name = some (.ind η s)) {ℓ : Nat}
+    (L : Fin ι.nlevels → Metalean.Level ℓ) {ν : Metalean.Param ℓ → Nat}
+    (hν : ((E.get η).block.level{L}).eval ν = 0) : sortNeverZero iv.type = false := by
+  unfold sortNeverZero
+  split
+  · rename_i k u har
+    obtain ⟨a, hk, ha, -, hlv⟩ := SrcProof.ind_level henv hE hiv hB har
+    rw [hlv L, Metalean.Level.eval_inst] at hν
+    exact Bool.eq_false_iff.2 fun h => (TrLevel.isNeverZero_iff ha).1 h _ hν
+  · rfl
+
+/-- If the sort may be zero, the substituted fields are the index fields. -/
+theorem substFields_eq {T : Expr} (h : sortNeverZero T = false) (n : Nat) (C : Expr) :
+    substFields T n C = indexFields n C := by
+  simp [substFields, h]
+
 /-- **The fields of an inductive of the fragment with one constructor are erasable** when they are
 erasable for a sort that is `Prop` or never `Prop` (`hFE`): an eliminated inductive has such a sort
 (`PhaseIDecl`); one that is not eliminated has a single constructor without fields
-(`Eliminated`), so there is nothing to erase. -/
-theorem fieldsErasable_of_phase {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
-    (henv : ProgEnv P ζ E B) (hsub : SubEnv decls P) (hdc : DepClosed decls) {iv : InductiveVal}
-    (hivd : findDecl decls iv.name = some (.inductInfo iv))
+(`Eliminated`), so there is nothing to erase. The constructor is declared in the closure (`hdc`). -/
+theorem fieldsErasable_of_ctors {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
+    (henv : ProgEnv P ζ E B) (hsub : SubEnv decls P) {iv : InductiveVal}
+    (hivd : .inductInfo iv ∈ decls) (hdc : ∀ cn ∈ iv.ctors, (findDecl decls cn).isSome)
     (hph : PhaseIDecl view cfg decls (.inductInfo iv)) (h1 : iv.ctors.length = 1)
     (hFE : SortZeroOrPos iv → FieldsErasable E B iv.name) : FieldsErasable E B iv.name := by
   by_cases hel : Eliminated decls iv
@@ -80,7 +101,7 @@ theorem fieldsErasable_of_phase {view : EnvView} {cfg : ErasureConfig} {decls : 
   obtain ⟨cn, hcs⟩ : ∃ cn, iv.ctors = [cn] := by
     match h : iv.ctors, h1 with
     | [cn], _ => exact ⟨cn, rfl⟩
-  have hivP : findDecl P iv.name = some (.inductInfo iv) := hsub _ (findDecl_eq_some hivd).1
+  have hivP : findDecl P iv.name = some (.inductInfo iv) := hsub _ hivd
   intro ι η s hB ℓ n Γ c ls ps fds recFds _ _ _
   obtain ⟨cv, hcn, hcv, hnf, -⟩ := SimInd.ind_ctor henv hB hivP c
   rw [hcs] at hcn
@@ -92,15 +113,25 @@ theorem fieldsErasable_of_phase {view : EnvView} {cfg : ErasureConfig} {decls : 
   simp only [List.getElem?_cons_zero, Option.some.injEq] at hcn
   subst hcn
   obtain ⟨ci₀, hci₀⟩ := Option.isSome_iff_exists.1
-    ((hdc _ (findDecl_eq_some hivd).1).2.2.1 _ rfl _ (by rw [hcs]; exact List.mem_singleton_self _))
+    (hdc _ (by rw [hcs]; exact List.mem_singleton_self _))
   have hcP := hsub _ (findDecl_eq_some hci₀).1
   rw [(findDecl_eq_some hci₀).2, hcv] at hcP
   cases hcP
   have hz : cv.numFields = 0 := by
     by_contra hpos
-    exact hel (.inr ⟨cv.name, cv, hcs, hci₀, Nat.pos_of_ne_zero hpos⟩)
+    exact hel ⟨.inr ⟨cv.name, hcs⟩, cv.name, by rw [hcs]; exact List.mem_singleton_self _, cv, hci₀,
+      Nat.pos_of_ne_zero hpos⟩
   rw [hz] at hnf
   exact ⟨fun f => (Fin.cast (by omega) f).elim0, fun f => (Fin.cast (by omega) f).elim0⟩
+
+/-- `fieldsErasable_of_ctors` in a closure that satisfies `Machine.DepClosedA`. -/
+theorem fieldsErasable_of_phase {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo} {ax : ConstantInfo → Bool}
+    (henv : ProgEnv P ζ E B) (hsub : SubEnv decls P) (hdc : Machine.DepClosedA decls ax) {iv : InductiveVal}
+    (hivd : findDecl decls iv.name = some (.inductInfo iv))
+    (hph : PhaseIDecl view cfg decls (.inductInfo iv)) (h1 : iv.ctors.length = 1)
+    (hFE : SortZeroOrPos iv → FieldsErasable E B iv.name) : FieldsErasable E B iv.name :=
+  fieldsErasable_of_ctors henv hsub (findDecl_eq_some hivd).1
+    (fun cn hcn => (hdc _ (findDecl_eq_some hivd).1).2.2.1 _ rfl cn hcn) hph h1 hFE
 
 /-- The inductives of a recursor's block are declarations of the environment. -/
 theorem recBlock?_found {σ : EvalEnv} {rv : RecursorVal} {ivs : List InductiveVal}

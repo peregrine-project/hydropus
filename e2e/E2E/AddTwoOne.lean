@@ -59,7 +59,7 @@ theorem add_veir (l : Nat) {q : VProg} (hq : emitCompile dsA = .ok q)
       (∀ k r, q.model l k = .ok r →
         interpretSym q.M rootSym #[] (q.m₀ l) = .ok r ∧ Extends (q.m₀ l) r.1 ∧ HeapInv r.1 ∧
         ∃ rv, r.2 = #[rv] ∧ Rv (rtD dsA) r.1 rt (toPV w) rv) :=
-  lean_veir_correct l henvA wfA hviewAN (LcnfProof.PassB5.InstanceSrc.hpre_of nopreAN) tr_eA ⟨_, tEA_typed⟩ fragAN
+  lean_veir_correct l henvA wfA hviewAN ((LcnfProof.PassB5.InstanceSrc.hpre_of nopreAN (by decide)).toB henvA) tr_eA ⟨_, tEA_typed⟩ fragAN
     hrunA' hevA foAN outAN_eq hq (emitCheck_dsA hq hm)
 
 /-! ## The evaluated checks -/

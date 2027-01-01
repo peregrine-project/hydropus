@@ -19,7 +19,7 @@ import Middle.ComposeK.PrimP1.Log2.Front
 /-! # The compiler theorem at a program with `Nat.log2`
 
 `lean_veir_log2`: the theorem at `log2Main 6`, that is `Nat.log2 6`, with the value `2`. The equation of `Nat.log2` is the
-field of the entry `log2E`; its wrapper in `goodW` has one parameter (`E2E.NatW.unOps`). `front_log2`: the front part,
+field of the entry `log2E`; its wrapper in `goodW` has one parameter (`E2E.NatW.war`). `front_log2`: the front part,
 which does not use the wrapper.
 
 Counterpart: none (a test program). -/
@@ -80,7 +80,7 @@ theorem log2_env : EnvOkT log2Table log2A L0 where
   names := log2_names
   pre := log2_pre
   sigma := log2_sigma
-  covers := covers_log2Table
+  covers := covers_log2Table log2_noK
   checked := log2_checked
   dec := fun o ho => by
     simp only [decOps, List.mem_cons, List.not_mem_nil, or_false] at ho

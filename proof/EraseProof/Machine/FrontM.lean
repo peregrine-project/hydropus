@@ -34,14 +34,14 @@ def CollectMSpec : Prop :=
   ∀ {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P decls : List ConstantInfo}
     {lps : List Name} {e : Lean.Expr} {view : EnvView} {cfg : ErasureConfig}
     {t : Metalean.Expr ζ lps.length 0},
-    ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsOK E B view cfg P →
+    ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsB E B view cfg P →
     TrM E B lps .nil List.nil e t → (∃ T, E[.nil] ⊢ t : T) → cfg.nat = .machine →
     MachineSrc E B lps (evalEnvOf view cfg P) → collectDepsMachine view cfg e = .ok decls →
-    SubEnv decls P ∧ DepClosedA decls (axiomatized view cfg) ∧
+    SubEnv decls P ∧ DepClosedA decls (valueUnread view cfg) ∧
     (∀ ci ∈ decls, ∀ pre, preDef? view cfg ci = some pre →
       (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
       axiomatized view cfg ci = false → ConstsIn (SibIn decls) pre) ∧
-    (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (axiomatized view cfg ci = false ∨ x = ci.type) →
+    (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (valueUnread view cfg ci = false ∨ x = ci.type) →
       ConstsIn (SibIn decls) x) ∧
     ConstsIn (SibIn decls) e ∧ KernameInj decls ∧ BlockNamesInj decls ∧ ArityTypes decls ∧
     (∀ (r : AsmNat.NatRes) (w : Lean.Expr), resExpr r = some w → ConstsIn (SibIn decls) w) ∧

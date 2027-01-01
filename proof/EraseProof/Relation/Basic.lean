@@ -301,8 +301,7 @@ private theorem Erases.closedn_of_bbound {e : Expr} {tb : LBTerm}
   case fvar | const | fixVar | box | litZero => intros; rfl
   case constFix =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hcl _ _ k _
-    simp only [closedn, closednD, List.length_singleton, Bool.and_true]
-    exact TargetLift.closedn_mono _ 1 _ hcl (by omega)
+    exact TargetLift.closedn_mono _ 0 _ hcl (Nat.zero_le _)
   case lam => intro _ _ _ _ _ _ _ _ _ _ _ _ ih k hk; exact ih (k + 1) hk
   case letE =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ihv ihb k hk

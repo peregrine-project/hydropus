@@ -1,9 +1,9 @@
-import Middle.Feat.TypOnce.RunSplit
+import Middle.Feat.TypOnce.RunFront
 
 /-!
 # The front pass K1 in two kernel evaluations
 
-`runK1 s` (`Feat/TypOnce/RunSplit.lean`) computes the closure of the main term and erases it. `runK1_of_parts` cuts
+`runK1 s` (`Feat/TypOnce/RunFront.lean`) computes the closure of the main term and erases it. `runK1_of_parts` cuts
 between the two, at the closure as a literal.
 
 Counterpart: none.

@@ -740,7 +740,7 @@ def tE : Expr ζB 0 0 := tEm ηEB ηBB ηCB (reflv ηEB ηBB)
 
 /-- `henv`: the program is the Lean form of `EB` with table `BB`. -/
 theorem henv : ProgEnv P ζB EB BB :=
-  ProgEnv.defn henvA (by decide) (by decide) rfl rfl tr_casesOnTy tr_casesOnVal
+  ProgEnv.defn1 henvA (by decide) (by decide) rfl rfl tr_casesOnTy tr_casesOnVal
 
 /-- `hwf`: `EB` is well formed. -/
 theorem hwf : EnvWF EB := wfB

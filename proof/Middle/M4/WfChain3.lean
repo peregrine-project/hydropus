@@ -2,6 +2,7 @@ import Middle.M4.WfCompose
 import Middle.M4.WfCexSpec
 import Middle.Uncurry.WfSpecP3b
 import Middle.Known.WfSelf3
+import Middle.Uncurry.WfSelf3
 import Middle.Glob.WfNoInc
 
 /-!
@@ -45,7 +46,7 @@ theorem P3_of_cond (ds : Array (Decl .impure)) (h : WfPure ds) (hc : p3CondB ds 
 /-- The chain conditions with the general P3. -/
 def PureChainConds3 (ds : Array (Decl .impure)) : Prop :=
   noSelfCallDs3 ds = true ∧ noStoreDs ds = true ∧
-  noBadCallDs (d1 ds) = true ∧ noStoreDs (d1 ds) = true ∧
+  noBadCallDs3 (d1 ds) = true ∧ noStoreDs (d1 ds) = true ∧
   p3CondB (d2 ds) = true ∧ noStoreDs (d2 ds) = true ∧
   deadOKDs (d3 ds) = true ∧ noStoreDs (d3 ds) = true ∧
   constObjDs (d4 ds) = true ∧ arityGDs (d4 ds) = true ∧ noStoreDs (d4 ds) = true
@@ -58,7 +59,7 @@ theorem pureM4_wf3 {ds : Array (Decl .impure)} (h : PureChainPre3 ds) :
     WfPure (m4Ds ds) := by
   obtain ⟨h0, h1, h2, h3, h4, h5, h7, h8, h9, h10, h11, h13⟩ := h
   have w1 := P1_corrected3 ds h0 h1 h2
-  have w2 := P2_corrected _ w1 h3 h4
+  have w2 := P2_corrected3 _ w1 h3 h4
   have w3 := P3_of_cond _ w2 h5 h7
   have w4 := P4_corrected _ w3 h8 h9
   exact P5_corrected _ w4 h10 h11 (noIncDs_of_wfPure w4) h13

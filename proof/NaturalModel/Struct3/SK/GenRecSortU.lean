@@ -155,10 +155,9 @@ theorem case_box_stuck {ρ : RParams} {iid : InductiveId} {N : Nat} {r : Fin N �
     [hρ : GEnvC ρ iid N r] {d : LBTerm} (hd : Ev ρ d .box) (brs : List (List BinderName × LBTerm))
     (v : LBTerm) : ¬ Ev ρ (.case (iid, 0) d brs) v := by
   intro h
-  unfold Ev at h hd
-  cases h with
+  cases h.inv with
   | iota _ hdisc _ _ _ _ _ =>
-    have e := Test.LBEval.deterministic hdisc hd
+    have e := NaturalModel.SetModel.Real.Ev.det hdisc hd
     obtain ⟨-, hh⟩ := NaturalModel.SetModel.Real.mkApps_eq_of_notApp
       (t := .box) (fun _ _ h => LBTerm.noConfusion h) _ _ e
     exact LBTerm.noConfusion hh

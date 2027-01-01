@@ -64,7 +64,8 @@ theorem ev_fnL_nil (hzf : Final ρL zv) :
     Ev ρL (.app (fnL zv sv) (.construct iidL 0 List.nil)) zv := by
   refine LBEval.beta (.atom rfl) ev_nil ?_
   refine LBEval.iota (args := List.nil) rfl ev_nil rfl rfl rfl rfl ?_
-  convert (show LBEval ρL.fl ρL.lenv zv zv from hzf.1) using 1
+  show Ev ρL _ _
+  convert hzf.1 using 1
   simp [iotaRed, substl, csubst_cl hz]
 
 theorem ev_fnL_cons {wa wt r : LBTerm} (haf : Final ρL wa) (hac : closedn 0 wa = true)
@@ -74,7 +75,8 @@ theorem ev_fnL_cons {wa wt r : LBTerm} (haf : Final ρL wa) (hac : closedn 0 wa 
   refine LBEval.beta (.atom rfl) (ev_cons haf.1 htf.1) ?_
   refine LBEval.iota (args := wa :: wt :: List.nil) rfl (ev_cons haf.1 htf.1) rfl rfl
     (by simp [bodyL]) rfl ?_
-  convert (show LBEval ρL.fl ρL.lenv _ r from h) using 1
+  show Ev ρL _ _
+  convert h using 1
   simp [iotaRed, substl, csubst, csubst_cl hs, csubst_cl (closed_fixL hz hs), csubst_cl hac,
     csubst_cl htc]
 

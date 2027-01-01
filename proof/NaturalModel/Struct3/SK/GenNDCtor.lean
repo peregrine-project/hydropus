@@ -110,7 +110,7 @@ theorem real_ctorGenND {n : Nat} {Γ : Ctx ζ 0 0 n} (hΓ : E[Γ] ⊢ ok) {c : F
     · obtain ⟨f, rfl⟩ := List.mem_ofFn.1 hw; exact (hvr f).1.1
     · obtain ⟨f, rfl⟩ := List.mem_ofFn.1 hw; exact (hvr f).1.2
   refine ⟨⟨_, hev⟩, fun r hr => ?_⟩
-  obtain rfl := Test.LBEval.deterministic hr hev
+  obtain rfl := NaturalModel.SetModel.Real.Ev.det hr hev
   refine ⟨hv, ?_⟩
   have hdec := decode_of_typ hE HS hΓ hT hγ
   have e : den E (MR hm hi (ρG N k)) H ν0 Γ (.ctor η 0 c ls ps fds recFds) γ =

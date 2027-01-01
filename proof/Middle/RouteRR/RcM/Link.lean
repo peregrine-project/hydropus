@@ -8,7 +8,7 @@ import PureVeir.Proof.RcFront.Main
 
 * `allocDecl`, `allocDecl_mem_prog`: the emitter `compileProg` declares `pg_alloc` without a body.
 * `handlers_of_decls`: in the built module, `pg_alloc` and `pg_free` are the linked ones.
-* `callTy_tyFor`, `typed_mem`, `callTy_decN`: the types of the calls of the emitted functions.
+* `callTy_tyFor`, `typed_mem`, `callTy_decI`: the types of the calls of the emitted functions.
 * `interp_of_levels`: if at every level a run returns a result of `I` or fails, then `I` returns,
   or all levels fail.
 -/
@@ -122,12 +122,12 @@ theorem shaped_owned {b : Built} (hb : buildModule C.module = some b) {M : Modul
     exact .inr (.inr (List.mem_map.2 ⟨q', hq', rfl⟩)))
   exact build_shaped hb hM h.1 h.2 (callTy_tyFor (typed_mem hty hq))
 
-/-- The calls of the emitter's `pg_dec` return pointers. -/
-theorem callTy_decN (fns : List (ByteArray × Nat × MFunc)) : FnCallTy (tyFor fns decFnNLit) decFnNLit := by
+/-- The calls of the emitter's `pg_dec` return pointers. In the module it is `decFnI`, with its own inline fast path. -/
+theorem callTy_decI (fns : List (ByteArray × Nat × MFunc)) : FnCallTy (tyFor fns decFnI) decFnI := by
   unfold tyFor
   rw [ite_eq_left (by decide)]
-  refine callTy_of_typed (decN_typed fun _ => false) (fun s ps rt hs => ?_) fun _ _ => rfl
-  simp only [sgBig] at hs
+  refine callTy_of_typed (decI_typed fun _ => false) (fun s ps rt hs => ?_) fun _ _ => rfl
+  simp only [Free.CntLink.sgDec] at hs
   split at hs
   · cases hs; rfl
   · rw [sgRt_ret hs]; rfl
@@ -141,7 +141,7 @@ theorem shaped_borrowed {b : Built} (hb : buildModule C.module = some b) {M : Mo
   simp only [rcOutBB, Bool.and_eq_true] at hO
   have hty : typedRC (fueled fuel (tableIB e root ds projB)) = true := by rw [typedRC_fueled]; exact hO.1.2
   refine ⟨build_shaped hb hM hi (by decide +kernel) (callTy_tyFor (inc_typed _)),
-    build_shaped hb hM hd (by decide +kernel) (callTy_decN _), fun q hq => ?_⟩
+    build_shaped hb hM hd (by decide +kernel) (callTy_decI _), fun q hq => ?_⟩
   have hc := typed_mem hty hq
   obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
   have hbd := List.all_eq_true.1 hO.2 q' hq'
@@ -223,15 +223,12 @@ theorem rcFrontB_levelS (hT : TOK T) (hM : RcHandlers M) (h : rcCheckBB e root d
   letI : OvfRt := ovfOf M
   have hf := rcMainBE_num_freed_emit hT8 hT32 hT16 hT64 hTp fi fuel G.ok G.frag hown hcomp hO.1.1 hbig
     G.root_decl G.root_ar (callDecl_gate h1 hrun) hcost hinv hgl hnla n
-  have hno : NoBig (fueled fuel (tableIB e root ds projB)) := by
-    have := noBig_of_B hbig fuel
-    rwa [inlFns_fueled] at this
   rw [inlFns_fueled] at hf
   rcases hf with hf | ⟨r, hr, hq⟩
   · exact .inl hf
   · have hty : typedRC (fueled fuel (tableIB e root ds projB)) = true := by
       rw [typedRC_fueled]; exact hO.1.2
     obtain ⟨rt, hrt⟩ := knotRCN_nullary hty (sgRt_root G.frag G.root_decl) hr
-    exact .inr ⟨r, hr, (knotRCN_le_interp hT hM hty (hsh fuel) hno fi n hrt (a := #[]) trivial hr).1, hq⟩
+    exact .inr ⟨r, hr, (knotRCN_le_interp hT hM hty (hsh fuel) fi n hrt (a := #[]) trivial hnla hr).1, hq⟩
 
 end Middle.RouteRR.RcM

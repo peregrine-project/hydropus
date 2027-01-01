@@ -54,11 +54,11 @@ theorem addNatRecMachine_okX {P : List ConstantInfo} {s u s'}
       findDecl σ.decls n = some ci := fun h => by rw [← hdecls]; exact h
   unfold addNatRecMachine at h
   obtain ⟨u1, s1, h1, k1⟩ := h.bind
-  obtain ⟨o1, e1⟩ := ensureAxiom_okX hok hinj (fun h => natRec_ne_beq h.symm)
+  obtain ⟨o1, e1⟩ := ensureAxiom_okX hok hinj (fun h => natRec_ne_beq h.symm) (.inl beq_mem_natAxNames)
     (hax _ beq_mem_natAxNames) h1
   obtain ⟨⟨kb, hkb⟩, hc1⟩ := ensureAxiom_constants h1
   obtain ⟨u2, s2, h2, k2⟩ := k1.bind
-  obtain ⟨o2, e2⟩ := ensureAxiom_okX o1 hinj (fun h => natRec_ne_sub h.symm)
+  obtain ⟨o2, e2⟩ := ensureAxiom_okX o1 hinj (fun h => natRec_ne_sub h.symm) (.inl sub_mem_natAxNames)
     (hax _ sub_mem_natAxNames) h2
   obtain ⟨⟨ks, hks⟩, hc2⟩ := ensureAxiom_constants h2
   obtain ⟨ci, s3, h3, k3⟩ := k2.bind
@@ -121,7 +121,8 @@ theorem addNatRecMachine_okX {P : List ConstantInfo} {s u s'}
       cases h
       exact .inl ⟨beq_iff_eq.1 hcc, rfl⟩
     · exact .inr h
-  refine ⟨⟨fun c' kn h => ?_, fun T r h => ?_, fun d hd' => ?_, o4.whole, fun kn cb b' hl hb' => ?_⟩,
+  refine ⟨⟨⟨fun c' kn h => ?_, fun T r h => ?_, fun d hd' => ?_, o4.whole, fun kn cb b' hl hb' => ?_⟩,
+      o4.blocks.insert (.inr (.inl rfl))⟩,
     LenvExt.trans e1 (LenvExt.trans e2 (LenvExt.trans e4 hx)), hd, AssocMap.getElem?_insert_self⟩
   · rcases hins c' kn h with ⟨rfl, rfl⟩ | h
     · exact ⟨rfl, cr, _, hcr, hnb, lookupConst_cons_self, .inr ⟨rfl, hd⟩, fun b' hb' => by

@@ -1,3 +1,5 @@
+import EraseProof.MachineEnv.AddBeq
+import EraseProof.MachineEnv.Ops
 import Middle.ComposeK.PrimP1.Log2.Gen
 
 /-! # `log2Main 6`: the equations of `ble`, `add`, `beq`

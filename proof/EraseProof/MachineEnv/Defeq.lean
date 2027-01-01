@@ -16,9 +16,9 @@ at `Nat` (resp. `boolLit (f a b)` at `Bool`).
 * `TrM.lit` translates a literal to `natLitM ηNat k`, the project's copy of Metalean's
   `Expr.natLit`; `natSig` is Metalean's `Nat.sig` definitionally and `natLitM_eq` identifies the
   two literals, so a Metalean definitional equality between literals is one between translations.
-* `OpEqAt E B c op`: the Metalean constant that `B` gives `c` satisfies `NatOpEq` (an operation
-  with a `Nat` result) or `BoolOpEq` (a `Bool` result) for `op.f`, or, for a unary operation,
-  `NatOp1Eq` (the unary form, defined here: Metalean has no unary `NatOpEq`).
+* `OpEqAt E B c op`: the Metalean constant that `B` gives `c`, applied to as many literals `xs` as the
+  arity of `op`, is definitionally equal to `op.f xs`. It has no case for an arity; for a binary
+  operation it is `NatOpEq` or `BoolOpEq`.
 * `kernelOpsDefeq_of_natOpEq`: `KernelOpsDefeq` from `OpEqAt` at every table constant, the
   bindings of `Nat` (`NatBinds`) and of `Bool` (`BoolBinds`) and `EnvWF E` (to move the
   equality from Metalean's type `Nat`/`Bool` to the type `T` of the statement, `Defeq.uniqTy`).
@@ -52,12 +52,15 @@ theorem natLitM_eq {ℓ n : Nat} (ηNat : Head ζ (.inductive natSig)) (k : Nat)
 
 /-! ## The per-operation hypothesis -/
 
-/-- The unary form of `NatOpEq`: `op₁ ηOp (natLit a) ≡ natLit (f a)` at `Nat`. -/
-def NatOp1Eq (E : Metalean.Env ζ) (ηNat : Head ζ (.inductive Metalean.Nat.sig)) {kind : ConstKind}
-    (ηOp : Head ζ (.const kind 0)) (f : Nat → Nat) : Prop :=
-  ∀ ⦃ℓ n : Nat⦄ (Γ : Metalean.Ctx ζ ℓ 0 n) (a : Nat),
-    E[Γ] ⊢ Metalean.Expr.op₁ ηOp (Metalean.Expr.natLit ηNat a) ≡
-      Metalean.Expr.natLit ηNat (f a) : Metalean.Expr.nat ηNat
+/-- **The term `t` has the value `r`**: it is definitionally equal to the literal, at `Nat`, or to the
+literal of `Bool`, at the `Bool` that `B` binds. A `Decidable` result has no such equation (`DecOpsOK`,
+`DecOp.lean`). -/
+def ResEq (E : Metalean.Env ζ) (B : Binds ζ) (ηNat : Head ζ (.inductive Metalean.Nat.sig)) {ℓ n : Nat}
+    (Γ : Metalean.Ctx ζ ℓ 0 n) (t : Metalean.Expr ζ ℓ n) : NatRes → Prop
+  | .nat m => E[Γ] ⊢ t ≡ Metalean.Expr.natLit ηNat m : Metalean.Expr.nat ηNat
+  | .bool b => ∀ ηBool : Head ζ (.inductive Metalean.Bool.sig), B ``Bool = some (.ind ηBool 0) →
+      E[Γ] ⊢ t ≡ Metalean.Expr.boolLit ηBool b : Metalean.Expr.bool ηBool
+  | .dec _ => False
 
 /-- The bindings of `Bool` and its constructors: `B` maps `Bool`, `Bool.false`, `Bool.true` to a
 Metalean inductive of signature `Bool.sig` and its constructors `0`, `1` (without fields, so with
@@ -67,18 +70,43 @@ def BoolBinds (B : Binds ζ) : Prop :=
     B ``Bool.false = some (.ctor ηBool 0 0 List.nil) ∧ B ``Bool.true = some (.ctor ηBool 0 1 List.nil)
 
 /-- **The per-operation equality at a table constant `c`**: if `B` binds `c`, it binds it to a
-Metalean constant `ηOp` without universe parameters, and, at the `Nat` (and `Bool`) that `B` binds, `ηOp` computes
-`op.f`: by `NatOpEq` for a binary operation with a `Nat` result, by `BoolOpEq` for one with a
-`Bool` result, by `NatOp1Eq` for a unary one. -/
+Metalean constant `ηOp` without universe parameters, and, at the `Nat` (and `Bool`) that `B` binds, `ηOp`
+applied to as many literals as the arity has the value that `op.f` gives (`ResEq`). At arity 2 this is
+Metalean's `NatOpEq` or `BoolOpEq` (`opEqAt_nat`, `natOpEq_of_opEqAt`, `boolOpEq_of_opEqAt`). -/
 def OpEqAt (E : Metalean.Env ζ) (B : Binds ζ) (c : Name) (op : NatOp) : Prop :=
   ∀ bc, B c = some bc → ∃ (kind : ConstKind) (ηOp : Head ζ (.const kind 0)), bc = .const ηOp ∧
     ∀ ηNat : Head ζ (.inductive natSig), B ``Nat = some (.ind ηNat 0) →
-      (op.ar = 2 ∧
-        ((∃ f : Nat → Nat → Nat, (∀ a b, op.f [a, b] = .nat (f a b)) ∧ NatOpEq E ηNat ηOp f) ∨
-          (∃ f : Nat → Nat → Bool, (∀ a b, op.f [a, b] = .bool (f a b)) ∧
-            ∀ ηBool : Head ζ (.inductive Metalean.Bool.sig), B ``Bool = some (.ind ηBool 0) →
-              BoolOpEq E ηNat ηBool ηOp f))) ∨
-      (op.ar = 1 ∧ ∃ f : Nat → Nat, (∀ a, op.f [a] = .nat (f a)) ∧ NatOp1Eq E ηNat ηOp f)
+      ∀ ⦃ℓ n : Nat⦄ (Γ : Metalean.Ctx ζ ℓ 0 n) (xs : List Nat), xs.length = op.ar →
+        ResEq E B ηNat Γ
+          ((Metalean.Expr.const ηOp ![]).appList (xs.map fun x => Metalean.Expr.natLit ηNat x))
+          (op.f xs)
+
+/-- `OpEqAt` at a constant that `B` binds, from the values at each list of arguments. -/
+theorem opEqAt_of {E : Metalean.Env ζ} {B : Binds ζ} {c : Name} {op : NatOp} {kind : ConstKind}
+    {ηOp : Head ζ (.const kind 0)} {ηN : Head ζ (.inductive natSig)} (hb : B c = some (.const ηOp))
+    (hN : B ``Nat = some (.ind ηN 0))
+    (h : ∀ ⦃ℓ n : Nat⦄ (Γ : Metalean.Ctx ζ ℓ 0 n) (xs : List Nat), xs.length = op.ar →
+      ResEq E B ηN Γ
+        ((Metalean.Expr.const ηOp ![]).appList (xs.map fun x => Metalean.Expr.natLit ηN x)) (op.f xs)) :
+    OpEqAt E B c op := by
+  intro bc hbc
+  rw [hb] at hbc
+  cases hbc
+  refine ⟨kind, ηOp, rfl, fun ηN' hN' => ?_⟩
+  rw [hN] at hN'
+  cases hN'
+  exact h
+
+/-- The values at each list of arguments, from `OpEqAt`. -/
+theorem OpEqAt.at {E : Metalean.Env ζ} {B : Binds ζ} {c : Name} {op : NatOp} {kind : ConstKind}
+    {ηOp : Head ζ (.const kind 0)} {ηN : Head ζ (.inductive natSig)} (hA : OpEqAt E B c op)
+    (hb : B c = some (.const ηOp)) (hN : B ``Nat = some (.ind ηN 0)) {ℓ n : Nat}
+    (Γ : Metalean.Ctx ζ ℓ 0 n) (xs : List Nat) (hl : xs.length = op.ar) :
+    ResEq E B ηN Γ
+      ((Metalean.Expr.const ηOp ![]).appList (xs.map fun x => Metalean.Expr.natLit ηN x)) (op.f xs) := by
+  obtain ⟨kind', ηOp', he, hall⟩ := hA _ hb
+  cases he
+  exact hall ηN hN Γ xs hl
 
 /-! ## The translation of a table application to literals -/
 
@@ -213,40 +241,20 @@ theorem kernelOpsDefeq_of_natOpEq {E : Metalean.Env ζ} {B : Binds ζ} {lps : Li
   obtain ⟨ηNat, o₀, o₁, hN, hZ, hS⟩ := hB
   have ht := trM_table_inv hc hN htr
   subst ht
-  rcases hopq ηNat hN with ⟨h2, ⟨f, hf, hEq⟩ | ⟨f, hf, hEq⟩⟩ | ⟨h1, f, hf, hEq⟩
-  · obtain ⟨a, b, rfl⟩ : ∃ a b, xs = [a, b] := by
-      rw [h2] at hlen
-      match xs, hlen with
-      | [a, b], _ => exact ⟨a, b, rfl⟩
-    rw [hf] at hres
-    simp only [resExpr, Option.some.injEq] at hres
-    subst hres
-    refine ⟨natLitM ηNat (f a b), TrM.lit hN hZ hS, ?_⟩
-    simp only [List.map_cons, List.map_nil, natLitM_eq] at hty ⊢
-    exact Defeq.retype hE SrcDefeq.nil_ok (hEq (Γ := (.nil : Metalean.Ctx ζ lps.length 0 0)) a b)
-      hty
-  · obtain ⟨a, b, rfl⟩ : ∃ a b, xs = [a, b] := by
-      rw [h2] at hlen
-      match xs, hlen with
-      | [a, b], _ => exact ⟨a, b, rfl⟩
-    rw [hf] at hres
-    simp only [resExpr, Option.some.injEq] at hres
-    subst hres
+  have hEq := hopq ηNat hN (.nil : Metalean.Ctx ζ lps.length 0 0) xs hlen
+  simp only [natLitM_eq] at hty ⊢
+  cases hr : op.f xs with
+  | nat m =>
+    rw [hr] at hres hEq
+    cases hres
+    exact ⟨Metalean.Expr.natLit ηNat m, natLitM_eq ηNat m ▸ TrM.lit hN hZ hS,
+      Defeq.retype hE SrcDefeq.nil_ok hEq hty⟩
+  | bool b =>
+    rw [hr] at hres hEq
+    cases hres
     obtain ⟨ηBool, hbB, hbF, hbT⟩ := hbool
-    refine ⟨Metalean.Expr.boolLit ηBool (f a b), trM_bool ⟨ηBool, hbB, hbF, hbT⟩ hbB _, ?_⟩
-    simp only [List.map_cons, List.map_nil, natLitM_eq] at hty ⊢
-    exact Defeq.retype hE SrcDefeq.nil_ok
-      (hEq ηBool hbB (Γ := (.nil : Metalean.Ctx ζ lps.length 0 0)) a b) hty
-  · obtain ⟨a, rfl⟩ : ∃ a, xs = [a] := by
-      rw [h1] at hlen
-      match xs, hlen with
-      | [a], _ => exact ⟨a, rfl⟩
-    rw [hf] at hres
-    simp only [resExpr, Option.some.injEq] at hres
-    subst hres
-    refine ⟨natLitM ηNat (f a), TrM.lit hN hZ hS, ?_⟩
-    simp only [List.map_cons, List.map_nil, natLitM_eq] at hty ⊢
-    exact Defeq.retype hE SrcDefeq.nil_ok (hEq (Γ := (.nil : Metalean.Ctx ζ lps.length 0 0)) a)
-      hty
+    exact ⟨Metalean.Expr.boolLit ηBool b, trM_bool ⟨ηBool, hbB, hbF, hbT⟩ hbB _,
+      Defeq.retype hE SrcDefeq.nil_ok (hEq ηBool hbB) hty⟩
+  | dec b => rw [hr] at hres; cases hres
 
 end EraseProof.MachineEnv

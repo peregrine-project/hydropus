@@ -89,7 +89,7 @@ theorem deps_good2 (hcl : LenvClosed lenv) (hfl : fl.with_constructor_as_block =
     have hcb := H.hcore _ _ _ hlk hb
     unfold ErasesDecl at hdecl
     simp only [ConstantInfo.value?] at hdecl
-    rcases hdecl with ⟨-, hnone⟩ | ⟨-, -, b', hb', her⟩ | ⟨-, pre, x, b₀, t, -, hfix, -⟩
+    rcases hdecl with ⟨-, hnone⟩ | ⟨-, -, b', hb', her⟩ | ⟨-, pre, ms, i, m, -, hfix, -⟩
     · rw [hb] at hnone; cases hnone
     · rw [hb] at hb'
       cases hb'

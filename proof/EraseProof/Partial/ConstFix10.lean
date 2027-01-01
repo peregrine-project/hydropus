@@ -31,19 +31,15 @@ variable {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (lps : List N
 structure). -/
 def ConstFixC10 : Prop :=
   ∀ {c : Name} {ci : ConstantInfo} {pre : Lean.Expr} {us : List Level} {x : Nat}
-    {Γ : Metalean.Ctx ζ lps.length 0 x} {Δ : MLCtx ζ lps.length x} {x_1 : FVarId}
-    {b : LBTerm} {t : Metalean.Expr ζ lps.length 0} (_ : findDecl σ.decls c = some ci)
+    {Γ : Metalean.Ctx ζ lps.length 0 x} {Δ : MLCtx ζ lps.length x} {ms : List (FixMember ζ lps.length)}
+    {i : Nat} {m : FixMember ζ lps.length} (_ : findDecl σ.decls c = some ci)
     (_ : ci.isDefinition = true) (_ : σ.casesOn? c = none) (_ : σ.isAtom c = false)
     (_ : σ.axiomatized ci = false) (_ : σ.recPre? ci = some pre)
-    (_ : ConstAt c (ci.levelParams.map Level.param) pre)
-    (_ : ∃ p, TrM E B ci.levelParams .nil [] pre p)
-    (_ : TrM E B lps .nil [] (.const c us) t)
-    (_ : Erases E B lps σ .nil [(some x_1, .vfix t)] (Pure.instLevels ci.levelParams us pre) b)
-    (_ : closedn 1 (toBvar x_1 0 b) = true) (_ : ∀ y, hasFVar y (toBvar x_1 0 b) = false),
-    FundC8S E B lps Rule σ C L K .nil [(some x_1, .vfix t)]
-        (Pure.instLevels ci.levelParams us pre) b →
-      FundC8S E B lps Rule σ C L K Γ Δ (.const c us)
-        (.fix [⟨fixDefName c, toBvar x_1 0 b, 0⟩] 0)
+    (_ : FixBlockC E B lps σ ci.levelParams us ms) (_ : ms[i]? = some m) (_ : m.name = c)
+    (_ : ∀ m' ∈ ms, Erases E B lps σ .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b)
+    (_ : closedn 0 (.fix (fixDefs ms) i) = true) (_ : ∀ y, hasFVar y (.fix (fixDefs ms) i) = false),
+    (∀ m' ∈ ms, FundC8S E B lps Rule σ C L K .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b) →
+      FundC8S E B lps Rule σ C L K Γ Δ (.const c us) (.fix (fixDefs ms) i)
 
 end
 
@@ -90,23 +86,19 @@ theorem srcEvalDC_constFix_inv10 {c : Name} {ci : ConstantInfo} {pre : Lean.Expr
 field `hheadS`). Counterpart: MetaRocq's `erases_correct` at an unapplied `tFix` (a value). -/
 theorem constFix_of10 (hH : HeadSimC7 E B lps Rule σ C L) :
     ∀ {c : Name} {ci : ConstantInfo} {pre : Lean.Expr} {us : List Level} {x : Nat}
-    {Γ : Metalean.Ctx ζ lps.length 0 x} {Δ : MLCtx ζ lps.length x} {x_1 : FVarId}
-    {b : LBTerm} {t : Metalean.Expr ζ lps.length 0} (_ : findDecl σ.decls c = some ci)
+    {Γ : Metalean.Ctx ζ lps.length 0 x} {Δ : MLCtx ζ lps.length x} {ms : List (FixMember ζ lps.length)}
+    {i : Nat} {m : FixMember ζ lps.length} (_ : findDecl σ.decls c = some ci)
     (_ : ci.isDefinition = true) (_ : σ.casesOn? c = none) (_ : σ.isAtom c = false)
     (_ : σ.axiomatized ci = false) (_ : σ.recPre? ci = some pre)
-    (_ : ConstAt c (ci.levelParams.map Level.param) pre)
-    (_ : ∃ p, TrM E B ci.levelParams .nil [] pre p)
-    (_ : TrM E B lps .nil [] (.const c us) t)
-    (_ : Erases E B lps σ .nil [(some x_1, .vfix t)] (Pure.instLevels ci.levelParams us pre) b)
-    (_ : closedn 1 (toBvar x_1 0 b) = true) (_ : ∀ y, hasFVar y (toBvar x_1 0 b) = false),
-    FundC8S E B lps Rule σ C L K .nil [(some x_1, .vfix t)]
-        (Pure.instLevels ci.levelParams us pre) b →
-      FundC8S E B lps Rule σ C L K Γ Δ (.const c us)
-        (.fix [⟨fixDefName c, toBvar x_1 0 b, 0⟩] 0) := by
-  intro c ci pre us x Γ Δ x_1 b t hc hdef hcases ha hax hpre hat hp ht he hcl hfv _ _ _ _ k _ γs γ
+    (_ : FixBlockC E B lps σ ci.levelParams us ms) (_ : ms[i]? = some m) (_ : m.name = c)
+    (_ : ∀ m' ∈ ms, Erases E B lps σ .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b)
+    (_ : closedn 0 (.fix (fixDefs ms) i) = true) (_ : ∀ y, hasFVar y (.fix (fixDefs ms) i) = false),
+    (∀ m' ∈ ms, FundC8S E B lps Rule σ C L K .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b) →
+      FundC8S E B lps Rule σ C L K Γ Δ (.const c us) (.fix (fixDefs ms) i) := by
+  intro c ci pre us x Γ Δ ms i m₀ hc hdef hcases ha hax hpre hB hi hn he hcl hfv _ _ _ _ k _ γs γ
     γb hT hR t₀ T₀ ht₀ hty v m hm hv
-  have herase : Erases E B lps σ Γ Δ (.const c us) (.fix [⟨fixDefName c, toBvar x_1 0 b, 0⟩] 0) :=
-    .constFix hc hdef hcases ha hax hpre hat hp ht he hcl hfv
+  have herase : Erases E B lps σ Γ Δ (.const c us) (.fix (fixDefs ms) i) :=
+    .constFix hc hdef hcases ha hax hpre hB hi hn he hcl hfv
   rw [instL_const7] at hv
   obtain ⟨prems, cs1, hr, hpr, rfl⟩ := srcEvalDC_constFix_inv10 hc hdef hcases ha hpre hv
   exact hH herase k γs γ γb hT hR t₀ T₀ ht₀ hty v prems cs1 (by rw [instL_const7]; exact hr) hpr hm

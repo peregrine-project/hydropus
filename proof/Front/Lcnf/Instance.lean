@@ -115,14 +115,14 @@ theorem vconv_erased_atom {σ : EvalEnv} {C : Expr → Expr → Prop} {P : Prog}
     rw [SimIota.fixed_const ha v h]
     exact hb
 
-/-- The successor of `progOfComps`: the builtin of `natPrims63`. -/
+/-- The successor of `progOfComps`: the builtin of `natPrimsS`. -/
 theorem natOK_psucc {F : Name → Option ConstantInfo} {comps : List Component}
     (hd : (progOfComps F comps).decl? ``Nat.succ = none) :
     ∀ w0 k w, constApp (progOfComps F comps) k ``Nat.succ [w0] = .ok w →
       ∃ n, w0 = .nat n ∧ w = .nat (n + 1) := by
   intro w0 k w h
   have hc : (progOfComps F comps).ctor? ``Nat.succ = none := by simp [progOfComps]
-  have hp : (progOfComps F comps).prim? ``Nat.succ = natPrims63 ``Nat.succ := rfl
+  have hp : (progOfComps F comps).prim? ``Nat.succ = natPrimsS ``Nat.succ := rfl
   simp only [constApp, hc, hd] at h
   cases k with
   | zero => simp [applyVal] at h
@@ -130,15 +130,13 @@ theorem natOK_psucc {F : Name → Option ConstantInfo} {comps : List Component}
     simp only [applyVal, hd, hp, List.nil_append] at h
     cases w0 with
     | nat a =>
-      simp [natPrims63] at h
+      simp [natPrimsS, succInf] at h
       obtain ⟨r, hr, h2⟩ := resBind_ok h
-      split at hr
-      · cases hr
-        cases k with
-        | zero => simp [applyVal] at h2
-        | succ k => simp only [applyVal] at h2; cases h2; exact ⟨a, rfl, rfl⟩
-      · cases hr
-    | _ => simp [natPrims63, Res.ofOption, bind, Res.bind] at h
+      cases hr
+      cases k with
+      | zero => simp [applyVal] at h2
+      | succ k => simp only [applyVal] at h2; cases h2; exact ⟨a, rfl, rfl⟩
+    | _ => simp [natPrimsS, succInf, Res.ofOption, bind, Res.bind] at h
 
 /-! ## The program `frontPair` -/
 
@@ -489,7 +487,7 @@ run_meta do
       throwError "the translation differs from lenv0, main0"
   | _ => throwError "the translation fails"
 
-theorem envCheck0 : (noAxioms lenv0 && IRSem.LBox.envCheck lenv0 main0) = true := by
+theorem envCheck0 : noAxCheck lenv0 main0 = true := by
   decide +kernel
 
 theorem inputCheck0 : LcnfProof.PassB.inputCheck lenv0 main0 = true := by decide +kernel

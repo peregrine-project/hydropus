@@ -22,7 +22,7 @@ program's constant `p.f` to a value `v`. This file states the LCNF route from
   (`LcnfProof/AllProg/Root.lean`) gives that the typed run of the LCNF root returns `n`
   (`rootRelB_sound`);
 * the LCNF front without source evaluation (`lcnf_front_typedS`: `erase_lcnf_correct_evalDeclTD`
-  and the bridge) gives the strict λ□ evaluation of `lcnfCompile`'s program to `enc (n % 2 ^ 63)`,
+  and the bridge) gives the strict λ□ evaluation of `lcnfCompile`'s program to `enc n`,
   and the route's tail (`FrontProg.veir_m5_of_front`: the λ□ passes, pass B with `Nat`
   builtins, the λpure passes, the emitter) gives VeIR's result.
 

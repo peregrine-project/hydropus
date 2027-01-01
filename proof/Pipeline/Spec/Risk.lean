@@ -17,8 +17,8 @@ the source value.
 * `evalS_lit_small`, `evalS_limbSplit`: a literal; above `machineMaxLiteral` the eraser emits the
   limb split `Nat.add (Nat.shiftLeft hi 62) lo`, whose evaluation costs two realised operations
   and yields `enc k`.
-* `evalS_kernelOp1`, `evalS_kernelOp2`: a table operation on arguments that evaluate to `enc x`,
-  `enc y` evaluates to `(op.f xs).toLB`.
+* `evalS_kernelConst`, `evalS_kernelPart`, `evalS_kernelFull`: a table operation of any arity on
+  arguments that evaluate to the encodings of `xs` evaluates to `(op.f xs).toLB`.
 * `evalS_casesNat_zero`, `evalS_casesNat_succ`: `casesNatT` on a discriminant that evaluates to
   `enc 0` (resp. `enc (k + 1)`) continues with the zero branch (resp. the successor branch applied
   to `enc k`).
@@ -41,18 +41,16 @@ theorem kernelOp?_spec {c : Name} {op : NatOp} (h : kernelOp? c = some op) :
   unfold kernelOp? at h
   exact ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
 
-theorem kernelOps_ar : ∀ op ∈ kernelOps, op.ar = 1 ∨ op.ar = 2 := by
-  intro op h
-  simp only [kernelOps, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl <;> decide
+/-- Every operation of the table has an argument. -/
+theorem kernelOps_ar : ∀ op ∈ kernelOps, 0 < op.ar := by decide
 
 /-- The strict realizer implements each operation of the kernel table by its function. -/
 theorem rNatS_kernelOp : ∀ op ∈ kernelOps, RNatS (toKername op.name) = some (op.ar, gS op) := by
   intro op h
-  simp only [kernelOps, List.mem_cons, List.not_mem_nil, or_false] at h
+  simp only [kernelOps, natOpsK, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
+    or_false] at h
   rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl <;> rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 /-! ## Values -/
 
@@ -78,43 +76,50 @@ theorem evalS_lit_small {R : LcnfProof.Sim.Realizer} {k : Nat} (h : k ≤ machin
 
 /-! ## The operations of the kernel table -/
 
-theorem gS_two_enc {op : NatOp} (har : op.ar = 2) (x y : Nat) :
-    gS op ([enc x, enc y]) = some (op.f ([x, y])).toLB := by
-  have h := LcnfProof.Init.mapM_decS_enc ([x, y])
-  simp only [List.map_cons, List.map_nil] at h
-  simp [gS, har, h]
+/-- The realizer on the encodings of as many numbers as the arity. -/
+theorem gS_enc {op : NatOp} {xs : List Nat} (hl : xs.length = op.ar) :
+    gS op (xs.map enc) = some (op.f xs).toLB := by
+  simp [gS, hl, LcnfProof.Init.mapM_decS_enc xs]
 
-theorem gS_one_enc {op : NatOp} (har : op.ar = 1) (x : Nat) :
-    gS op ([enc x]) = some (op.f ([x])).toLB := by
-  have h := LcnfProof.Init.mapM_decS_enc ([x])
-  simp only [List.map_cons, List.map_nil] at h
-  simp [gS, har, h]
+/-- A constant of the kernel table, an axiom of the environment, is a value. -/
+theorem evalS_kernelConst {c : Name} {op : NatOp} (hk : kernelOp? c = some op)
+    (hax : lookupConst lenv (toKername c) = some ⟨none⟩) :
+    LBEvalS RNatS fl lenv (.const (toKername c)) (mkApps (.const (toKername c)) List.nil) := by
+  obtain ⟨hm, rfl⟩ := kernelOp?_spec hk
+  exact .axConst hax (rNatS_kernelOp op hm) (kernelOps_ar op hm)
 
-/-- **A binary operation of the kernel table** on arguments that evaluate to `enc x` and `enc y`,
-with the operation an axiom of the environment (`ErasesDepsM.const`, `AxNoBody`). -/
+/-- One more argument of a table constant, below the arity. -/
+theorem evalS_kernelPart {c : Name} {op : NatOp} (hk : kernelOp? c = some op)
+    (hax : lookupConst lenv (toKername c) = some ⟨none⟩) {f a : LBTerm} {xs : List Nat} {x : Nat}
+    (hl : xs.length + 1 < op.ar)
+    (hf : LBEvalS RNatS fl lenv f (mkApps (.const (toKername c)) (xs.map enc)))
+    (ha : LBEvalS RNatS fl lenv a (enc x)) :
+    LBEvalS RNatS fl lenv (.app f a) (mkApps (.const (toKername c)) ((xs ++ [x]).map enc)) := by
+  obtain ⟨hm, rfl⟩ := kernelOp?_spec hk
+  rw [List.map_append, List.map_singleton]
+  exact .axPartial hf hax (rNatS_kernelOp op hm) (by simpa using hl) ha
+
+/-- **An operation of the kernel table, of any arity, at its last argument**: the application
+evaluates to the operation's result. -/
+theorem evalS_kernelFull {c : Name} {op : NatOp} (hk : kernelOp? c = some op)
+    (hax : lookupConst lenv (toKername c) = some ⟨none⟩) {f a : LBTerm} {xs : List Nat} {x : Nat}
+    (hl : xs.length + 1 = op.ar)
+    (hf : LBEvalS RNatS fl lenv f (mkApps (.const (toKername c)) (xs.map enc)))
+    (ha : LBEvalS RNatS fl lenv a (enc x)) :
+    LBEvalS RNatS fl lenv (.app f a) (op.f (xs ++ [x])).toLB := by
+  obtain ⟨hm, rfl⟩ := kernelOp?_spec hk
+  refine .axFull hf hax (rNatS_kernelOp op hm) (by simpa using hl) ha ?_
+  have h := gS_enc (op := op) (xs := xs ++ [x]) (by simpa using hl)
+  rwa [List.map_append, List.map_singleton] at h
+
+/-- The instance at two arguments, for the operations that the eraser itself writes (`Nat.add`,
+`Nat.sub`, `Nat.beq`, `Nat.shiftLeft`). -/
 theorem evalS_kernelOp2 {c : Name} {op : NatOp} (hk : kernelOp? c = some op) (har : op.ar = 2)
     (hax : lookupConst lenv (toKername c) = some ⟨none⟩) {a b : LBTerm} {x y : Nat}
     (ha : LBEvalS RNatS fl lenv a (enc x)) (hb : LBEvalS RNatS fl lenv b (enc y)) :
-    LBEvalS RNatS fl lenv (app2K c a b) (op.f ([x, y])).toLB := by
-  obtain ⟨hm, rfl⟩ := kernelOp?_spec hk
-  have hR := rNatS_kernelOp op hm
-  have h0 : LBEvalS RNatS fl lenv (.const (toKername op.name))
-      (mkApps (.const (toKername op.name)) List.nil) := .axConst hax hR (by omega)
-  have h1 : LBEvalS RNatS fl lenv (.app (.const (toKername op.name)) a)
-      (mkApps (.const (toKername op.name)) (List.nil ++ ([enc x]))) :=
-    .axPartial h0 hax hR (by simp [har]) ha
-  exact .axFull h1 hax hR (by simp [har]) hb (gS_two_enc har x y)
-
-/-- **A unary operation of the kernel table** (`Nat.log2`). -/
-theorem evalS_kernelOp1 {c : Name} {op : NatOp} (hk : kernelOp? c = some op) (har : op.ar = 1)
-    (hax : lookupConst lenv (toKername c) = some ⟨none⟩) {a : LBTerm} {x : Nat}
-    (ha : LBEvalS RNatS fl lenv a (enc x)) :
-    LBEvalS RNatS fl lenv (.app (.const (toKername c)) a) (op.f ([x])).toLB := by
-  obtain ⟨hm, rfl⟩ := kernelOp?_spec hk
-  have hR := rNatS_kernelOp op hm
-  have h0 : LBEvalS RNatS fl lenv (.const (toKername op.name))
-      (mkApps (.const (toKername op.name)) List.nil) := .axConst hax hR (by omega)
-  exact .axFull h0 hax hR (by simp [har]) ha (gS_one_enc har x)
+    LBEvalS RNatS fl lenv (app2K c a b) (op.f ([x, y])).toLB :=
+  evalS_kernelFull (xs := [x]) hk hax (by simp [har])
+    (evalS_kernelPart (xs := List.nil) hk hax (by simp [har]) (evalS_kernelConst hk hax) ha) hb
 
 /-- The source result of a number operation erases to its λ□ result (`ErasesM.litVal`). -/
 theorem resExpr_erasesM_nat {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}

@@ -169,9 +169,10 @@ noncomputable abbrev IndL (L : List (GBlk ρ)) : IndInterp (MR hm hi ρ) := stru
 of the list (by an equation of its signature with a `genSigX`), a syntactic subsingleton of level
 `0` with propositional ordinary fields, a proposition that is no syntactic subsingleton
 (`headOC_prop`: its constructors and recursor are proofs), `propext`, a monomorphic definition whose body is in the
-fragment and uses allowed heads (erased to the erasure of its body). Every
-constructor names the erasure of the new head by its equations and keeps the erasure of the old
-heads (`ErExtendsP`). -/
+fragment and uses allowed heads (erased to the erasure of its body), and any entry with a
+certificate of its head (`cert`; the other constructors are cases of it, `AsmExt.lean`). Every
+constructor names the erasure of the new head by its equations or its runs and keeps the erasure
+of the old heads (`ErExtendsP`). -/
 inductive Asm (L : List (GBlk ρ)) :
     {ζ : Sigs} → Env ζ → HeadSem ζ (MR hm hi ρ) → ErParams ζ → Prop
   | nil (Ep : ErParams Sigs.nil) : Asm L .nil (HeadSem.trivial .nil _) Ep
@@ -319,6 +320,16 @@ inductive Asm (L : List (GBlk ρ)) :
       (hlk : lookupConst ρ.lenv kn = some ⟨some t⟩) :
       Asm L (E.snoc (.def T b)) (H.snoc (defSem E (MR hm hi ρ) H b))
         (EpSnoc (sig := .const .def nl) Ep (.const kn))
+  /-- An entry of any kind whose head has a certificate and that extends the model. The quotient
+  entry, `Quot.sound`, opaque constants and definitions with `let` or quotients in the body are
+  instances (`AsmExt.lean`). -/
+  | cert {ζ : Sigs} {E : Env ζ} {H : HeadSem ζ (MR hm hi ρ)} {Ep : ErParams ζ} (h : Asm L E H Ep)
+      {sig : Sig} {entry : Entry ζ sig} {v : SigSem (MR hm hi ρ) sig}
+      {Ep' : ErParams (ζ.snoc sig)} (hE' : EnvWF (E.snoc entry))
+      (hM' : Models (QL hm hi ρ) (IndL hm hi L) (E.snoc entry) (H.snoc v))
+      (hext : ErExtendsP (Sigs.Prefix.step .refl) Ep Ep') (hc : Ep'.Closed)
+      (hOC : HeadOCc (SR hm hi ρ) (E.snoc entry) (H.snoc v) Ep' Head.here) :
+      Asm L (E.snoc entry) (H.snoc v) Ep'
 
 theorem closed_nil (Ep : ErParams Sigs.nil) : Ep.Closed where
   cst η := nomatch η
@@ -461,7 +472,7 @@ theorem Asm.inv {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ : Sigs} {E 
     have hD : DefRealC (E.snoc (.def T b)) (H.snoc (defSem E (MR hm hi ρ) H b)) (SR hm hi ρ)
         (EpSnoc (sig := .const .def 0) Ep (.const kn)) Head.here := by
       intro ls u hT hu0
-      exact NaturalModel.Struct3.compR_fwd (fun r hr => LBEval.delta hlk rfl hr) (hD0 ls u hT hu0)
+      exact NaturalModel.Struct3.compR_fwd (fun r hr => NaturalModel.SetModel.Real.Ev.delta hlk rfl hr) (hD0 ls u hT hu0)
     have hc' : (EpSnoc (sig := .const .def 0) Ep (.const kn)).Closed :=
       EpSnoc_closed hc rfl (fun _ _ _ _ _ _ => rfl)
     refine ⟨hE₂, hM.defn, hc', fun θ => ?_⟩
@@ -517,7 +528,7 @@ theorem Asm.inv {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ : Sigs} {E 
     have hD : DefRealC (E.snoc (.def T b)) (H.snoc (defSem E (MR hm hi ρ) H b)) (SR hm hi ρ)
         (EpSnoc (sig := .const .def nl) Ep (.const kn)) Head.here := by
       intro ls u hT hu0
-      exact NaturalModel.Struct3.compR_fwd (fun r hr => LBEval.delta hlk rfl hr) (hD0 ls u hT hu0)
+      exact NaturalModel.Struct3.compR_fwd (fun r hr => NaturalModel.SetModel.Real.Ev.delta hlk rfl hr) (hD0 ls u hT hu0)
     have hc' : (EpSnoc (sig := .const .def nl) Ep (.const kn)).Closed :=
       EpSnoc_closed hc rfl (fun _ _ _ _ _ _ => rfl)
     refine ⟨hE₂, hM.defn, hc', fun θ => ?_⟩
@@ -563,6 +574,11 @@ theorem Asm.inv {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ : Sigs} {E 
       EpSnoc_closed hc rfl (fun _ _ _ _ _ _ => rfl), ?_⟩
     exact headOCc_snoc_propAx (SR hm hi ρ) (fun _ => none) .box
       (hprop_snoc (propextType_prop heq hiff)) hOC
+  | @cert ζ E H Ep _ sig entry v Ep' hE' hM' hext hc hOC' ih =>
+    refine ⟨hE', hM', hc, fun θ => ?_⟩
+    cases θ with
+    | here => exact hOC'
+    | there θ => exact headOCc_there (HeadSem.extends_snoc _ _) hext (ih.2.2.2 θ)
 
 /-- **`OpenCasesX` of every assembled environment.** -/
 theorem openCasesX_asm {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ : Sigs} {E : Env ζ}

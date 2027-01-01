@@ -55,16 +55,15 @@ theorem ct_wfix : ∀ {t : LBTerm}, PG.CT t = true → G0.wfix t = true
     simp only [PG.CT, Bool.and_eq_true] at h
     simp only [G0.wfix, Bool.and_eq_true]; exact ⟨ct_wfix h.1, ct_wfix h.2⟩
 
-theorem ct_satU : ∀ {t : LBTerm}, PG.CT t = true → satU t = true ∧ satHU t = true
-  | .construct _ _ List.nil, _ => ⟨rfl, rfl⟩
+theorem ct_satU : ∀ {t : LBTerm}, PG.CT t = true → satU t = true ∧ ∀ k, satSU k t = true
+  | .construct _ _ List.nil, _ => ⟨rfl, fun _ => rfl⟩
   | .app f a, h => by
     simp only [PG.CT, Bool.and_eq_true] at h
     have h1 := ct_satU h.1
     have h2 := ct_satU h.2
-    have hf : ∀ c, f ≠ .const c := fun c e => by rw [e] at h; simp [PG.CT] at h
-    refine ⟨?_, ?_⟩
-    · simp only [satU, Bool.and_eq_true]; exact ⟨h1.2, h2.1⟩
-    · rw [satHU_app_ne hf, Bool.and_eq_true]; exact ⟨h1.2, h2.1⟩
+    refine ⟨?_, fun k => ?_⟩
+    · simp only [satU, Bool.and_eq_true]; exact ⟨h1.2 _, h2.1⟩
+    · exact satSU_app (h1.2 _) h2.1
 
 /-! ## `liftT` -/
 
@@ -154,39 +153,30 @@ theorem liftT_satU (htb : ∀ e ∈ tbl, natOpOf e.2 = none) :
     split
     · rename_i g e
       simp [satU, liftRef_op htb e]
-    · simp only [satU, Bool.and_eq_true]; exact ⟨liftT_satHU htb f h.1, liftT_satU htb a h.2⟩
+    · simp only [satU, Bool.and_eq_true]; exact ⟨liftT_satSU htb f h.1, liftT_satU htb a h.2⟩
   | .construct _ _ as, h => by simp only [satU, PG.liftT] at h ⊢; exact liftL_satU htb as h
   | .case _ d bs, h => by
     simp only [satU, PG.liftT, Bool.and_eq_true] at h ⊢; exact ⟨liftT_satU htb d h.1, liftB_satU htb bs h.2⟩
   | .proj _ d, h => by simp only [satU, PG.liftT] at h ⊢; exact liftT_satU htb d h
   | .fix ds _, h => by simp only [satU, PG.liftT] at h ⊢; exact liftD_satU htb ds h
-theorem liftT_satHU (htb : ∀ e ∈ tbl, natOpOf e.2 = none) :
-    ∀ t : LBTerm, satHU t = true → satHU (PG.liftT L N tbl t) = true
-  | .box, h | .bvar _, h | .fvar _, h | .prim _, h | .const _, h => h
-  | .lambda _ b, h => by simp only [satHU, PG.liftT] at h ⊢; exact liftT_satU htb b h
-  | .letIn _ b c, h => by
-    simp only [satHU, PG.liftT, Bool.and_eq_true] at h ⊢; exact ⟨liftT_satU htb b h.1, liftT_satU htb c h.2⟩
-  | .app f a, h => by
+theorem liftT_satSU (htb : ∀ e ∈ tbl, natOpOf e.2 = none) :
+    ∀ (t : LBTerm) {k : Nat}, satSU k t = true → satSU k (PG.liftT L N tbl t) = true
+  | .box, _, h | .bvar _, _, h | .fvar _, _, h | .prim _, _, h | .const _, _, h => h
+  | .lambda _ b, _, h => by simp only [satSU, PG.liftT] at h ⊢; exact liftT_satU htb b h
+  | .letIn _ b c, _, h => by
+    simp only [satSU, PG.liftT, Bool.and_eq_true] at h ⊢; exact ⟨liftT_satU htb b h.1, liftT_satU htb c h.2⟩
+  | .app f a, _, h => by
+    simp only [satSU, Bool.and_eq_true] at h
     simp only [PG.liftT]
     split
     · rename_i g e
-      simp [satHU, liftRef_op htb e]
-    · by_cases hc : ∃ c, f = .const c
-      · obtain ⟨c, hfc⟩ := hc
-        have h' : satHU (.app (.const c) a) = true := by rw [← hfc]; exact h
-        simp only [satHU, Bool.and_eq_true] at h'
-        have e : PG.liftT L N tbl f = .const c := by rw [hfc]; rfl
-        rw [e]
-        simp only [satHU, Bool.and_eq_true]
-        exact ⟨h'.1, liftT_satU htb a h'.2⟩
-      · have hf' : ∀ c, f ≠ .const c := fun c e => hc ⟨c, e⟩
-        rw [satHU_app_ne hf', Bool.and_eq_true] at h
-        exact satHU_app (liftT_satHU htb f h.1) (liftT_satU htb a h.2)
-  | .construct _ _ as, h => by simp only [satHU, PG.liftT] at h ⊢; exact liftL_satU htb as h
-  | .case _ d bs, h => by
-    simp only [satHU, PG.liftT, Bool.and_eq_true] at h ⊢; exact ⟨liftT_satU htb d h.1, liftB_satU htb bs h.2⟩
-  | .proj _ d, h => by simp only [satHU, PG.liftT] at h ⊢; exact liftT_satU htb d h
-  | .fix ds _, h => by simp only [satHU, PG.liftT] at h ⊢; exact liftD_satU htb ds h
+      simp [satSU, axAr_none (liftRef_op htb e)]
+    · exact satSU_app (liftT_satSU htb f h.1) (liftT_satU htb a h.2)
+  | .construct _ _ as, _, h => by simp only [satSU, PG.liftT] at h ⊢; exact liftL_satU htb as h
+  | .case _ d bs, _, h => by
+    simp only [satSU, PG.liftT, Bool.and_eq_true] at h ⊢; exact ⟨liftT_satU htb d h.1, liftB_satU htb bs h.2⟩
+  | .proj _ d, _, h => by simp only [satSU, PG.liftT] at h ⊢; exact liftT_satU htb d h
+  | .fix ds _, _, h => by simp only [satSU, PG.liftT] at h ⊢; exact liftD_satU htb ds h
 theorem liftL_satU (htb : ∀ e ∈ tbl, natOpOf e.2 = none) :
     ∀ as : List LBTerm, satUL as = true → satUL (PG.liftL L N tbl as) = true
   | [], _ => rfl

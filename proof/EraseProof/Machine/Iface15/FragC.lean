@@ -291,7 +291,7 @@ theorem hsplit_QC {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} :
   omega
 
 theorem fragCasesNV_QC : FragCasesNV cfg (QC view cfg decls) :=
-  ⟨fun c us xs h => fragCasesNV_QW.notInt c us xs h.1,
+  ⟨fun hi c us xs h => fragCasesNV_QW.notInt hi c us xs h.1,
     fun us xs h => fragCasesNV_QW.natLamV us xs h.1, fun us xs h => fragCasesNV_QW.natMF us xs h.1⟩
 
 theorem hsuccQ_QC : ∀ e us, QC view cfg decls e → e.getAppFn = .const ``Nat.succ us →
@@ -343,7 +343,7 @@ variable {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
 predefinitions of the declarations that are not axiomatized. -/
 def casesReadB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) : Bool :=
   decls.all fun ci => axNameB view cfg decls ci.name ||
-    (casesB decls ci.type && (Iface8.valuesB decls ci).all (casesB decls) &&
+    (casesB decls ci.type && (Iface8.valuesReadB view cfg decls ci).all (casesB decls) &&
       match preDef? view cfg ci with
       | some p => !(EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone ||
           casesB decls p
@@ -354,15 +354,15 @@ theorem mutEnvMRA_of_CB [RecFlag] {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B 
     {P : List ConstantInfo} (hM : Iface8.MutEnvMRA E B P decls view cfg (QW view cfg decls))
     (h : casesReadB view cfg decls = true) :
     Iface8.MutEnvMRA E B P decls view cfg (QC view cfg decls) := by
-  refine ⟨hM.inj, hM.pre, hM.preConsts, fun ci hci hn p hp hcs => ?_, fun ci hci hn x hx => ?_⟩
+  refine ⟨hM.inj, hM.pre, hM.preConsts, fun ci hci hn p hp hcs => ?_, fun ci hci hn x hx hrd => ?_⟩
   · obtain ⟨h1, h2, h3, h4⟩ := hM.preRead ci hci hn p hp hcs
     have h := List.all_eq_true.1 h ci hci
     simp only [axNameB_false hn, Bool.false_or, hp, hcs, Bool.not_true, Bool.and_eq_true] at h
     exact ⟨h1, h2, ⟨h3, h.2⟩, h4⟩
   · have h := List.all_eq_true.1 h ci hci
     simp only [axNameB_false hn, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at h
-    refine ⟨hM.readQ ci hci hn x hx, ?_⟩
-    rcases Iface8.readExpr_cases hx with rfl | hm
+    refine ⟨hM.readQ ci hci hn x hx hrd, ?_⟩
+    rcases Iface8.readExpr_casesP hx hrd with rfl | hm
     · exact h.1.1
     · exact h.1.2 x hm
 

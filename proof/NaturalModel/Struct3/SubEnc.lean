@@ -17,7 +17,7 @@ let-bound around the fixpoint applied to boxes for the indices and to the major 
 namespace NaturalModel.Struct3.SubEnc
 
 open EraseProof
-open NaturalModel.SetModel.Real (RParams Final Ev substl_closed)
+open NaturalModel.SetModel.Real (RParams Final Ev Plain substl_closed)
 open NaturalModel.EraseSim4 (lamsN csubst_lamsN closedn_lamsN fieldVars substl_fieldVars)
 open NaturalModel.EraseSim3 (substl_substlK)
 open Erasure (RecMember RecMinor recFix binderNameOf fixDefName)
@@ -173,8 +173,11 @@ theorem ev_encS (nm : Lean.Name) (bs : List Lean.Name) (iid : InductiveId) (mi :
     (hihs : mi.ihs = List.nil) (hbs : bs ≠ List.nil) (hg : ρ.fl.with_guarded_fix = true)
     {x v m w r : LBTerm} (hxc : closedn 0 x = true) (hx : Ev ρ x v) (hvc : closedn 0 v = true)
     (hmc : closedn 0 m = true) (hm : Ev ρ m w) (hwc : closedn 0 w = true) (hwf : Ev ρ w w)
-    (h : Ev ρ (mkApps v (List.replicate mi.fields.length .box)) r) :
+    (h : Ev ρ (mkApps v (List.replicate mi.fields.length .box)) r) (hpl : Plain ρ := by plain) :
     Ev ρ (encS nm bs iid mi (x :: List.nil) m) r := by
+  obtain @⟨fl, lenv, pV, nV, sys⟩ := ρ
+  obtain rfl : sys = EvSys.lb _ _ := hpl
+  let ρ : RParams := ⟨fl, lenv, pV, nV⟩
   unfold encS
   simp only [List.length_cons, List.length_nil, Nat.zero_add, ↓reduceIte, List.zip_cons_cons,
     List.zip_nil_right, recLets]

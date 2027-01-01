@@ -1,6 +1,6 @@
 import EraseProof.Core.Glue
 import EraseProof.Core.CollectSpec
-import EraseProof.Source.Restrict
+import EraseProof.Source.RestrictA
 import EraseProof.Source.ProofSound
 import EraseProof.Simulation.Main
 import EraseProof.Core.StepsCasesCase
@@ -16,12 +16,12 @@ derives the final theorem's statement from `erasePure_erases_statement`:
    that the fragment test returns;
 2. `erasePure_erases_statement`: that result is an erasure of the input, at the evaluation
    environment of `decls`, with erased dependencies, in a closed λ□ environment;
-3. the specification of the dependency collection: `decls` is a dependency-closed sub-environment of the
-   program that contains the input's constants, with injective kernames and λ□ block names and
-   syntactic arities as inductive types;
-4. `SrcEval.restrict`: the source evaluation restricts to `decls`;
+3. the specification of the dependency collection: `decls` is a sub-environment of the
+   program that contains the input's constants and is dependency-closed up to the values of functions with a compiled body, with
+   injective kernames and λ□ block names and syntactic arities as inductive types;
+4. `SrcEval.restrictA`: the source evaluation restricts to `decls`;
 5. `erases_correct`: the λ□ program evaluates to an erasure of the value, at `decls`;
-6. `Erases.extend`: that erasure is one at the program's evaluation environment;
+6. `Erases.extendA`: that erasure is one at the program's evaluation environment;
 7. `SrcEval.defeq`: the value translates to a term definitionally equal to the input's.
 -/
 
@@ -43,9 +43,9 @@ theorem erase_correct_of_pure (h : erasePure_erases_statement) : erase_correct_s
   have hpcl := fun ci hci p hp hco => (hprs ci hci p hp hco).1
   obtain ⟨hcS, hscl, hpclS⟩ := collectDeps_sibs henv hview hpre he hfrag
   obtain ⟨hev', hcv⟩ :=
-    SrcEval.restrict hsub hcl hpclS hscl (fun _ _ h => SimInd.ctor_listed henv h) hcS hev
+    SrcEval.restrictA hsub (fun _ _ => CollectSpec.compiled_false_of_none) hcl hpclS hscl (fun _ _ h => SimInd.ctor_listed henv h) hcS hev
   obtain ⟨vb, hv, hlb⟩ := erases_correct henv hwf hsub hinj hblk harity hlc he hty her hdeps hev'
-  exact ⟨lenv, tb, vb, rfl, Erases.extend hsub hcl hpcl (Restrict.SibIn_isSome hcv) hv, hlb,
+  exact ⟨lenv, tb, vb, rfl, Erases.extendA hsub hcl hpcl (Restrict.SibIn_isSome hcv) hv, hlb,
     fun _ hT => SrcEval.defeq henv hwf (fun _ => CollectSub.findDecl_of_view hview) he hT hev⟩
 
 /-- The final theorem: partial correctness of `#erase` on the fragment (statement and scope:

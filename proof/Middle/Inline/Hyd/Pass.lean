@@ -6,7 +6,7 @@ import Middle.Inline.KcSim
 # The checked optimiser
 
 * `acceptDs_eval`, `acceptDs_div`: one checked round, **for every proposal** and every table of builtins.
-* `optDs_eval`, `optDs_div`: the rounds of the optimiser.
+* `optSteps_ind`: what holds after every checked step holds after the passes of the optimiser. `optDs_eval`, `optDs_div`: the optimiser.
 * `hydDs o ds`: the shrink reducer and then the rounds; `ds`, if the result fails `wcheck`. `hydDs_num`, `hydDs_wcheck`: it keeps the number
   that the program returns, and `wcheck`. This is what the end theorems with reference counting ask for.
 -/
@@ -89,30 +89,44 @@ theorem acceptDs_div {pr : Prims} {g : Nat} {prop : Name → Option (Decl .impur
     (h : ∀ n, evalDecl (progP pr ds) n f = .timeout) : ∀ n, evalDecl (progP pr (acceptDs pr g prop ds)) n f = .timeout :=
   evalDecl_div (acceptDs_ok pr g prop ds) h
 
-/-! ## The rounds -/
+/-! ## The passes, one after the other -/
 
-theorem rounds_eval {pr : Prims} {g : Nat} {σ : Type}
-    {prop : σ → Array (Decl .impure) → (Name → Option (Decl .impure)) × σ} {f : Name} {v : IVal} :
-    ∀ (n : Nat) (s : σ) (ds : Array (Decl .impure)), (∃ k, evalDecl (progP pr ds) k f = .ok v) →
-      ∃ k, evalDecl (progP pr (rounds pr g prop n s ds)) k f = .ok v
-  | 0, _, _, h => h
-  | n + 1, s, ds, h => rounds_eval n (prop s ds).2 _ (acceptDs_eval h)
+section
+variable {step : Opt.Opts → Array (Decl .impure) → Array (Decl .impure)} {M : Array (Decl .impure) → Prop}
 
-theorem rounds_div {pr : Prims} {g : Nat} {σ : Type}
-    {prop : σ → Array (Decl .impure) → (Name → Option (Decl .impure)) × σ} {f : Name} :
-    ∀ (n : Nat) (s : σ) (ds : Array (Decl .impure)), (∀ k, evalDecl (progP pr ds) k f = .timeout) →
-      ∀ k, evalDecl (progP pr (rounds pr g prop n s ds)) k f = .timeout
-  | 0, _, _, h => h
-  | n + 1, s, ds, h => rounds_div n (prop s ds).2 _ (acceptDs_div h)
+theorem simplify1_ind (h : ∀ o ds, M ds → M (step o ds)) (o : Opt.Opts) {ds : Array (Decl .impure)} (hd : M ds) : M (simplify1 step o ds) :=
+  h _ _ (h _ _ (h _ _ hd))
+
+/-- **What every step keeps, the passes keep.** -/
+theorem simplifyN_ind (h : ∀ o ds, M ds → M (step o ds)) (o : Opt.Opts) (root : Name) :
+    ∀ (n : Nat) {ds : Array (Decl .impure)}, M ds → M (simplifyN step o root n ds)
+  | 0, _, hd => hd
+  | n + 1, ds, hd => by
+    unfold simplifyN
+    dsimp only
+    split
+    · exact simplify1_ind h o hd
+    · exact simplifyN_ind h o root n (simplify1_ind h o hd)
+
+/-- **What every step keeps, the optimiser before `selftail` keeps.** -/
+theorem optSteps_ind (h : ∀ o ds, M ds → M (step o ds)) (o : Opt.Opts) (root : Name) {ds : Array (Decl .impure)} (hd : M ds) :
+    M (optSteps step o root ds) := by
+  have h' := simplifyN_ind h o root o.rounds hd
+  unfold optSteps shareN
+  split
+  · exact h _ _ (h _ _ (h _ _ h'))
+  · exact h'
+
+end
 
 /-- **The optimiser keeps the value of the program.** -/
 theorem optRounds_eval {o : Opt.Opts} {ds : Array (Decl .impure)} {v : IVal} (h : PureNL.Eval ds v) :
     PureNL.Eval (optRounds o ds) v :=
-  acceptDs_eval (rounds_eval _ _ _ h)
+  acceptDs_eval (optSteps_ind (M := fun ds => PureNL.Eval ds v) (fun _ _ h => acceptDs_eval h) _ _ h)
 
 theorem optRounds_div {o : Opt.Opts} {ds : Array (Decl .impure)} (h : PureNL.Diverges ds) :
     PureNL.Diverges (optRounds o ds) :=
-  acceptDs_div (rounds_div _ _ _ h)
+  acceptDs_div (optSteps_ind (M := PureNL.Diverges) (fun _ _ h => acceptDs_div h) _ _ h)
 
 theorem optDs_eval {o : Opt.Opts} {ds : Array (Decl .impure)} {v : IVal} (h : PureNL.Eval ds v) :
     PureNL.Eval (optDs o ds) v := by

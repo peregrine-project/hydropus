@@ -72,8 +72,8 @@ theorem casesOn_shape {σ : EvalEnv} {c : Name} {iv : InductiveVal}
       c = .str iv.name "casesOn" ∧ findDecl σ.decls c = some (.defnInfo d) ∧
       findDecl σ.decls iv.name = some (.inductInfo iv) ∧
       findDecl σ.decls (mkRecName iv.name) = some (.recInfo R) ∧
-      iv.isUnsafe = false ∧ iv.numNested = 0 ∧ d.levelParams = R.levelParams ∧
-      R.numMotives = iv.all.length ∧ R.all.idxOf? iv.name = some j ∧
+      iv.isUnsafe = false ∧ R.all = iv.all ∧ d.levelParams = R.levelParams ∧
+      R.numMotives = iv.all.length + iv.numNested ∧ R.all.idxOf? iv.name = some j ∧
       blockCtorCount σ.decls (R.all.take (R.all.idxOf iv.name)) = some before ∧
       ctorAlts σ.decls iv.ctors = some alts ∧
       peelLams (casesArity iv) d.value = some body ∧

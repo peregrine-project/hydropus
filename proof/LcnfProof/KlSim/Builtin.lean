@@ -5,15 +5,15 @@ import LcnfProof.Keq.NatExt
 # Calls of `Nat` builtins
 
 The LCNF program of `#erase_lcnf` (`progOfComps`) calls the binary `Nat` builtins (`Nat.add`,
-`Nat.sub`, `Nat.mul`, `Nat.pow`) as primitives of `natPrims63`, stuck at `2 ^ 63`; the kernel front
+`Nat.sub`, `Nat.mul`, `Nat.pow`) as primitives of `natPrimsS`; the kernel front
 (`nat := .peano`, `natBody`) keeps the erased Lean definitions and runs them on unary
 numerals. A call of a builtin is related to the λ□ constant of the kernel front by the rule
 `callOK_prim`: if the constant computes the operation on unary numerals (`PrimRun`, discharged by
 the runs of the bodies in `Middle/KlSim/Builtin.lean`), the LCNF call returns the related
 number.
 
-The LCNF side runs the builtins without the bound: KEQ's `Prog.withNat P` (`Keq/NatExt.lean`) is `P`
-with the unbounded `natPrims` and successor. A successful run of `progOfComps` (the typed run of
+KEQ's `Prog.withNat P` (`Keq/NatExt.lean`) is `P` with the builtins `natPrims` and the successor; for
+`P = progOfComps …` it is `P` itself. A successful run of `progOfComps` (the typed run of
 `lcnfCheck`) is a run of `(progOfComps …).withNat` with the same value (`Keq.withNat_ext`), so the
 root number of the check is the typed run's (`rootNat?_of_klCheckN`), as for `withSucc` (A6).
 

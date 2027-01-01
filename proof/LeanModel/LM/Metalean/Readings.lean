@@ -112,7 +112,7 @@ theorem berase_correct_readings {P P' decls : List ConstantInfo} {E E' : Env ζ}
     {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)
@@ -147,7 +147,7 @@ theorem berase_correct_defeq_of_readings {P P' decls : List ConstantInfo} {E E' 
     {t T : Metalean.Expr ζ 0 0} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)
@@ -170,7 +170,7 @@ theorem berase_correct_model_of_readings {P P' decls : List ConstantInfo} {E E' 
     {t T : Metalean.Expr ζ 0 0} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)
@@ -199,7 +199,7 @@ theorem berase_correct_metalean (C : SetChain.{u}) {P P' decls : List ConstantIn
     {e v v' : Lean.Expr} {t T : Metalean.Expr ζ 0 0} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)
@@ -281,7 +281,7 @@ theorem berase_readBack {P P' decls : List ConstantInfo} {E E' : Env ζ} {B : Bi
     {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)

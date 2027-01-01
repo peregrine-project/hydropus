@@ -30,7 +30,7 @@ theorem holds for every list of fuels, and `fuel N` tries `N` after them; half a
 the line `hyp.env.why` says what is rejected when it is false). **No text is
 written** if a computed premise is false, if the term is outside the fragment of the
 kernel front, or if the compiler of the theorem gives no program; `.stats` then has the line `error=refused: …`. The lines
-`hyp.…` give the computed premises, `hyps_not_computed` names the others (always: the bound on the run `BudgetR` and the value
+`hyp.…` give the computed premises, `hyps_not_computed` names the other one (always: the value
 of the source `LeanMN.Eval`), `theorem` names the theorem that speaks about the text, or `none` with the reason. **`force`
 writes the text anyway**: with false premises, with the front of `Meta` outside the fragment, and, if the compiler of the
 theorem gives no program or the mode is not `m4`, with the copy of the route below (`etaOps`, `lamBox`, `passBOut`, `lamPure`,
@@ -49,8 +49,13 @@ The kinds:
 * `hyd`: the default options of `Middle.Inline.Hyd.Route`: the checked inliner on λpure, `emitR`
   with masked resets, jumps for self tail calls, and the `Nat` functions on tagged words (`natTag`). The text is
   `Route.frontText {}` where the theorem applies, else `Route.text {}`, both after the gate (`RCBDriver.textOf`). `hyd-brn`,
-  `hyd-brd`: plain resets, no reset; `hyd-noinl`: without the inliner; `hyd-noloop`: without the jumps; `hyd-notag`: without
-  `natTag`. `nocheck` does not change this;
+  `hyd-brd`: plain resets, no reset; `hyd-nojp`: no reuse of memory in the bodies of join points; `hyd-noinl`: without the inliner; `hyd-nospec`: without the copies
+  for function arguments, without the two moves and without `sink`; `hyd-nopush`: applications of join point parameters stay in the join
+  point; `hyd-noknown`: a constructor of all fields of a known object builds a new one; `hyd-nomoves`: both;
+  `hyd-nosink`: a value is computed where it is bound, also if only some paths use it;
+  `hyd-nojoincall`: a recursive call that comes back can get copies, one for each branch that ends with the same code;
+  `hyd-nocut`: every call in tail position stays a tail call for the borrow inference;
+  `hyd-noloop`: without the jumps; `hyd-notag`: without `natTag`. `nocheck` does not change this;
 * `hyd-direct`: `hyd` with the arguments of closure calls of arity 1 to 8 in registers; `hyd-nodirect`:
   without. The theorem for its text is `Route.text_correct` (`leanVeirHyd_of_front` from the kernel front). If the pass cannot
   read a companion, or a function other than `pg_apply_1` calls through a pointer, the module is the one without the option;
@@ -119,12 +124,13 @@ def lamBox (mode : String) (p : GlobalDeclarations × LBTerm) : Except String (G
   | _ => .ok p
 
 /-- **The λpure program of the LCNF route for the declaration `n`**, if the computed hypotheses of
-`Middle.Inline.Hyd.lcnfVeirHyd_mode` hold, or the first that fails. The premises that are left are the bound `BudgetR` and the
+`Middle.Inline.Hyd.lcnfVeirHyd_mode` hold, or the first that fails. The premise that is left is the
 evaluation of the source. -/
-def lcnfChecked (n : Name) : CoreM (Except String (Array (Decl .impure) × List (Name × LcnfProof.PassB.Origin))) := do
-  match ← Middle.Inline.Hyd.lcnfProgram n with
+def lcnfChecked (n : Name) (box : Middle.Red.BoxOpts := {}) :
+    CoreM (Except String (Array (Decl .impure) × List (Name × LcnfProof.PassB.Origin))) := do
+  match ← Middle.Inline.Hyd.lcnfProgram n (box := box) with
   | .error e => return .error e
-  | .ok P => return P.run.hyps.map fun _ => (P.run.ds, P.run.out.origins)
+  | .ok P => return (← P.run.hyps).map fun _ => (P.run.ds, P.run.out.origins)
 
 def lamPure (mode : String) (ds : Array (Decl .impure)) : Array (Decl .impure) :=
   match mode with
@@ -205,8 +211,8 @@ The copy has no `etaOps` and no guard, so a realised operation with too few argu
 program is that of `compileK4E 3` (`Middle.ComposeK.Iface15.runKE 3`), and the copy is used only with `force`. -/
 
 /-- The stage of `tailK4 3` (`tailChecked`) that refuses the program. -/
-def whyTail (L : Pipeline.Spec.LProg) : String :=
-  match Middle.M4.m4Prog 3 (Middle.EtaOps.etaOps L) with
+def whyTail (L : Pipeline.Spec.LProg) (box : Middle.Red.BoxOpts := .off) : String :=
+  match Middle.Red.boxRun box 3 (Middle.Unrec.unrecProg 3 (Middle.EtaOps.etaOps L)) with
   | none => "the λ□ passes (m4Prog 3: the removal of constructor parameters fails)"
   | some L1 =>
     if !LcnfProof.PassB.N.WfB.wfE3B L1 then
@@ -219,9 +225,9 @@ def whyTail (L : Pipeline.Spec.LProg) : String :=
         if !Middle.ComposeK.chainChecksB o.decls then "the guard before the λpure passes (chainChecksB)"
         else "pass B (its checked form refuses the program)"
 
-/-- The premises of `Route.frontText_correct` that no option of the driver computes. -/
+/-- The premise of `Route.frontText_correct` that no option of the driver computes. -/
 def neverComputed : List String :=
-  ["BudgetR (the bound on the counts of the run)", "LeanMN.Eval (the source term has a value, a number)"]
+  ["LeanMN.Eval (the source term has a value, a number)"]
 
 /-- The λpure program of the driver, with the lines for `.stats`. -/
 structure ProgOut where
@@ -237,15 +243,16 @@ structure ProgOut where
 
 /-- **From the Lean term to the λpure program, with the premises of the theorem.** An error is a refusal, with the lines
 computed so far: the term is outside the kernel front's fragment, a computed premise of the theorem is false, or the compiler
-of the theorem gives no program. With `force` nothing is refused, and the lines say which theorem, if any, holds. -/
+of the theorem gives no program. With `force` nothing is refused, and the lines say which theorem, if any, holds. `box` selects the
+optional λ□ passes; the text of the theorem has those of the route (`Route.box`). -/
 def prog (e : Lean.Expr) (mode : String) (lcnf : Option Name) (natext pow noenv force : Bool := false)
     (log : String → IO Unit := fun _ => pure ()) (panics : Bool := true)
-    (fuel : Option Nat := none) (macros : Bool := true) :
+    (fuel : Option Nat := none) (macros : Bool := true) (box : Middle.Red.BoxOpts := {}) :
     CoreM (Except (List String × String) ProgOut) := do
   let viewOf : EnvView → EnvView := if natext then natExternView else id
   let mut st : List String := [s!"nat=machine", s!"mode={mode}", "extern=preferAxiom",
     s!"natext={natext} (kernel front: only the Nat operations are extern)", s!"pow={pow} (λpure Nat.pow)",
-    s!"force={force}", s!"noenv={noenv}"]
+    s!"force={force}", s!"noenv={noenv}", s!"box=inst {box.inst}, oneField {box.oneField}, fixConst {box.fixConst} (the optional λ□ passes)"]
   let t0 ← IO.monoMsNow
   -- the front; `src` is the source of the theorem, where the theorem's front made the program
   let s ← (sourceOf e viewOf panics macros).run'
@@ -315,24 +322,24 @@ def prog (e : Lean.Expr) (mode : String) (lcnf : Option Name) (natext pow noenv 
   if let some n := lcnf then
     if mode == "m4" && !noenv then
       let tl ← IO.monoMsNow
-      match ← lcnfChecked n with
+      match ← lcnfChecked n box with
       | .ok (ds, origins) =>
         out := some (ds, origins, false)
         theoremOf := "Middle.Inline.Hyd.lcnfVeirHyd_mode (lcnfVeirHyd_text)"
       | .error why => theoremOf := s!"none for this program ({why})"
       st := st ++ [s!"hyp.lcnfRun={out.isSome}", s!"hyps_ms={← ms tl}"]
   log "the compiler of the theorem after the front (etaOps, tailK4 3) ..."
-  if out.isNone then match (if mode == "m4" then tailChecked (lenv, tb) else none) with
+  if out.isNone then match (if mode == "m4" then tailChecked (lenv, tb) box else none) with
   | some ds =>
-    let origins := match Middle.M4.m4Prog 3 (Middle.EtaOps.etaOps (lenv, tb)) with
+    let origins := match Middle.Red.boxRun box 3 (Middle.Unrec.unrecProg 3 (Middle.EtaOps.etaOps (lenv, tb))) with
       | some L1 => match LcnfProof.PassB.N.passBOut L1.1 L1.2 with
         | .ok o => o.origins
         | .error _ => []
       | none => []
-    st := st ++ ["route=checked (compileK4E 3: etaOps, m4Prog 3, the guards, pass B, m4Ds)"]
+    st := st ++ ["route=checked (compileK4E 3: etaOps, unrecProg 3, m4Prog 3 and the optional λ□ passes, the guards, pass B, m4Ds)"]
     out := some (ds, origins, true)
   | none =>
-    let why := if mode == "m4" then whyTail (lenv, tb) else s!"mode {mode} is not the route of the theorem"
+    let why := if mode == "m4" then whyTail (lenv, tb) box else s!"mode {mode} is not the route of the theorem"
     unless force do
       return .error (st, s!"the compiler of the theorem gives no program: {why}")
     theoremOf := s!"none ({why})"
@@ -364,7 +371,9 @@ def run (e : Lean.Expr) (mode : String) (kinds : List String) (out : String) (lc
     (natext pow : Bool := false) (nocheck : List String := []) (noenv force : Bool := false) (panics : Bool := true)
     (fuel : Option Nat := none) :
     CoreM (List String) := do
-  let o ← match ← prog e mode lcnf natext pow noenv force (panics := panics) (fuel := fuel) with
+  -- the λ□ passes of the first `hyd` kind; the other kinds measure routes without them
+  let box := ((kinds.filterMap Middle.Inline.Hyd.Route.ofKind).head?.map (·.box)).getD .off
+  let o ← match ← prog e mode lcnf natext pow noenv force (panics := panics) (fuel := fuel) (box := box) with
     | .ok o => pure o
     | .error (st, why) => do
       IO.FS.writeFile (out ++ ".stats") ("\n".intercalate (st ++ [s!"error=refused: {why}"]) ++ "\n")
@@ -399,12 +408,14 @@ def run (e : Lean.Expr) (mode : String) (kinds : List String) (out : String) (lc
     let t3 ← IO.monoMsNow
     let kd := Middle.RouteRR.RcR.kindOf k
     let rt := Middle.Inline.Hyd.Route.ofKind k
+    if let some r := rt then
+      if r.box != box then throwError "{k}: the kinds of one command must have the same optional λ□ passes"
     let res := match rt with
      | some r => (PureVeir.Proof.RcRlink.emitR Middle.RouteRR.Rc0.eV LcnfProof.PassB.mainName
-          (Middle.RouteRR.Rc0.srcDs (r.ds ds)) r.kind).map fun C => Middle.Inline.Dir.modD r.direct r.natTag r.loops C
+          (Middle.RouteRR.RcR.srcDs (r.ds ds)) r.kind).map fun C => Middle.Inline.Dir.modD r.direct r.natTag r.loops C
      | none => match k with
       | "br0" | "brn0" | "brd0" => PureVeir.Proof.RcRlink.emitR Middle.RouteRR.Rc0.eV LcnfProof.PassB.mainName
-          (Middle.RouteRR.Rc0.srcDs ds) (kd.getD .br)
+          (Middle.RouteRR.RcR.srcDs ds) (kd.getD .br)
       | "rc0" => PureVeir.Proof.RcMain.emitRC0 Middle.RouteRR.Rc0.eV LcnfProof.PassB.mainName
           (Middle.RouteRR.Rc0.srcDs ds)
       | "rcb0" => PureVeir.Proof.RcBlink.emitRCB0 Middle.RouteRR.Rc0.eV LcnfProof.PassB.mainName
@@ -431,7 +442,7 @@ def run (e : Lean.Expr) (mode : String) (kinds : List String) (out : String) (lc
         if r.direct then
           -- the pass reads the module of the emitter, before the jumps and `natTag`
           match PureVeir.Proof.RcRlink.emitR Middle.RouteRR.Rc0.eV LcnfProof.PassB.mainName
-              (Middle.RouteRR.Rc0.srcDs (r.ds ds)) r.kind with
+              (Middle.RouteRR.RcR.srcDs (r.ds ds)) r.kind with
           | .error _ => pure ()
           | .ok C₀ => match Middle.Inline.Dir.dirWhy C₀ with
             | none => sk := sk ++ ["direct=applied"]

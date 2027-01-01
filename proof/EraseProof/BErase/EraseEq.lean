@@ -473,7 +473,7 @@ theorem berase_correct_eq {P P' decls : List ConstantInfo} {E E' : Metalean.Env 
     {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (hsame : SameIndData (evalEnvOf view cfg P) (evalEnvOf view' cfg P'))
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)

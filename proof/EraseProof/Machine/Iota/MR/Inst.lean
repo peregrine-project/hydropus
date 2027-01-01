@@ -460,8 +460,7 @@ theorem _root_.EraseProof.Machine.ErasesMR.instG (hE : EnvWF E)
   case constFix =>
     intro _ _ _ _ _ _ _ _ _ _ hci hdef hcas hat hax hpre hca hp ht hb hcl' hfv _ _ _ _ d
       _ _ _ _ _ _ _
-    rw [TargetSubst.csubst_closedn a' _ 0 d
-      (by simpa [closedn, closednD] using hcl') (Nat.zero_le _)]
+    rw [TargetSubst.csubst_closedn a' _ 0 d hcl' (Nat.zero_le _)]
     exact .constFix hci hdef hcas hat hax hpre hca hp ht hb hcl' hfv
   case ctor =>
     intro _ _ _ _ _ _ _ as _ hcv hnN hnp hid hle hlen _ ih n₂ Γ₂ Δ₂ d ς hN hΓ₂ hς W Ea hi

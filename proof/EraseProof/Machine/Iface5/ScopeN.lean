@@ -118,11 +118,11 @@ theorem mutualSpecN_of_regScope (hG : CoreEnvM E B P decls view cfg) (hdc : DepC
     (hcs : casesInfo? decls c = none)
     (hx : ¬ NatRegX c ∨ (preDef? view cfg ci = none ∧
       (ci.value? (allowOpaque := true) = none ∨ axiomatized view cfg ci = true)))
-    (hRv : ∀ v, ci.value? (allowOpaque := true) = some v → ∀ S', ScopeOK view cfg decls S' →
+    (hRv : ∀ v, ci.value? (allowOpaque := true) = some v → ∀ S', Trav.M.ScopeOK view cfg decls S' →
       (∀ d, nameOccurs d v = true → S' d) →
       RegScopeN E B view cfg decls (fun tc => tc.config = cfg) fuel v
         (fun d => S' d ∨ NatRegX d))
-    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', ScopeOK view cfg decls S' →
+    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', Trav.M.ScopeOK view cfg decls S' →
       (∀ d, nameOccurs d p = true → d = c ∨ S' d) →
       RegScopeN E B view cfg decls (fun tc => FixBound tc c ∧ tc.config = cfg) fuel p
         (fun d => S' d ∨ NatRegX d)) :

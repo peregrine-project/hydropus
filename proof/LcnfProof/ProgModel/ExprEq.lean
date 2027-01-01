@@ -121,7 +121,7 @@ theorem exprEqB_sound (k : Nat) : ∀ {n : Nat} {a b : Expr ζ ℓ n}, exprEqB k
       simp only [exprEqB, Bool.and_eq_true] at h
       rw [ih h.1, ih h.2]
 
-/-- `exprEqB` with recursors and `let`. -/
+/-- `exprEqB` with recursors, `let` and the constants of the quotient. -/
 def exprEqRB : Nat → {n : Nat} → Expr ζ ℓ n → Expr ζ ℓ n → Bool
   | 0, _, _, _ => false
   | _ + 1, _, .var v₁, .var v₂ => decide (v₁ = v₂)
@@ -152,6 +152,16 @@ def exprEqRB : Nat → {n : Nat} → Expr ζ ℓ n → Expr ζ ℓ n → Bool
     exprEqRB k t₁ t₂ && exprEqRB k v₁ v₂ && exprEqRB k e₁ e₂
   | k + 1, _, .lam t₁ e₁, .lam t₂ e₂ => exprEqRB k t₁ t₂ && exprEqRB k e₁ e₂
   | k + 1, _, .forallE t₁ e₁, .forallE t₂ e₂ => exprEqRB k t₁ t₂ && exprEqRB k e₁ e₂
+  | k + 1, _, .quot η₁ l₁ α₁ r₁, .quot η₂ l₂ α₂ r₂ =>
+    hidx η₁ == hidx η₂ && decide (l₁ = l₂) && exprEqRB k α₁ α₂ && exprEqRB k r₁ r₂
+  | k + 1, _, .quotMk η₁ l₁ α₁ r₁ a₁, .quotMk η₂ l₂ α₂ r₂ a₂ =>
+    hidx η₁ == hidx η₂ && decide (l₁ = l₂) && exprEqRB k α₁ α₂ && exprEqRB k r₁ r₂ && exprEqRB k a₁ a₂
+  | k + 1, _, .quotLift η₁ l₁ m₁ α₁ r₁ β₁ f₁ h₁ a₁, .quotLift η₂ l₂ m₂ α₂ r₂ β₂ f₂ h₂ a₂ =>
+    hidx η₁ == hidx η₂ && decide (l₁ = l₂) && decide (m₁ = m₂) && exprEqRB k α₁ α₂ && exprEqRB k r₁ r₂ && exprEqRB k β₁ β₂ &&
+      exprEqRB k f₁ f₂ && exprEqRB k h₁ h₂ && exprEqRB k a₁ a₂
+  | k + 1, _, .quotInd η₁ l₁ α₁ r₁ β₁ f₁ a₁, .quotInd η₂ l₂ α₂ r₂ β₂ f₂ a₂ =>
+    hidx η₁ == hidx η₂ && decide (l₁ = l₂) && exprEqRB k α₁ α₂ && exprEqRB k r₁ r₂ && exprEqRB k β₁ β₂ && exprEqRB k f₁ f₂ &&
+      exprEqRB k a₁ a₂
   | _ + 1, _, _, _ => false
 
 /-- **Soundness of `exprEqRB`.** -/
@@ -216,5 +226,25 @@ theorem exprEqRB_sound (k : Nat) : ∀ {n : Nat} {a b : Expr ζ ℓ n}, exprEqRB
     case forallE.forallE =>
       simp only [exprEqRB, Bool.and_eq_true] at h
       rw [ih h.1, ih h.2]
+    case quot.quot η₁ _ _ _ η₂ _ _ _ =>
+      simp only [exprEqRB, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+      obtain ⟨⟨⟨hη, hl⟩, hα⟩, hr⟩ := h
+      cases eq_of_heq (hidx_inj η₁ η₂ hη).2
+      rw [hl, ih hα, ih hr]
+    case quotMk.quotMk η₁ _ _ _ _ η₂ _ _ _ _ =>
+      simp only [exprEqRB, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+      obtain ⟨⟨⟨⟨hη, hl⟩, hα⟩, hr⟩, ha⟩ := h
+      cases eq_of_heq (hidx_inj η₁ η₂ hη).2
+      rw [hl, ih hα, ih hr, ih ha]
+    case quotLift.quotLift η₁ _ _ _ _ _ _ _ _ η₂ _ _ _ _ _ _ _ _ =>
+      simp only [exprEqRB, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+      obtain ⟨⟨⟨⟨⟨⟨⟨⟨hη, hl⟩, hm⟩, hα⟩, hr⟩, hβ⟩, hf⟩, hh⟩, ha⟩ := h
+      cases eq_of_heq (hidx_inj η₁ η₂ hη).2
+      rw [hl, hm, ih hα, ih hr, ih hβ, ih hf, ih hh, ih ha]
+    case quotInd.quotInd η₁ _ _ _ _ _ _ η₂ _ _ _ _ _ _ =>
+      simp only [exprEqRB, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+      obtain ⟨⟨⟨⟨⟨⟨hη, hl⟩, hα⟩, hr⟩, hβ⟩, hf⟩, ha⟩ := h
+      cases eq_of_heq (hidx_inj η₁ η₂ hη).2
+      rw [hl, ih hα, ih hr, ih hβ, ih hf, ih ha]
 
 end EraseProof.ProgModel

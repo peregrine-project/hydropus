@@ -44,9 +44,9 @@ namespace LcnfProof.Sim
 section
 variable {Γ : Ctx} {Xc : Name → Prop}
 
-theorem VX.nat_inv {m : Nat} {t : LBTerm} (h : VX Γ Xc (.nat m) t) : t = natTerm m ∧ m < natBound := by
+theorem VX.nat_inv {m : Nat} {t : LBTerm} (h : VX Γ Xc (.nat m) t) : t = natTerm m := by
   cases h with
-  | nat h => exact ⟨rfl, h⟩
+  | nat => rfl
 
 theorem VX.erased_inv {t : LBTerm} (h : VX Γ Xc .erased t) : t = .box := by
   cases h; rfl
@@ -174,13 +174,14 @@ theorem simLet_succ {n : Nat} (ih : SimAllX Γ Xc P R lenv n) : SimLetX Γ Xc P 
   have hev' := hG
   cases htr with
   | natLit hb =>
-    simp only [evalLetT] at hev; cases hev; exact ⟨natTerm _, .prim, .nat hb⟩
-  | natSplit hm hb ha hs =>
-    rename_i nl hadd hshl
     simp only [evalLetT] at hev; cases hev
-    refine ⟨natTerm nl, ?_, .nat hb⟩
-    simp only [subst, subst_noFVar g hadd (hH _ _ ha).2, subst_noFVar g hshl (hH _ _ hs).2]
-    exact hnat.split _ _ nl ha hs hb
+    refine ⟨natTerm _, ?_, .nat⟩
+    clear hev'
+    induction hb with
+    | small => rw [subst_natTerm]; exact natTerm_eval _
+    | @split hadd hshl _ _ ha hs _ ih' =>
+      simp only [subst, subst_natTerm, subst_noFVar g hadd (hH _ _ ha).2, subst_noFVar g hshl (hH _ _ hs).2]
+      exact hnat.split _ _ _ _ ha hs ih'
   | strLit => simp only [evalLetT] at hev; cases hev; exact ⟨.box, .atom rfl, .str⟩
   | erased => simp only [evalLetT] at hev; cases hev; exact ⟨.box, .atom rfl, .erased⟩
   | proj hs hctors htab hij =>
@@ -274,7 +275,7 @@ theorem simLet_succ {n : Nat} (ih : SimAllX Γ Xc P R lenv n) : SimLetX Γ Xc P 
     cases hvs
     simp [mkCtor] at hev
     cases hev
-    exact ⟨natTerm 0, .prim, .nat (by decide)⟩
+    exact ⟨natTerm 0, .prim, .nat⟩
   | succ hadd =>
     rename_i hd us a u
     simp only [evalLetT] at hev
@@ -293,25 +294,21 @@ theorem simLet_succ {n : Nat} (ih : SimAllX Γ Xc P R lenv n) : SimLetX Γ Xc P 
       cases n with
       | zero => cases hev
       | succ n =>
-        simp only [applyValT, List.nil_append, hP.succDecl, hP.succPrim, natPrims63] at hev
+        simp only [applyValT, List.nil_append, hP.succDecl, hP.succPrim, natPrimsS, succInf] at hev
         rename_i va ta
         cases va with
         | nat m =>
-          obtain ⟨hsub, hm⟩ := hv.nat_inv
-          simp only [beq_self_eq_true, ite_true, List.length_singleton, Nat.lt_irrefl,
-            if_false, List.take_one, List.head?_cons] at hev
-          by_cases hb : m + 1 < natBound
-          · simp [hb] at hev
-            cases n with
-            | zero => cases hev
-            | succ n =>
-              simp only [applyValT] at hev
-              cases hev
-              refine ⟨natTerm (m + 1), ?_, .nat hb⟩
-              simp only [subst, hsub, subst_noFVar g hd (hH _ _ hadd).2]
-              exact hnat.add _ m hadd hb
-          · simp [hb, Res.ofOption, bind, Res.bind] at hev
-        | _ => simp [Res.ofOption, bind, Res.bind] at hev
+          have hsub := hv.nat_inv
+          simp [Res.ofOption, bind, Res.bind] at hev
+          cases n with
+          | zero => cases hev
+          | succ n =>
+            simp only [applyValT] at hev
+            cases hev
+            refine ⟨natTerm (m + 1), ?_, .nat⟩
+            simp only [subst, hsub, subst_natTerm, subst_noFVar g hd (hH _ _ hadd).2]
+            exact hnat.add _ m hadd
+        | _ => simp [succInf, Res.ofOption, bind, Res.bind] at hev
   | global hnc hns hh => exact hglob.ref n ih _ _ _ _ _ _ _ _ hρ hnc hns hh hev
   | fvar =>
     rename_i f args
@@ -545,8 +542,6 @@ theorem boxLets_eval {R : Realizer} {lenv : GlobalDeclarations} {tc t : LBTerm} 
     refine .zeta (.atom rfl) ?_
     rw [csubst_subst_toBvar hg hb p (boxLets_closed ps tc htc)]
     exact ih
-
-theorem subst_natTerm (g : FVarId → LBTerm) (k : Nat) : subst g (natTerm k) = natTerm k := rfl
 
 /-- The `cases` step on an inductive other than `Nat`: a `cases` on a constructor value or an
 erased value, against the λ□ `case` of its translation (or the `□` bindings of a
@@ -840,10 +835,10 @@ theorem simCode_succ {n : Nat} (ih : SimAllX Γ Xc P R lenv n) :
         | other htc =>
           obtain ⟨t, e, r⟩ := ih.1 _ _ _ _ _ hρ htc hev
           have hv := hρ.rel _ _ hd
-          obtain ⟨hgd, hm⟩ := hv.nat_inv
+          have hgd := hv.nat_inv
           refine ⟨t, ?_, r⟩
           simp only [subst, hgd, subst_noFVar g _ hbeqc, subst_natTerm]
-          refine .iota rfl (args := []) (hnat.beq _ 0 hbeq hm)
+          refine .iota rfl (args := []) (hnat.beq _ 0 hbeq)
             (show ctorIsPropParsDecl lenv Γ.boolInd 1 = some (false, 0, cbT) by
               simp [ctorIsPropParsDecl, hlookT, hnpT, hpropT]) rfl
             (by simp [hnfT]) rfl ?_
@@ -855,19 +850,18 @@ theorem simCode_succ {n : Nat} (ih : SimAllX Γ Xc P R lenv n) :
       · rename_i ps code hs'
         rw [hs'] at hs
         have hv := hρ.rel _ _ hd
-        obtain ⟨hgd, hm⟩ := hv.nat_inv
+        have hgd := hv.nat_inv
         have hcond : Ev R lenv (subst g (.app (.app b1 (.fvar c.discr)) (natTerm 0)))
             (.construct Γ.boolInd 0 []) := by
           simp only [subst, hgd, subst_noFVar g _ hbeqc, subst_natTerm]
-          simpa using hnat.beq _ (m + 1) hbeq hm
+          simpa using hnat.beq _ (m + 1) hbeq
         cases hs with
         | one htc =>
           rename_i tc p na
-          have hm' : m < natBound := by omega
           have hsub' : Ev R lenv (subst g (.app (.app b2 (.fvar c.discr)) (natTerm 1))) (natTerm m) := by
             simp only [subst, hgd, subst_noFVar g _ hsubc, subst_natTerm]
-            exact hnat.sub _ m hsub hm
-          have hvm : VX Γ Xc (.nat m) (natTerm m) := .nat hm'
+            exact hnat.sub _ m hsub
+          have hvm : VX Γ Xc (.nat m) (natTerm m) := .nat
           have cm := VX.closed hHc hvm
           obtain ⟨t, e, r⟩ := ih.1 ((p, .nat m) :: ρ) (upd g p (natTerm m)) _ _ _
             (hρ.cons hvm cm) htc (by simpa [bindParams] using hev)

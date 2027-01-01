@@ -1,4 +1,5 @@
 import EraseProof.Machine.AppCong
+import EraseProof.FixBlockFacts
 
 /-!
 # Universe levels and the limb split of a literal
@@ -77,16 +78,18 @@ theorem ErasesM.instL_gen (H : MachineEnv E B lps₀ σ lenv) (henv : ProgEnv P 
     intro _ _ _ _ _ _ _ hat hT hF _
     exact .fixVar hat (hT.instL hus) (by rw [MLCtx.findFix_instL, hF]; rfl)
   case constFix =>
-    intro c ci pre us₀ _ _ _ _ _ t hci hdef hcas hat hax hpre hca hp ht _ hcl hfv ih hok
-    obtain ⟨p, hpT⟩ := hp
+    intro c ci pre us₀ _ _ _ ms i m hci hdef hcas hat hax hpre hB hi hn _ hcl hfv ih hok
     have hlen : us₀.length = ci.levelParams.length := by
       cases ci <;> simp only [ConstantInfo.isDefinition, reduceCtorEq] at hdef
       exact hok _ hci (.inr (.inl ⟨_, rfl⟩))
-    have hb := ih (LvlOK_instLevels _ _ (TrM.lvlOK henv hE hsub hpT))
-    rw [instLevels_comp hlen (TrM.levelsTr hpT)] at hb
-    exact .constFix hci hdef hcas hat hax hpre hca ⟨p, hpT⟩
-      (by simpa [MLCtx.instL, Pure.instLevels] using ht.instL hus)
-      (by simpa [MLCtx.instL, MLDecl.instL] using hb) hcl hfv
+    rw [← fixDefs_instL ls ms] at hcl hfv ⊢
+    refine .constFix hci hdef hcas hat hax hpre (hB.instL hus) (m := m.instL ls) (by rw [List.getElem?_map, hi]; rfl) hn
+      (fun m' hm' => ?_) hcl hfv
+    obtain ⟨m₀, hm₀, rfl⟩ := List.mem_map.1 hm'
+    obtain ⟨p, hpT⟩ := hB.tr m₀ hm₀
+    have hb := ih m₀ hm₀ (LvlOK_instLevels _ _ (TrM.lvlOK henv hE hsub hpT))
+    rw [instLevels_comp hlen (TrM.levelsTr hpT), ← fixCtx_instL] at hb
+    simpa [FixMember.instL] using hb
   case ctor =>
     intro _ _ _ _ _ _ _ as _ hcv hnN hnp hid hle hlen _ ih hok
     have has := (LvlOK_mkAppN.1 hok).2

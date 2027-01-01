@@ -168,7 +168,7 @@ theorem real_ctorGX (hE₀ : EnvWF (E₀.snoc (.inductive I)))
       · exact (hvr f).1.2
       · exact (hrr f).1.2
   refine ⟨⟨_, hev⟩, fun r hr => ?_⟩
-  obtain rfl := Test.LBEval.deterministic hr hev
+  obtain rfl := NaturalModel.SetModel.Real.Ev.det hr hev
   refine ⟨hv, ?_⟩
   have hdec := decode_of_typ hE HS hΓ hT hγ
   have e : den E (MR hm hi (ρ)) H ν0 Γ (.ctor η s c ls ps fds recFds) γ =

@@ -6,7 +6,7 @@ import LcnfProof.Sim.Typed
 `Ty` is the type language of the judgement (`LcnfProof/Typed/Judgement.lean`): the part of an LCNF
 type that the extra conditions of `evalCodeT` depend on.
 
-* `ind t as`: the inductive `t` applied to the arguments `as`. An argument whose head is an
+* `ind t as`: the inductive `t` applied to the parameters `as`; its indices are left out (`indArg`). A parameter whose head is an
   inductive that may be a proposition (`mayBeProp`) is `top`, so that the kernel's `Decidable (n = m)`
   and LCNF's `Decidable lcErased` have the same type.
 * `var x`: a type variable, the parameter `x` of a declaration or local function (LCNF types refer
@@ -243,6 +243,13 @@ def tyArg (F : Name → Option ConstantInfo) : Ty → Ty
     | none => .ind t as
   | A => A
 
+/-- `ind n as` applied to one more argument `a`. Only the parameters of an inductive type are arguments: the field types of its constructors are
+instances at the parameters, and no condition of `evalCodeT` depends on an index. So `Vec Nat 3` and `Vec Nat (n + 1)` are both `ind Vec [Nat]`. -/
+def indArg (F : Name → Option ConstantInfo) (n : Name) (as : List Ty) (a : Ty) : Ty :=
+  match Sim.inductOf F n with
+  | some iv => if as.length < iv.numParams then .ind n (as ++ [tyArg F a]) else .ind n as
+  | none => .top
+
 /-- The `Ty` of an LCNF or kernel type; `ctx` gives the types of the loose bound variables. -/
 def exprToTy (F : Name → Option ConstantInfo) : List Ty → Expr → Ty
   | ctx, .bvar i => ctx.getD i .top
@@ -251,7 +258,7 @@ def exprToTy (F : Name → Option ConstantInfo) : List Ty → Expr → Ty
   | _, .const n _ => if isInd F n then .ind n [] else .top
   | ctx, .app f a =>
     match exprToTy F ctx f with
-    | .ind n as => .ind n (as ++ [tyArg F (exprToTy F ctx a)])
+    | .ind n as => indArg F n as (exprToTy F ctx a)
     | _ => .top
   | ctx, .forallE _ a b _ =>
     if looseBVarIn b 0 then .top else .arr (exprToTy F ctx a) (exprToTy F (.top :: ctx) b)

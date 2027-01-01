@@ -32,8 +32,7 @@ theorem ErasesM.wfix0 {e : Lean.Expr} {tb : LBTerm} (h : ErasesM E B lps σ Γ �
   case bvar | fvar | const | fixVar | box | litSmall | natZero => intros; rfl
   case constFix =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih
-    simp only [wfix, wfixD, beq_self_eq_true, Bool.true_or, Bool.true_and, Bool.and_true]
-    exact wfix_toBvar _ 0 _ ih
+    exact wfix_fixDefs ih _
   case lam => intro _ _ _ _ _ _ _ _ _ _ _ _ ih; simpa [wfix] using ih
   case letE =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ihv ihb
@@ -138,8 +137,7 @@ theorem wfix0_of_erasesDeclM {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Bin
     · rw [h1] at hb; cases hb
       exact ErasesM.wfix0 h2
     · rw [h1] at hb; cases hb
-      simp only [LcnfProof.LBEnv.G0.wfix, LcnfProof.LBEnv.G0.wfixD, beq_self_eq_true, Bool.true_or, Bool.true_and, Bool.and_true]
-      exact LcnfProof.LBEnv.G0.wfix_toBvar _ 0 _ (ErasesM.wfix0 h2)
+      exact wfix_fixDefs (fun m' hm' => ErasesM.wfix0 (h2 m' hm')) _
 
 theorem lookupInd_ne_of_lookupConstM {lenv : GlobalDeclarations} {kn : Kername} {cb : ConstantBody}
     {j : Nat} (h : lookupConst lenv kn = some cb) : lookupInd lenv ⟨kn, j⟩ = none := by

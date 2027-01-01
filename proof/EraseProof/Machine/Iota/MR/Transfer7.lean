@@ -122,8 +122,8 @@ theorem ErasesDeclM.toMR_nr (hN : NoNatRec σ) {ci : ConstantInfo} {cb : Constan
   split at h <;> rename_i heq <;> simp only [heq]
   · exact h
   · exact h.imp id (Or.imp (fun ⟨h1, h2, b', h3, h4⟩ => ⟨h1, h2, b', h3, ErasesM.toMR_nr hN h4⟩)
-      (fun ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
-        ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, ErasesM.toMR_nr hN h7, h8, h9⟩))
+      (fun ⟨h1, pre, ms, i, m, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
+        ⟨h1, pre, ms, i, m, h2, h3, h4, h5, h6, fun m' hm' => ErasesM.toMR_nr hN (h7 m' hm'), h8, h9⟩))
 
 theorem ErasesDepsM.toMR_nr (hN : NoNatRec σ) (hK : NoNatRecKn σ) {t : LBTerm} (h : ErasesDepsM E B σ lenv t) :
     ErasesDepsMR E B σ lenv t := by

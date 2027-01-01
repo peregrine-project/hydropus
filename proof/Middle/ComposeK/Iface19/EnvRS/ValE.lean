@@ -1,5 +1,6 @@
 import Middle.ComposeK.Iface19.EnvRS.Gen
 import Middle.ComposeK.Iface19.EnvRS.Lits
+import Middle.ComposeK.Iface19.EnvRS.ValD -- only for the order (memory), see `OpsModH`
 
 /-! # The value of the benchmark `rbmap_beans`: conversion checks 8 and 9
 

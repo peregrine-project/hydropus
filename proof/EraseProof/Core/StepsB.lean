@@ -1,4 +1,4 @@
-import EraseProof.Core.Steps
+import EraseProof.Core.MutualBlock
 import EraseProof.Core.CollectSpec
 import EraseProof.Statements
 
@@ -218,40 +218,70 @@ compiled pre-definitions of the closure's declarations that are not recognized `
 `nat := .machine` and scans each of them. Reference: none. -/
 theorem collectDeps_natPlain {lps : List Name} {e : Expr} {t : Metalean.Expr ζ lps.length 0}
     {view : EnvView} {cfg : ErasureConfig} (henv : ProgEnv P ζ E B)
-    (hview : ViewAgrees view P) (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t)
+    (hview : ViewAgrees view P) (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t)
     (h : collectDeps view cfg e = .ok decls) :
-    NatPlain cfg e ∧ (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → NatPlain cfg x) ∧
+    NatPlain cfg e ∧ (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x →
+        (compiledLeaf view cfg ci = false ∨ x = ci.type) → NatPlain cfg x) ∧
       ∀ ci ∈ decls, ∀ p, preDef? view cfg ci = some p →
         (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
         NatPlain cfg p := by
-  obtain ⟨cs, cases, hcs, hcl, -, -, -⟩ := CollectSpec.collectDeps_ok h
+  obtain ⟨cs, cases, skip, hcs, hcl, -, -, -⟩ := CollectSpec.collectDeps_ok h
   obtain ⟨hsub, -, -, -, -, hscan⟩ := closure_ok henv hview
-    (fun _ hci _ hp => PreDefsOK.namesIn henv hpre hci hp) hcl nofun
+    (hpre.names henv) hcl nofun
     ((TrM.namesIn henv he).exprConsts hcs) List.nodup_nil nofun
   have hr : Run P view cfg decls cases := ⟨ProgEnv.names_closed henv, hview, hsub, hscan⟩
-  refine ⟨exprConsts_natPlain hcs, fun ci hci x hx => ?_, fun ci hci p hp hcas => ?_⟩
-  · obtain ⟨xs, hxs, -⟩ := hr.read hci hx
+  refine ⟨exprConsts_natPlain hcs, fun ci hci x hx hl => ?_, fun ci hci p hp hcas => ?_⟩
+  · obtain ⟨xs, hxs, -⟩ := hr.read hci hx hl
     exact exprConsts_natPlain hxs
   · obtain ⟨ps, hps, -⟩ := hr.readPre hci hp hcas
     exact exprConsts_natPlain hps
 
 /-- The fragment test's check of route 6's field condition on its closure with the view's
 recursors. -/
-theorem collectDeps_r6 {e : Expr} {view : EnvView} {cfg : ErasureConfig}
-    (h : collectDeps view cfg e = .ok decls) : route6ViewE oldShapesE view decls = true := by
-  unfold collectDeps at h
+theorem collectDeps_route6 {e : Expr} {view : EnvView} {cfg : ErasureConfig}
+    (h : collectDeps view cfg e = .ok decls) : route6ReadE oldShapesE view cfg e decls = true := by
+  obtain ⟨skip, h⟩ := CollectSub.collectDeps_with h
+  unfold collectDepsWith at h
   obtain ⟨cs, hcs, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨⟨ds, cases⟩, hcl, h⟩ := OracleWhnf.ok_of_bind h
   dsimp only at h
   repeat' (first | (cases h; done) | split at h)
   all_goals (cases h; assumption)
 
+/-- The check gives route 6's condition (`Route6Ok`) at every constant that occurs in the program or in a term that the traversal
+erases for a declaration of the closure (`readValue?`). -/
+theorem collectDeps_r6 {e : Expr} {view : EnvView} {cfg : ErasureConfig} (h : collectDeps view cfg e = .ok decls) :
+    (∀ d, nameOccurs d e = true → Route6Ok view decls d) ∧
+      ∀ ci ∈ decls, ∀ v, readValue? (evalEnvOf view cfg decls) ci = some v → IsThm ci = false →
+        casesInfo? decls ci.name = none → ∀ d, nameOccurs d v = true → Route6Ok view decls d := by
+  have h6 := collectDeps_route6 h
+  unfold route6ReadE at h6
+  rw [List.all_eq_true] at h6
+  have key : ∀ d, (nameOccurs d e || decls.any fun ci => (erasedBody? view cfg decls ci).any (nameOccurs d)) = true →
+      Route6Ok view decls d := by
+    intro d hd rv hrv
+    obtain ⟨hm, hn⟩ := findDecl_eq_some hrv
+    have h1 := h6 _ hm
+    have hn' : rv.name = d := hn
+    dsimp only at h1
+    rwa [hn', hd, Bool.not_true, Bool.or_false] at h1
+  refine ⟨fun d hd => key d (by rw [hd, Bool.true_or]), fun ci hci v hv ht hcs d hd => key d ?_⟩
+  rw [Bool.or_eq_true]
+  refine .inr (List.any_eq_true.2 ⟨ci, hci, ?_⟩)
+  have hb : erasedBody? view cfg decls ci = some v := by
+    unfold erasedBody?
+    rw [ite_eq_right (by cases ci <;> simp_all [IsThm]), ite_eq_right (by simp [hcs])]
+    exact hv
+  rw [hb]
+  exact hd
+
 /-- Under `remove_irrel_constr_args` the fragment test's closure has no inductive type. -/
 theorem collectDeps_irr {e : Expr} {view : EnvView} {cfg : ErasureConfig}
     (h : collectDeps view cfg e = .ok decls) :
     ∀ iv, (∃ ci ∈ decls, ci = .inductInfo iv) → cfg.remove_irrel_constr_args = false := by
   rintro iv ⟨ci, hci, rfl⟩
-  unfold collectDeps at h
+  obtain ⟨skip, h⟩ := CollectSub.collectDeps_with h
+  unfold collectDepsWith at h
   obtain ⟨cs, hcs, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨⟨ds, cases⟩, hcl, h⟩ := OracleWhnf.ok_of_bind h
   dsimp only at h
@@ -274,36 +304,37 @@ theorem collectDeps_irr {e : Expr} {view : EnvView} {cfg : ErasureConfig}
   have := key hf (fun y hy => by cases y <;> first | exact ⟨_, rfl⟩ | cases hy) _ hci
   cases this
 
-/-- The block members of a declaration of a program are the declaration itself or inductive types
-of the program: definitions, theorems, opaques, axioms, constructors and quotients are alone in
-their blocks, and the block of an inductive type or a recursor lists the block's inductive types.
+/-- The block members of a declaration of a program, alone in its block if it is a definition, are the
+declaration itself or inductive types of the program: such definitions, theorems, opaques, axioms,
+constructors and quotients are alone in their blocks, and the block of an inductive type or a recursor lists the block's inductive types.
 -/
-theorem ProgEnv.ownBlock (h : ProgEnv P ζ E B) : ∀ ci ∈ P, ∀ n ∈ ci.all,
+theorem ProgEnv.ownBlock (h : ProgEnv P ζ E B) : ∀ ci ∈ P,
+    (∀ d, ci = .defnInfo d → d.all = [d.name]) → ∀ n ∈ ci.all,
     n = ci.name ∨ ∃ iv, ConstantInfo.inductInfo iv ∈ P ∧ iv.name = n := by
   induction h with
   | nil => intro ci hci; cases hci
   | «axiom» _ _ _ _ _ ih =>
-    intro ci hci n hn
+    intro ci hci h1 n hn
     rcases List.mem_cons.1 hci with rfl | hci
     · simp only [ConstantInfo.all, List.mem_singleton] at hn; exact .inl hn
-    · exact (ih ci hci n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_cons_of_mem _ hm, hn⟩
-  | defn _ _ _ _ hall _ _ ih =>
-    intro ci hci n hn
+    · exact (ih ci hci h1 n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_cons_of_mem _ hm, hn⟩
+  | defn _ _ _ _ _ _ _ ih =>
+    intro ci hci h1 n hn
     rcases List.mem_cons.1 hci with rfl | hci
-    · simp only [ConstantInfo.all, hall, List.mem_singleton] at hn; exact .inl hn
-    · exact (ih ci hci n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_cons_of_mem _ hm, hn⟩
+    · simp only [ConstantInfo.all, h1 _ rfl, List.mem_singleton] at hn; exact .inl hn
+    · exact (ih ci hci h1 n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_cons_of_mem _ hm, hn⟩
   | thm _ _ _ hall _ _ _ ih =>
-    intro ci hci n hn
+    intro ci hci h1 n hn
     rcases List.mem_cons.1 hci with rfl | hci
     · simp only [ConstantInfo.all, hall, List.mem_singleton] at hn; exact .inl hn
-    · exact (ih ci hci n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_cons_of_mem _ hm, hn⟩
+    · exact (ih ci hci h1 n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_cons_of_mem _ hm, hn⟩
   | «opaque» _ _ _ _ hall _ _ _ ih =>
-    intro ci hci n hn
+    intro ci hci h1 n hn
     rcases List.mem_cons.1 hci with rfl | hci
     · simp only [ConstantInfo.all, hall, List.mem_singleton] at hn; exact .inl hn
-    · exact (ih ci hci n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_cons_of_mem _ hm, hn⟩
+    · exact (ih ci hci h1 n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_cons_of_mem _ hm, hn⟩
   | @induct _ P _ _ _ _ _ _ Is Cs Rs _ _ _ _ _ _ hblk _ ih =>
-    intro ci hci n hn
+    intro ci hci h1 n hn
     rcases List.mem_append.1 hci with hm | hci
     · rcases IndBlock.mem_decls hm with ⟨s, rfl⟩ | ⟨s, k, rfl⟩ | ⟨s, rfl⟩
       · simp only [ConstantInfo.all, List.mem_singleton] at hn; exact .inl hn
@@ -311,25 +342,65 @@ theorem ProgEnv.ownBlock (h : ProgEnv P ζ E B) : ∀ ci ∈ P, ∀ n ∈ ci.all
       · simp only [ConstantInfo.all, (hblk.ind s).2.2.1, List.mem_ofFn] at hn
         obtain ⟨u, rfl⟩ := hn
         exact .inr ⟨Is u, List.mem_append_left _ (block_mem.2.2 u), rfl⟩
-    · exact (ih ci hci n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_append_right _ hm, hn⟩
+    · exact (ih ci hci h1 n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_append_right _ hm, hn⟩
   | quot _ _ _ _ _ _ _ ih =>
-    intro ci hci n hn
+    intro ci hci h1 n hn
     rcases List.mem_append.1 hci with hm | hci
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hm
       simp only [ConstantInfo.all, List.mem_singleton] at hn; exact .inl hn
-    · exact (ih ci hci n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_append_right _ hm, hn⟩
+    · exact (ih ci hci h1 n hn).imp_right fun ⟨iv, hm, hn⟩ => ⟨iv, List.mem_append_right _ hm, hn⟩
 
-/-- The closure of a program has `OwnBlockValues` (`ProgEnv.ownBlock`). -/
-theorem ownBlockValues (henv : ProgEnv P ζ E B) (hsub : SubEnv decls P) : OwnBlockValues decls := by
+/-- The closure of a program has `MemberValues`: a member of a block of inductive types has no value (`ProgEnv.ownBlock`), a member of
+a block of several functions is a definition that is no recognized `casesOn` (`PreDefsB`). -/
+theorem memberValues {view : EnvView} {cfg : ErasureConfig} (henv : ProgEnv P ζ E B) (hpre : PreDefsB E B view cfg P)
+    (hsub : SubEnv decls P) {ax : ConstantInfo → Bool} (hdeps : Machine.DepClosedA decls ax) : TravFrame.MemberValues decls := by
   intro ci hci n hn
-  rcases ProgEnv.ownBlock henv ci (findDecl_eq_some (hsub ci hci)).1 n hn with h | ⟨iv, hm, hiv⟩
-  · exact .inl h
-  · refine .inr fun ci' hci' => ?_
-    obtain ⟨hm', hn'⟩ := findDecl_eq_some (c := n) (show findDecl decls n = some ci' from hci')
-    have hP := (findDecl_eq_some (hsub ci' hm')).1
-    have := List.inj_on_of_nodup_map (ProgEnv.fresh henv) hP hm (hn'.trans hiv.symm)
-    subst this
-    rfl
+  have hciP := (findDecl_eq_some (hsub ci hci)).1
+  by_cases hs : ∀ d, ci = .defnInfo d → d.all = [d.name]
+  · rcases ProgEnv.ownBlock henv ci hciP hs n hn with h | ⟨iv, hm, hiv⟩
+    · exact .inl h
+    · refine .inr (.inl fun ci' hci' => ?_)
+      obtain ⟨hm', hn'⟩ := findDecl_eq_some (c := n) (show findDecl decls n = some ci' from hci')
+      have hP := (findDecl_eq_some (hsub ci' hm')).1
+      have := List.inj_on_of_nodup_map (ProgEnv.fresh henv) hP hm (hn'.trans hiv.symm)
+      subst this
+      rfl
+  · simp only [not_forall] at hs
+    obtain ⟨d, rfl, hs⟩ := hs
+    obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 ((hpre.single d hciP).resolve_left hs)
+    obtain ⟨hself, -, P₁, P₀, hP, hmem, -⟩ := hpre.pre _ hciP p hp
+    have hlen : d.all.length ≠ 1 := fun h => hs (by
+      obtain ⟨x, hx⟩ := List.length_eq_one_iff.1 h
+      have hself' : d.name ∈ d.all := hself
+      rw [hx, List.mem_singleton] at hself'
+      rw [hx, hself'])
+    obtain ⟨dn, hdn, hall, -⟩ := hmem n hn
+    obtain ⟨cn, hcn⟩ := Option.isSome_iff_exists.1 ((hdeps _ hci).2.1 n hn)
+    have hPn : findDecl P n = some (.defnInfo dn) := by
+      unfold findDecl at hdn ⊢
+      rw [hP, List.find?_append, hdn]
+      rfl
+    have := Extend.findDecl_sub hsub hcn
+    rw [hPn] at this
+    cases this
+    refine .inr (.inr ⟨fun v h => ?_, ?_⟩)
+    · rw [show findConst decls n = findDecl decls n from rfl, hcn] at h
+      cases h
+    · obtain ⟨hmn, hnn⟩ := findDecl_eq_some hPn
+      have hall' : dn.all = d.all := hall
+      have h := ((hpre.cases dn hmn).resolve_left (by rw [hall']; exact hlen)).1
+      rw [show dn.name = n from hnn, show (evalEnvOf view cfg P).casesOn? n = (evalEnvOf view cfg decls).casesOn? n from
+        (Machine.ExtA.casesOn?_agreeA hsub hdeps (by rw [hcn]; rfl) _ _).symm] at h
+      cases h1 : casesInfo? decls n with
+      | none => rfl
+      | some c =>
+        obtain ⟨T, d', I, R, -, hc, -, hI, -⟩ := Extend.casesInfo?_reads h1
+        unfold EvalEnv.casesOn? at h
+        dsimp only [evalEnvOf] at h
+        rw [h1] at h
+        dsimp only at h
+        rw [hc, hI] at h
+        cases h
 
 /-- The closure of a program has `NoIndexFields`: `PhaseIDecl` excludes index fields in the
 constructors of an inductive whose `casesOn` is recognized, and a constructor has its
@@ -362,23 +433,23 @@ theorem noIndexFields {view : EnvView} {cfg : ErasureConfig} (henv : ProgEnv P �
   exact hidx
 
 /-- The closure facts of the fragment test's closure (`collectDeps_spec`, `collectDeps_sub`,
-`collectDeps_machineFree`, `collectDeps_natPlain`, `ownBlockValues`, `noIndexFields`,
+`collectDeps_machineFree`, `collectDeps_natPlain`, `memberValues`, `noIndexFields`,
 `collectDeps_irr`), with the program's well-formed compiled pre-definitions. Reference: the
 hypotheses of `erases_erase` (`MR E/ErasureFunction.v:1228`). -/
 theorem coreEnv_of_collectDeps {lps : List Name} {e : Expr} {t : Metalean.Expr ζ lps.length 0}
     {view : EnvView} {cfg : ErasureConfig} (henv : ProgEnv P ζ E B) (hwf : EnvWF E)
-    (hview : ViewAgrees view P) (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t)
+    (hview : ViewAgrees view P) (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t)
     (h : collectDeps view cfg e = .ok decls) : CoreEnv E B P decls view cfg := by
   obtain ⟨hinj, -, -, hdeps, hcl, -, hph, ⟨-, hrf⟩, hbn, har, hprs⟩ :=
     collectDeps_spec henv hview hpre he h
   have hsub := collectDeps_sub henv hview hpre he h
   obtain ⟨-, hmf, hpmf⟩ := collectDeps_machineFree henv hview hpre he h
   obtain ⟨-, hnp, hpnp⟩ := collectDeps_natPlain henv hview hpre he h
-  exact ⟨henv, hwf, hsub, hinj, hbn, hcl, hdeps, hmf, hnp, ownBlockValues henv hsub,
+  exact ⟨henv, hwf, hsub, hinj, hbn, hcl, hdeps, hmf, hnp, memberValues henv hpre hsub hdeps,
     noIndexFields henv hsub hph, hph, hrf, har, collectDeps_irr h, hpre, fun ci hci q hq hcas =>
       have h1 := hprs ci hci q hq hcas
       ⟨h1.1, h1.2.2.1, hpmf ci hci q hq hcas, hpnp ci hci q hq hcas, h1.2.2.2⟩,
-    collectDeps_r6 h, hview⟩
+    (collectDeps_r6 h).2, hview⟩
 
 end
 
@@ -399,20 +470,10 @@ theorem erasePure_erases_of_stepsB (h : StepsB) : erasePure_erases_statement := 
   cases hret
   have hctx : CtxOK E B lps (.nil : Metalean.Ctx ζ lps.length 0 0) [] cfg { «config» := cfg } {} :=
     ⟨.nil, fun _ h => (nomatch h), fun _ => rfl, fun _ _ => rfl, fun _ _ h => (nomatch h), rfl⟩
-  have hsc : ScopeOK view cfg decls (fun d => (findDecl decls d).isSome) := fun c hc => by
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.1 hc
-    refine ⟨ci, hci, fun v hv hthm hcs d hd => ?_⟩
-    rw [TravFrame.declView_value] at hv
-    rcases hq : preDef? view cfg ci with _ | q
-    · rw [hq] at hv
-      exact ConstsIn.nameOccurs (hG.value_consts hci hv hthm hcs).1 hd
-    · rw [hq] at hv
-      cases hv
-      have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone := by
-        simp [EvalEnv.casesOn?, (findDecl_eq_some hci).2, hcs]
-      exact ConstsIn.nameOccurs (hG.preRead ci (findDecl_eq_some hci).1 _ hq hcsn).1 hd
+  have hsc := hG.declScope.scopeOK fun _ h => h.2
   obtain ⟨her, hdeps, hgr⟩ := (stepIH_of_stepsB h hG travFuel).expr travFuel (Nat.le_refl _) e hctx
-    hsc (fun d _ hd => ⟨fun _ => ConstsIn.nameOccurs hcE hd.nameOccurs, fun h => (nomatch h)⟩)
+    hsc (fun d _ hd => ⟨fun _ => ⟨ConstsIn.nameOccurs hcE hd.nameOccurs, (collectDeps_r6 hcol).1 d hd.nameOccurs⟩,
+      fun h => (nomatch h)⟩)
     (collectDeps_machineFree henv hview hpre he hcol).1
     (collectDeps_natPlain henv hview hpre he hcol).1 hrfE StateOK.empty he hty hvis
   exact ⟨_, _, rfl, her, hdeps, hgr.inv.closed⟩

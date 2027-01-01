@@ -816,19 +816,27 @@ theorem hrnN_glob {ds : Array (Decl .impure)} (hw : wcheck ds = true) :
     exact extE_wrapper hw f (List.contains_iff_mem.mp hc)
   · exact hf
 
-theorem gC_wrapper_body {K E : List Name} {g : Name} (hg : extE K E g = false) :
-    gC K E (wrapBody g) = wrapBody g ∧ gC K E (wrapBodyB g) = wrapBodyB g := by
-  constructor
-  · unfold wrapBody
-    split <;> simp [gC, gLV, hg]
-  · simp [wrapBodyB, gC, gLV, hg, gAs, gAl, gA, boolAlt]
+/-- The call in a wrapper has arguments: every operation has a positive arity. -/
+theorem args_wparams_ne {g : Name} (h : g ∈ goodW) : (LcnfProof.PassB.args (wparams g)).isEmpty = false := by
+  have key : ∀ g ∈ goodW, war g ≠ 0 := by decide +kernel
+  have := key g h
+  cases hw : war g with
+  | zero => exact absurd hw this
+  | succ n => simp [LcnfProof.PassB.args, wparams, hw]
 
-theorem usesC_wrapper_body {K E : List Name} {g : Name} (hg : extE K E g = false) :
-    usesC K E (wrapBody g) = false ∧ usesC K E (wrapBodyB g) = false := by
+theorem gC_wrapper_body {K E : List Name} {g : Name} (hW : g ∈ goodW) (hg : extE K E g = false) :
+    gC K E (wrapBody g) = wrapBody g ∧ gC K E (wrapBodyB g) = wrapBodyB g := by
+  have ha := args_wparams_ne hW
   constructor
-  · unfold wrapBody
-    split <;> simp [usesC, usesLV, hg]
-  · simp [wrapBodyB, usesC, usesLV, hg, usesAs, usesAl, usesA, boolAlt]
+  · simp [wrapBody, gC, gLV, hg, ha]
+  · simp [wrapBodyB, gC, gLV, hg, ha, gAs, gAl, gA, boolAlt]
+
+theorem usesC_wrapper_body {K E : List Name} {g : Name} (hW : g ∈ goodW) (hg : extE K E g = false) :
+    usesC K E (wrapBody g) = false ∧ usesC K E (wrapBodyB g) = false := by
+  have ha := args_wparams_ne hW
+  constructor
+  · simp [wrapBody, usesC, usesLV, hg, ha]
+  · simp [wrapBodyB, usesC, usesLV, hg, ha, usesAs, usesAl, usesA, boolAlt]
 
 /-! ## `InFragment` -/
 
@@ -927,8 +935,8 @@ theorem inFragment_glob {ds : Array (Decl .impure)} (hok : okB ds = true) (hw : 
         rw [hop] at this; cases this
     have hx := extE_wrapper hw g hg
     have hk := K_not_wrapper hw hg
-    obtain ⟨hgc1, hgc2⟩ := gC_wrapper_body (K := KG ds) (E := EG ds) hgE
-    obtain ⟨hu1, hu2⟩ := usesC_wrapper_body (K := KG ds) (E := EG ds) hgE
+    obtain ⟨hgc1, hgc2⟩ := gC_wrapper_body (K := KG ds) (E := EG ds) hg hgE
+    obtain ⟨hu1, hu2⟩ := usesC_wrapper_body (K := KG ds) (E := EG ds) hg hgE
     rw [← wrapDecl_wrapper] at hold ⊢
     unfold wrapper at hold ⊢
     split

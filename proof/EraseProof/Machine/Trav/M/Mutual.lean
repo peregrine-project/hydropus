@@ -134,16 +134,16 @@ theorem value_readM {d : Name} {cd : ConstantInfo}
   | _ => cases hw
 
 /-- A value that `visitMutual` erases (of a declaration of `decls` that is neither a theorem nor a
-recognized `casesOn` constant, and that the configuration does not axiomatize) mentions only
+recognized `casesOn` constant, that the configuration does not axiomatize, and that has no compiled body) mentions only
 constants of `decls` (`CoreEnvM.deps`, `DepClosedA`: an axiomatized declaration takes the axiom
-branch, its value is not read). -/
+branch, and of one with a compiled body that body is erased; its value is not read). -/
 theorem value_constsM (hG : CoreEnvM E B P decls view cfg) {d : Name} {cd : ConstantInfo}
     {w : Lean.Expr} (hcd : findDecl decls d = some cd) (hw : cd.value? (allowOpaque := true) = some w)
     (hthm : IsThm cd = false) (hcs : casesInfo? decls d = none)
-    (hax : axiomatized view cfg cd = false) :
+    (hax : axiomatized view cfg cd = false) (hp : preDef? view cfg cd = none) :
     ConstsIn (fun x => (findDecl decls x).isSome) w ∧ ReadExpr decls cd w := by
   have hr := value_readM hcd hw hthm hcs
-  exact ⟨(hG.deps _ (findDecl_eq_some hcd).1).1 w hr (.inl hax), hr⟩
+  exact ⟨(hG.deps _ (findDecl_eq_some hcd).1).1 w hr (.inl (valueUnread_of_none hax hp)), hr⟩
 
 /-- `value_constsM` under `DepClosed` (every value of the closure, axiomatized or not, mentions
 only constants of `decls`). -/
@@ -279,7 +279,7 @@ theorem visitMutualM_fix_stepR (hG : CoreEnvM E B P decls view cfg) (hdc : DepCl
   have hci' : ConstantInfo.defnInfo d ∈ decls := (findDecl_eq_some hci).1
   have hnb : KnNotBlock (evalEnvOf view cfg decls) c := knNotBlock_of_emits hG.bn hci rfl
   have hall : d.all = [c] := by
-    rw [← hname]; exact (NonRec.ProgEnv.scoped hG.prog hmP (v := d.value) rfl).1
+    rw [← hname]; exact hM.pre.single _ hmP
   have hocclam : nameOccurs d.name p = true ∧ p.isLambda = true := by
     simp only [preDef?] at hp
     split at hp
@@ -534,8 +534,7 @@ theorem visitMutualM_fix_stepR (hG : CoreEnvM E B P decls view cfg) (hdc : DepCl
         ⟨some (.fix [⟨fixDefName c, toBvar (pureFVar ps.next) 0 t, 0⟩] 0)⟩ := by
       unfold ErasesDeclM
       rw [show (ConstantInfo.defnInfo d).value? (allowOpaque := true) = some d.value from rfl]
-      exact .inr (.inr ⟨hax, p, pureFVar ps.next, t, tf, hp, by rw [hname], hcat, ⟨pM, hptr⟩, htf,
-        her, hcl1, hfv1⟩)
+      exact .inr (.inr ⟨hax, erasesDeclM_fix1 (by rw [hname]; exact hci) hp (by rw [hname]) hcat ⟨pM, hptr⟩ htf her hcl1 hfv1⟩)
     obtain ⟨hok₃, hext₃⟩ := hgr.inv.register hM.inj hci hnb hnew₂ hd fun b hb => by
       cases hb
       refine ⟨.fix fun d' hd' => ?_, ?_, fun y => ?_⟩
@@ -598,7 +597,8 @@ theorem visitMutualM_stepR (hG : CoreEnvM E B P decls view cfg) (hdc : DepClosed
     | _ => rfl
   have hall : ci.all.length = 1 := by
     cases hv : ci.value? (allowOpaque := true) with
-    | some v => rw [(NonRec.ProgEnv.scoped hG.prog hmP hv).1]; rfl
+    | some v =>
+      rw [(NonRec.ProgEnv.scoped hG.prog hmP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv).1]; rfl
     | none =>
       rcases hem with hem | ⟨q, rfl, -⟩
       · cases ci <;> simp_all [ConstantInfo.value?, EmitsConst, ConstantInfo.all]
@@ -702,7 +702,7 @@ theorem visitMutualM_stepR (hG : CoreEnvM E B P decls view cfg) (hdc : DepClosed
   all_goals
     have hax : axiomatized view cfg ci = false := by
       simp [axiomatized, hall, hname, hie, hext] <;> rfl
-    have hnr := isRecursiveDecl_false hG.prog hciP hv
+    have hnr := isRecursiveDecl_false hG.prog hciP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv
     have hval : ci.value! (allowOpaque := true) = v := by cases ci <;> cases hv <;> rfl
     have hno : name_occurs (m := PureM) c v = false := by
       rw [name_occurs_eq]

@@ -49,7 +49,7 @@ theorem ErasesM.hasFVar_of {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n}
     rw [(fvarId_beq_iff x y).mp hx]; exact hΔ y _ hF
   case constFix =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hfv _ p _ _ x hx
-    simp only [hasFVar, hasFVarD, Bool.or_false, hfv x] at hx
+    rw [hfv x] at hx
     cases hx
   case lam => intro _ _ _ _ _ _ _ _ _ _ _ _ ih p hΔ hk x hx; exact ih p (push hΔ) hk x hx
   case letE =>

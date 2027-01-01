@@ -1,3 +1,4 @@
+import Middle.ComposeK.Iface18.CkptOps
 import Middle.ComposeK.Iface19.EnvRS.Gen
 
 /-! # The environment of the benchmark `rbmap_beans`: `Nat.mul`, `Nat.shiftLeft` and the operations that it does not

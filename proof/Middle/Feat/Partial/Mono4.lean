@@ -13,7 +13,7 @@ Counterpart: none.
 -/
 
 open Lean Erasure EraseProof
-open EraseProof.CollectSub (viewFind_eq dropKnown_sub exprConsts_mem)
+open EraseProof.CollectSub (viewFind_eq dropKnown_sub exprConsts_mem closureStep_cases closureStep_eq)
 
 namespace Middle.Feat.Partial
 
@@ -47,9 +47,11 @@ theorem dropKnown_known {view : EnvView} {cfg : ErasureConfig} {acc : List Const
 
 /-- The companion a step adds is a recursor that the view answers at its name. -/
 theorem closureStep_companion {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo}
-    {ns : List Name} {r : ConstantInfo} (h : closureStep view cfg ci = .ok (ns, some r)) :
+    {skip : Bool} {ns : List Name} {r : ConstantInfo} (h : closureStep view cfg ci skip = .ok (ns, some r)) :
     (∃ R, r = .recInfo R) ∧ view.find? r.name = some r := by
-  unfold closureStep at h
+  replace h := (closureStep_cases h).resolve_right fun ⟨_, h0, _⟩ => nomatch h0
+  rw [closureStep_eq] at h
+  unfold closureStepV at h
   obtain ⟨_, -, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨ty, -, h⟩ := OracleWhnf.ok_of_bind h
   cases ci with
@@ -92,11 +94,13 @@ theorem closureStep_companion {view : EnvView} {cfg : ErasureConfig} {ci : Const
 
 /-- A step at a recursor reads the constants of its type and its siblings. -/
 theorem closureStep_recInfo {view : EnvView} {cfg : ErasureConfig} {R : RecursorVal}
-    {ns : List Name} {ro : Option ConstantInfo}
-    (h : closureStep view cfg (.recInfo R) = .ok (ns, ro)) :
+    {skip : Bool} {ns : List Name} {ro : Option ConstantInfo}
+    (h : closureStep view cfg (.recInfo R) skip = .ok (ns, ro)) :
     ∃ tys, exprConsts cfg (ConstantInfo.recInfo R).type = .ok tys ∧
       ns = tys ++ companionSiblings view cfg (.recInfo R) ∧ ro = none := by
-  unfold closureStep at h
+  replace h := (closureStep_cases h).resolve_right fun ⟨h0, _⟩ => nomatch h0
+  rw [closureStep_eq] at h
+  unfold closureStepV at h
   obtain ⟨u, hu, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨ty, hty, h⟩ := OracleWhnf.ok_of_bind h
   cases h
@@ -106,17 +110,17 @@ theorem closureStep_recInfo {view : EnvView} {cfg : ErasureConfig} {R : Recursor
   exact ⟨ty, hty, by rw [hcs], rfl⟩
 
 /-- **A declaration's step stays in `D` and the work list `todo`.** -/
-def StepIn (view : EnvView) (cfg : ErasureConfig) (D : List ConstantInfo) (todo : List Name)
+def StepIn (view : EnvView) (cfg : ErasureConfig) (skip : Bool) (D : List ConstantInfo) (todo : List Name)
     (x : ConstantInfo) : Prop :=
-  (∀ ns ro, closureStep view cfg x = .ok (ns, ro) →
+  (∀ ns ro, closureStep view cfg x skip = .ok (ns, ro) →
     (∀ m ∈ ns, m ∈ D.map (·.name) ∨ m ∈ todo) ∧ ∀ r, ro = some r → r ∈ D) ∧
   ((∃ R, x = .recInfo R) → ∀ tys, exprConsts cfg x.type = .ok tys →
     ∀ m ∈ tys ++ companionSiblings view cfg x, m ∈ D.map (·.name) ∨ m ∈ todo)
 
-theorem StepIn.mono {view : EnvView} {cfg : ErasureConfig} {D D' : List ConstantInfo}
-    {todo todo' : List Name} {x : ConstantInfo} (h : StepIn view cfg D todo x)
+theorem StepIn.mono {view : EnvView} {cfg : ErasureConfig} {skip : Bool} {D D' : List ConstantInfo}
+    {todo todo' : List Name} {x : ConstantInfo} (h : StepIn view cfg skip D todo x)
     (hD : ∀ y ∈ D, y ∈ D') (ht : ∀ m ∈ todo, m ∈ D'.map (·.name) ∨ m ∈ todo') :
-    StepIn view cfg D' todo' x := by
+    StepIn view cfg skip D' todo' x := by
   have hm : ∀ m, m ∈ D.map (·.name) ∨ m ∈ todo → m ∈ D'.map (·.name) ∨ m ∈ todo' := by
     rintro m (hm | hm)
     · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hm
@@ -127,12 +131,12 @@ theorem StepIn.mono {view : EnvView} {cfg : ErasureConfig} {D D' : List Constant
   exact ⟨fun m hm' => hm m (h1 m hm'), fun r hr => hD r (h2 r hr)⟩
 
 /-- **The result of a run of the closure is closed under its steps.** -/
-theorem closure_closed {view : EnvView} {cfg : ErasureConfig} :
+theorem closure_closed {view : EnvView} {cfg : ErasureConfig} {skip : Bool} :
     ∀ {f : Nat} {todo : List Name} {acc : List ConstantInfo} {cases : List Name}
       {res : List ConstantInfo × List Name},
-    closure view cfg f todo acc cases = .ok res →
-    (∀ x ∈ acc, view.find? x.name = some x ∧ StepIn view cfg acc todo x) →
-    ∀ x ∈ res.1, view.find? x.name = some x ∧ StepIn view cfg res.1 [] x
+    closure view cfg f todo acc cases skip = .ok res →
+    (∀ x ∈ acc, view.find? x.name = some x ∧ StepIn view cfg skip acc todo x) →
+    ∀ x ∈ res.1, view.find? x.name = some x ∧ StepIn view cfg skip res.1 [] x
   | 0, todo, acc, cases, res, h, hacc => by
     rw [closure] at h
     obtain ⟨todo', hd, h⟩ := OracleWhnf.ok_of_bind h
@@ -173,7 +177,7 @@ theorem closure_closed {view : EnvView} {cfg : ErasureConfig} :
         have hcn : ci.name = n := by simpa using hname
         obtain ⟨⟨ns, ro⟩, hcs, h⟩ := OracleWhnf.ok_of_bind h
         have hold : ∀ (acc' : List ConstantInfo) (tdo : List Name), (∀ y ∈ ci :: acc, y ∈ acc') →
-            (∀ m ∈ todo'', m ∈ tdo) → ∀ x ∈ acc, StepIn view cfg acc' tdo x := by
+            (∀ m ∈ todo'', m ∈ tdo) → ∀ x ∈ acc, StepIn view cfg skip acc' tdo x := by
           intro acc' tdo hA hT x hx
           refine (hacc x hx).2.mono (fun y hy => hA y (List.mem_cons_of_mem _ hy)) fun m hm => ?_
           rcases hknown m hm with hm' | hm'
@@ -183,7 +187,7 @@ theorem closure_closed {view : EnvView} {cfg : ErasureConfig} :
           · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hm'
             exact .inl (List.mem_map_of_mem (hA y (List.mem_cons_of_mem _ hy)))
         have hci : ∀ (acc' : List ConstantInfo) (tdo : List Name), (∀ m ∈ ns, m ∈ tdo) →
-            (∀ r, ro = some r → r ∈ acc') → StepIn view cfg acc' tdo ci := by
+            (∀ r, ro = some r → r ∈ acc') → StepIn view cfg skip acc' tdo ci := by
           intro acc' tdo hT hR
           refine ⟨fun ns' ro' hs' => ?_, fun hrec tys htys m hm => ?_⟩
           · rw [hcs] at hs'
@@ -250,11 +254,11 @@ theorem closure_closed {view : EnvView} {cfg : ErasureConfig} :
               · exact ⟨(hacc x hx).1, hold _ _ hA (fun m hm => by simp [hm]) x hx⟩
 
 /-- **A run whose work list holds names of a closed list stays in it** (as `closure_sub`). -/
-theorem closure_within {view : EnvView} {cfg : ErasureConfig} {D : List ConstantInfo}
-    (hD : ∀ x ∈ D, view.find? x.name = some x ∧ StepIn view cfg D [] x) :
+theorem closure_within {view : EnvView} {cfg : ErasureConfig} {skip : Bool} {D : List ConstantInfo}
+    (hD : ∀ x ∈ D, view.find? x.name = some x ∧ StepIn view cfg skip D [] x) :
     ∀ {f : Nat} {todo : List Name} {acc : List ConstantInfo} {cases : List Name}
       {res : List ConstantInfo × List Name},
-    closure view cfg f todo acc cases = .ok res → (∀ x ∈ acc, x ∈ D) →
+    closure view cfg f todo acc cases skip = .ok res → (∀ x ∈ acc, x ∈ D) →
     (∀ m ∈ todo, m ∈ D.map (·.name)) → ∀ x ∈ res.1, x ∈ D
   | 0, todo, acc, cases, res, h, hacc, _ => by
     rw [closure] at h
@@ -334,13 +338,15 @@ theorem closure_within {view : EnvView} {cfg : ErasureConfig} {D : List Constant
               · exact htl m hm
 
 /-- **Monotonicity of the fragment test's closure in its root**: the closure of `e` is inside the
-closure of a root `e'` whose closure has `e`'s constants (and `Nat` when `e` has a literal). -/
-theorem collectDeps_mono {view : EnvView} {cfg : ErasureConfig} {e e' : Lean.Expr}
-    {decls decls' : List ConstantInfo} (h : collectDeps view cfg e = .ok decls)
-    (h' : collectDeps view cfg e' = .ok decls')
+closure of a root `e'` whose closure has `e`'s constants (and `Nat` when `e` has a literal). Both closures read
+the kernel values of functions with a compiled body, or both do not (`skip`): with these values the closure of `e` can hold declarations
+that the closure of `e'` without them does not. -/
+theorem collectDepsWith_mono {view : EnvView} {cfg : ErasureConfig} {skip : Bool} {e e' : Lean.Expr}
+    {decls decls' : List ConstantInfo} (h : collectDepsWith skip view cfg e = .ok decls)
+    (h' : collectDepsWith skip view cfg e' = .ok decls')
     (hc : ConstsIn (fun c => (findDecl decls' c).isSome) e)
     (hnat : HasNatLit e = true → (findDecl decls' ``Nat).isSome) : SubEnv decls decls' := by
-  unfold collectDeps at h h'
+  unfold collectDepsWith at h h'
   obtain ⟨cs', -, h'⟩ := OracleWhnf.ok_of_bind h'
   obtain ⟨⟨ds', cases'⟩, hcl', h'⟩ := OracleWhnf.ok_of_bind h'
   have hdecls' : decls' = ds' := by

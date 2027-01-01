@@ -295,7 +295,7 @@ theorem erasedAdequacyE_core.{u} {P decls : List ConstantInfo} {ζ : Metalean.Si
     {t : Metalean.Expr ζ 0 0} {ηN : Metalean.Head ζ (.inductive natSig)}
     (hn : NatDeclOK P) (hfrag : collectDeps view cfg e = .ok decls)
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B List.nil .nil List.nil e t)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B List.nil .nil List.nil e t)
     (hB : B ``Nat = some (.ind ηN 0)) (hty : E[.nil] ⊢ t : LM.Init.natTyM ηN)
     {lenv : GlobalDeclarations} {tb : LBTerm} {inl : List Kername}
     (hrun : eraseEntry view cfg e = pure (.untyped lenv (some tb), inl))

@@ -205,13 +205,13 @@ theorem phaseD : ∀ ci ∈ D, PhaseIDecl view cfg D ci := by
   intro ci hci
   rcases mem_D hci with rfl | rfl | rfl | rfl | rfl | rfl
   · exact .inl ⟨`B, B_ind, rfl, casesOnD, rfl⟩
-  · exact ⟨rfl, .inl rfl, rfl⟩
+  · exact ⟨rfl, .inl rfl, rfl, .inl rfl⟩
   · exact ⟨rfl, fun _ => rfl⟩
   · exact ⟨rfl, fun _ => rfl⟩
   · refine ⟨rfl, rfl, ⟨0, .succ .zero, rfl, .inr (.inl rfl)⟩, fun _ cn hcn cv hcv => ?_⟩
     simp only [B_ind, List.mem_cons, List.not_mem_nil, or_false] at hcn
     rcases hcn with rfl | rfl <;> cases hcv <;> rfl
-  · exact ⟨rfl, .inl rfl, rfl⟩
+  · exact ⟨rfl, .inl rfl, rfl, .inl rfl⟩
 
 /-- The term and the read expressions are plain. -/
 theorem plainD : PlainExpr cfg e ∧ ∀ ci ∈ D, ∀ x, ReadExpr D ci x → PlainExpr cfg x := by
@@ -274,7 +274,7 @@ theorem blockD : BlockNamesInj D := by
 
 /-- The fragment test accepts the test program's term, by `collectDeps_ok_of` from the premises above. -/
 theorem ok_of : ∃ decls', collectDeps view cfg e = .ok decls' :=
-  collectDeps_ok_of henv hview he hty rfl subD readD phaseD plainD recShapedD preD kernD blockD
+  collectDeps_ok_of henv (singleBlocks_of_C (by decide)) hview he hty rfl subD readD phaseD plainD recShapedD preD kernD blockD
     (by decide) (RecSibsOK.of_single (by decide)) (Middle.Feat.BrecOn.noRoute6E_sound (by decide))
 
 end EraseProof.Test.NV1

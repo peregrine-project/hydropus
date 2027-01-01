@@ -885,6 +885,25 @@ where
         | .bvar i => i == n - 1 - numParams - k
         | _ => false
 
+/-- The syntactic arity `Π x₁…xₙ, Sort u` of a type: `n` and `u`. Reference: `isArity`
+(`MR P/PCUICTyping.v:29`). -/
+def arityShape : Expr → Option (Nat × Level)
+  | .sort u => some (0, u)
+  | .forallE _ _ b _ => (arityShape b).map fun (n, u) => (n + 1, u)
+  | .mdata _ e => arityShape e
+  | _ => none
+
+/-- The sort of an inductive type with the type `indType` is never zero, so its values are never proofs. -/
+def sortNeverZero (indType : Expr) : Bool :=
+  match arityShape indType with
+  | some (_, u) => u.isNeverZero
+  | none => false
+
+/-- The index fields (`indexFields`) for which `visitAlt` substitutes the index: none if the sort of the
+inductive type is never zero, since a discriminant is then a constructor that holds the field. -/
+def substFields (indType : Expr) (numParams : Nat) (ctorType : Expr) : List (Option Nat) :=
+  if sortNeverZero indType then [] else indexFields numParams ctorType
+
 /-- Remove the ._unsafe_rec suffix from a Name if it is present. -/
 def remove_unsafe_rec (n: Name): Name := Backend.unsafeRecBase? (m := m) n |>.getD n
 
@@ -1313,7 +1332,7 @@ mutual
       let firstIdx := casesInfo.discrPos - indVal.numIndices
       for ctorName in indVal.ctors do
         let .ctorInfo ctorVal ← getConst ctorName | Backend.fail (m := m) s!"visitCases: {ctorName} is not a constructor"
-        let idxPos := indexFields indVal.numParams ctorVal.type
+        let idxPos := substFields indVal.type indVal.numParams ctorVal.type
         if idxPos.all Option.isNone then continue
         idxVals := idxVals.insert ctorName (← idxPos.mapM (·.mapM fun j => getOrFail args[firstIdx + j]? "visitCases: no index"))
     /- A λ□ `case` on □ reduces only if its inductive is propositional (MetaRocq's `iotaSing`), and

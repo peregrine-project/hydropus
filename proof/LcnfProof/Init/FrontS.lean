@@ -144,23 +144,20 @@ theorem srcErase_natOf {σ : EvalEnv} : ∀ {v : Expr} {n : Nat}, natOfE? v = so
   | .app (.forallE ..) _, _, h | .app (.letE ..) _, _, h | .app (.lit _) _, _, h
   | .app (.mdata ..) _, _, h | .app (.proj ..) _, _, h => by simp [natOfE?] at h
 
-theorem encT_natTerm_mod (n : Nat) : encT (natTerm n) = enc (n % 2 ^ 63) := by
-  simp only [natTerm, encT, BitVec.toNat_ofNat]
-
 /-- **A number through the checked LCNF front into the binary semantics**: for a kernel value
-that is the number `n`, the program evaluates strictly to `enc (n % 2 ^ 63)`. -/
+that is the number `n`, the program evaluates strictly to `enc n`. -/
 theorem lcnfFrontKS_nat {tableOf : LcnfSrc → List (Name × Option Nat)} {p : LcnfSrc}
     {F : Name → Option ConstantInfo} {lenv : GlobalDeclarations} {main : LBTerm} {v : Expr}
     {n : Nat} (hk : frontKB p (tableOf p) = true) (hq : lcnfCompile p.toProg = .ok (F, lenv, main))
     (hb : bridgeChk (F, lenv, main) = true)
     (hev : SrcEval p.toProg.σ p.C (.const p.f []) v) (hn : natOfE? v = some n) :
-    LBEvalS RNatS defaultFlags lenv main (enc (n % 2 ^ 63)) := by
+    LBEvalS RNatS defaultFlags lenv main (enc n) := by
   have hc : (lcnfFrontKS tableOf).check p = true :=
     Pass.comp_check_of (A := lcnfFrontKND tableOf) (B := natBridge) hq hk hb
   have hc' : (lcnfFrontKS tableOf).compile p = .ok (lenv, main) :=
     Pass.comp_compile_ok.mpr ⟨_, hq, rfl⟩
   obtain ⟨w, hw, hr⟩ := (lcnfFrontKS tableOf).correct hc hc' hev
-  rw [lcnfFrontKS_rel hr, srcErase_natOf hn, encT_natTerm_mod] at hw
+  rw [lcnfFrontKS_rel hr, srcErase_natOf hn, encT_natTerm] at hw
   exact hw
 
 end LcnfProof.Init

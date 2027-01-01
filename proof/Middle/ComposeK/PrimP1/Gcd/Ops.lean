@@ -1,3 +1,5 @@
+import EraseProof.MachineEnv.AddBeq
+import EraseProof.MachineEnv.Ops
 import Middle.ComposeK.Iface18.EnvGcd.Gen4
 
 /-! # The environment of `gcdMain`: the operations without `Nat.mod` and `Nat.gcd`

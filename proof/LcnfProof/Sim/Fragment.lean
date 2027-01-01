@@ -8,8 +8,8 @@ import EraseProof.Target
 What `#erase_lcnf` emits under the default `ErasureConfig` (`nat := .machine`,
 `extern := .preferAxiom`, base phase), read from `LeanToLambdaBox/FromLCNF.lean`:
 
-* A Nat literal `n` is the primitive integer `.prim ⟨.primInt, n⟩` (`primInt`, an error above
-  `machineMaxLiteral = 2 ^ 62 - 1`, compared in `Nat`). `Nat.zero` is `primInt 0`; `Nat.succ x` is `Nat.add x 1`
+* A Nat literal `n` is the primitive integer `.prim ⟨.primInt, n⟩` (`primInt`) up to
+  `machineMaxLiteral = 2 ^ 62 - 1`, and above it `Nat.add (Nat.shiftLeft hi 62) lo` (`natLitM`). `Nat.zero` is `primInt 0`; `Nat.succ x` is `Nat.add x 1`
   (`ctorTerm`).
 * A `cases` on `Nat` is `case (Bool) (Nat.beq d 0) [succ, zero]`, where the successor branch binds
   its field to `Nat.sub d 1` (`casesTerm`, `withValue`).
@@ -24,7 +24,7 @@ What `#erase_lcnf` emits under the default `ErasureConfig` (`nat := .machine`,
   fields as arguments (`remove_irrel_constr_args := false`, so every field is kept).
 * An erased value (`.erased`, a type argument) and a string literal are `□`.
 
-This file gives the builtin table `natPrims` (the meaning of the Nat operations), its 63-bit bounded variant `natPrims63` used by the
+This file gives the builtin table `natPrims` (the meaning of the Nat operations), `natPrimsS` with the successor used by the
 theorem, the program `progOfComps` of a list of components, the fragment predicate `InFragment`,
 and the readback `readback` of first-order values into λ□ terms.
 -/
@@ -72,25 +72,18 @@ def natPrims (perturb : Bool := false) : Name → Option (Nat × (List Val → O
   | ``Nat.decLe => some <| nat2 fun a b => decV (decide (a ≤ b))
   | _ => none
 
-/-- The bound of the λ□ representation of `Nat`: `PrimModel .primInt = BitVec 63`. -/
+/-- The bound of the 63-bit integers of λ□: `PrimModel .primInt = BitVec 63`. -/
 def natBound : Nat := 2 ^ 63
 
-/-- The Nat values of a builtin's result are representable (a number, or a constructor value
-without Nat arguments: `Bool`, `Decidable`). -/
-def resultBounded : Val → Bool
-  | .nat m => decide (m < natBound)
-  | _ => true
+/-- The successor of numbers. -/
+def succInf : List Val → Option Val
+  | [.nat a] => some (.nat (a + 1))
+  | _ => none
 
-/-- The builtins of the theorem: `natPrims` stuck on a result that is not representable in 63 bits,
-and `Nat.succ` as a builtin with the same bound. Under `nat := .machine` the translation emits
-`Nat.succ x` as `Nat.add x 1` and the λ□ backends compute on 63-bit integers, so the theorem is
-about the runs of the program in which every Nat stays below `2 ^ 63`; these are the runs of the
-program whose builtins are `natPrims63` and in which `Nat.succ` is a builtin (`progOfComps`). -/
-def natPrims63 (c : Name) : Option (Nat × (List Val → Option Val)) :=
-  if c == ``Nat.succ then
-    some (1, fun | [.nat a] => if a + 1 < natBound then some (.nat (a + 1)) else none | _ => none)
-  else (natPrims false c).map fun (ar, f) =>
-    (ar, fun vs => (f vs).bind fun v => if resultBounded v then some v else none)
+/-- The builtins of the theorem: `natPrims`, and `Nat.succ` as a builtin. Under `nat := .machine` the translation emits
+`Nat.succ x` as `Nat.add x 1`. There is no bound on the numbers: the λ□ value of a number that is no 63-bit integer is the second case of `natTerm`. -/
+def natPrimsS (c : Name) : Option (Nat × (List Val → Option Val)) :=
+  if c == ``Nat.succ then some (1, succInf) else natPrims false c
 
 /-- The names of the builtins. -/
 def builtinNames : List Name :=
@@ -106,19 +99,19 @@ theorem natPrims_isSome_iff (c : Name) : (natPrims false c).isSome ↔ c ∈ bui
 
 /-- The source program of the components `comps` (the input of `eraseLcnfPure`) over the
 constants `find?` (`findConst pc.decls`): the LCNF declarations of the components, the
-constructors of `find?` except `Nat.succ`, and the builtins `natPrims63`. -/
+constructors of `find?` except `Nat.succ`, and the builtins `natPrimsS`. -/
 def progOfComps (find? : Name → Option ConstantInfo) (comps : List Component) : Prog where
   decl? n := ((comps.flatten.find? (·.1 == n)).bind (·.2))
   ctor? n := if n == ``Nat.succ then none else
     match find? n with
     | some (.ctorInfo c) => some (c.numParams, c.numFields)
     | _ => none
-  prim? := natPrims63
+  prim? := natPrimsS
 
 /-! ## The fragment -/
 
-/-- The let values of the fragment: Nat literals (the translation rejects those above
-`machineMaxLiteral`, so a successful translation bounds them; `primInt_spec`), string literals,
+/-- The let values of the fragment: Nat literals (the translation splits those above
+`machineMaxLiteral`, `NatLitT`), string literals,
 erased values, projections, constant and variable applications. -/
 def letValueOk : LetValue .pure → Bool
   | .lit (.nat _) => true
@@ -162,12 +155,22 @@ def ctorTab (find? : Name → Option ConstantInfo) (c : Name) :
     | _ => none
   | _ => none
 
-/-- The λ□ integer of a Nat. -/
-def natTerm (n : Nat) : LBTerm := .prim ⟨.primInt, BitVec.ofNat 63 n⟩
+/-- The λ□ value of a Nat: the 63-bit integer, or, from `2 ^ 63` on, the fixpoint number `n` of an empty block. The second is a closed value to which
+no rule applies (`cunfoldFix [] n = none`), so it stands for a number of any size, and no program of the front contains one. It occurs only in the
+simulation: `encT` (`LcnfProof/Init/EncT.lean`) reads both as the number of the run-time system. -/
+def natTerm (n : Nat) : LBTerm := if n < natBound then .prim ⟨.primInt, BitVec.ofNat 63 n⟩ else .fix [] n
+
+theorem natTerm_lt {n : Nat} (h : n < natBound) : natTerm n = .prim ⟨.primInt, BitVec.ofNat 63 n⟩ := if_pos h
+
+theorem natTerm_ge {n : Nat} (h : ¬ n < natBound) : natTerm n = .fix [] n := if_neg h
+
+theorem natTerm_ne_box (n : Nat) : natTerm n ≠ .box := by
+  unfold natTerm
+  split <;> exact fun h => nomatch h
 
 mutual
-/-- The λ□ term of a first-order value in the representation of the translation: a Nat is a
-63-bit integer, a constructor value is its constructor applied to all its arguments, an erased
+/-- The λ□ term of a first-order value in the representation of the translation: a Nat is its
+`natTerm`, a constructor value is its constructor applied to all its arguments, an erased
 value is `□`. Other values have no readback (`□`). -/
 def readback (find? : Name → Option ConstantInfo) : Val → LBTerm
   | .erased => .box

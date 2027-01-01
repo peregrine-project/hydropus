@@ -141,7 +141,7 @@ theorem fol_of_B {σ : EvalEnv} : ∀ {n : Nat} {e : Lean.Expr}, foLB σ n e = t
 structural erasure is the numeral of `n`. -/
 def SrcOKL (s : FrontSrc) (n : Nat) : Prop :=
   ∃ p : Pipeline.FrontProg, p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.lps = List.nil ∧
-    p.e = s.e ∧ Pipeline.FrontHyp p ∧ ∃ v, SrcEval p.σ (SrcConv p.E p.B p.lps) p.e v ∧
+    p.e = s.e ∧ Pipeline.FrontHypS p ∧ ∃ v, SrcEval p.σ (SrcConv p.E p.B p.lps) p.e v ∧
       FOL p.σ v ∧ foEraseL p.σ v List.nil = Middle.FrontProg.numP n
 
 /-- **The source value, by evaluation**, with literals inside constructor values. -/
@@ -159,7 +159,9 @@ theorem srcNatL_of_evalSrcL {k tk fuel : Nat} {s : FrontSrc} {n : Nat}
   unfold evalSrcL at h
   split at h
   · rename_i r hr
+    have hs := frontGen_single hr
     obtain ⟨p, hP, hv, hc, hl, he, hF⟩ := r
+    have hF := hF.toS (hP ▸ hs)
     simp only at h
     split at h
     · rename_i v hev

@@ -260,7 +260,7 @@ theorem toList_block (es : List (String × String × List MArg)) (entry : String
     let phis := if b.label == entry then List.nil else b.args.zipIdx.map fun ((v, t), k) =>
       let ins := (es.filter (·.1 == b.label)).map fun e => s!"[ {llv (e.2.2[k]!).1}, {llv e.2.1} ]"
       s!"{llv v} = phi {t.ll} {", ".intercalate ins}"
-    (s!"{b.label}:\n" ++ String.join ((phis ++ b.ops.toList.map llOp ++ [b.term.ll]).map fun l => s!"  {l}\n")).toList
+    (s!"{b.label}:\n" ++ String.join ((phis ++ b.ops.toList.map llOp ++ [llTerm b.term]).map fun l => s!"  {l}\n")).toList
       = blockChars es entry b := by
   intro phis
   have hline : ∀ l : String, (s!"  {l}\n").toList = ' ' :: ' ' :: (l.toList ++ ['\n']) := by
@@ -292,8 +292,8 @@ def funcChars (f : MFunc) : List Char :=
   | [] => 'd' :: 'e' :: 'c' :: 'l' :: 'a' :: 'r' :: 'e' :: ' ' :: (f.ret.ll.toList ++ ' ' :: '@' :: '"' ::
       (f.name.toList ++ '"' :: '(' :: (sepChars ", " (·.ll.toList) f.params ++ [')', '\n'])))
   | entry :: _ => 'd' :: 'e' :: 'f' :: 'i' :: 'n' :: 'e' :: ' ' :: (f.ret.ll.toList ++ ' ' :: '@' :: '"' ::
-      (f.name.toList ++ '"' :: '(' :: (sepChars ", " argChars entry.args ++ ')' :: ' ' :: '{' :: '\n' ::
-        (f.blocks.flatMap (blockChars (edges f.blocks) entry.label) ++ ['}', '\n']))))
+      (f.name.toList ++ '"' :: '(' :: (sepChars ", " argChars entry.args ++ ')' :: ((llAttr f.name).toList ++ ' ' :: '{' :: '\n' ::
+        (f.blocks.flatMap (blockChars (edges f.blocks) entry.label) ++ ['}', '\n'])))))
 
 theorem toList_llFunc (f : MFunc) : (llFunc f).toList = funcChars f := by
   unfold llFunc funcChars
@@ -312,9 +312,9 @@ theorem toList_llFunc (f : MFunc) : (llFunc f).toList = funcChars f := by
       exact hg entry
     rw [h]
     refine (key (edges (entry :: tail)) _ (fun b => toList_block _ _ b) _).trans ?_
-    have : (s!"define {f.ret.ll} {llg f.name}({llArgs entry.args}) \{\n").toList = 'd' :: 'e' :: 'f' :: 'i' :: 'n' :: 'e' :: ' ' ::
+    have : (s!"define {f.ret.ll} {llg f.name}({llArgs entry.args}){llAttr f.name} \{\n").toList = 'd' :: 'e' :: 'f' :: 'i' :: 'n' :: 'e' :: ' ' ::
         (f.ret.ll.toList ++ ' ' :: '@' :: '"' :: (f.name.toList ++ '"' :: '(' ::
-          (sepChars ", " argChars entry.args ++ [')', ' ', '{', '\n']))) := by
+          (sepChars ", " argChars entry.args ++ ')' :: ((llAttr f.name).toList ++ [' ', '{', '\n'])))) := by
       simp [llg, toString, toList_llArgs]
     rw [this]
     simp
@@ -490,19 +490,19 @@ theorem func_append (f : MFunc) (rest : List Char) (hf : funcOk f = true) :
       (fun b _ => blockChars_ne_nil _ _ b)
     have e : funcChars ⟨name, params, ret, entry :: others⟩ ++ rest = 'd' :: 'e' :: 'f' :: 'i' :: 'n' :: 'e' :: ' ' ::
         (ret.ll.toList ++ ' ' :: '@' :: '"' :: (name.toList ++ '"' :: '(' :: (sepChars ", " argChars entry.args ++
-          ')' :: ' ' :: '{' :: '\n' :: ((entry :: others).flatMap (blockChars (edges (entry :: others)) entry.label) ++
-            '}' :: '\n' :: rest)))) := by
+          ')' :: ((llAttr name).toList ++ ' ' :: '{' :: '\n' :: ((entry :: others).flatMap (blockChars (edges (entry :: others)) entry.label) ++
+            '}' :: '\n' :: rest))))) := by
       simp [funcChars]
     rw [e]
     generalize hB : (entry :: others).flatMap (blockChars (edges (entry :: others)) entry.label) = B at hmany hlenB
     have ha := fun (fuel : List Char) (h : entry.args.length ≤ fuel.length) =>
-      args_append entry.args (' ' :: '{' :: '\n' :: (B ++ '}' :: '\n' :: rest)) fuel h
+      args_append entry.args ((llAttr name).toList ++ ' ' :: '{' :: '\n' :: (B ++ '}' :: '\n' :: rest)) fuel h
         (fun a ha => valOk_symOk ((hbl entry (by simp)).2.1 a ha))
     unfold func
     simp only [lit_def, String.reduceToList, strip_cons_cons, Char.reduceEq, ↓reduceIte, strip_nil, Option.bind_eq_bind,
       Option.bind_some, ty_ll ret _ (delim_sp _), glob_cons name _ hname]
     rw [ha _ (by simp only [List.length_append, List.length_cons]; omega)]
-    simp only [Option.bind_some, strip_cons_cons, ↓reduceIte, strip_nil]
+    simp only [Option.bind_some, strip_append, strip_cons_cons, ↓reduceIte, strip_nil]
     rw [hmany _ (by simp only [List.length_append, List.length_cons] at hlenB ⊢; omega)]
     simp only [Option.bind_some, strip_cons_cons, ↓reduceIte, strip_nil, hasm, signedFunc, hparams]
     rfl

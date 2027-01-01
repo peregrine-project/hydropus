@@ -1,3 +1,4 @@
+import Middle.ComposeK.Iface18.CkptOps
 import Middle.ComposeK.Iface18.EnvGcd.Gen4
 
 /-! # The environment of `gcdMain`: `Nat.sub`, `Nat.mul`, `Nat.shiftLeft` and the operations that it does not

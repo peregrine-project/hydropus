@@ -12,8 +12,8 @@ recursor in the simple shape (`RecSimple`) this is a theorem. For the other recu
 * `TravMinorsTypedAt E B decls c`, `TravArgsTypedAt E B decls c`: two forms of the premise at the
   recursor `c`, on the minors and on all arguments of its spines. `exprSpecNR_recT1At`: the recursor
   step at `RecSimpleT1` under either form.
-* `HookT view cfg E B decls`: the premise at the recursors of the closure in `RecSimpleT1` that are
-  not in `RecSimple`. It holds vacuously if the recursors other than `Nat.rec` all pass
+* `HookT view cfg E B decls Q`: the premise at the recursors in `RecSimpleT1`, not in `RecSimple`, that
+  head a term of the fragment `Q`. It holds vacuously if the recursors other than `Nat.rec` all pass
   `recSimpleB`; `hookTB` checks this (`hookT_of_B`).
 * `stepsNR_recr_natRecTH`: the recursor step of the traversal at the heads `HRecQTI`, under `HookT`.
 * `erasePureD_travMR_natRZH`: the traversal relates the program's term to its erasure by `ErasesMR`,
@@ -55,19 +55,21 @@ def TravArgsTypedAt {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ)
     TrM E B lps Γ Δ e t → (∃ U, E[Γ] ⊢ t : U) →
     ∀ a ∈ Steps.spineArgs e, ∃ a', TrM E B lps Γ Δ a a' ∧ ∃ A, E[Γ] ⊢ a' : A
 
-/-- **The typing premise where the traversal uses it**: at the recursors of the closure in
-`RecSimpleT1` that are not in `RecSimple`. Either `TravMinorsTypedAt` or `TravArgsTypedAt` is enough.
-`Nat.rec` is not in `RecSimpleT1`, so nothing is asked there. Counterpart: none. -/
+/-- **The typing premise where the traversal uses it**: at the recursors in `RecSimpleT1`, not in
+`RecSimple`, that head a term of the fragment `Q`. Either `TravMinorsTypedAt` or `TravArgsTypedAt` is
+enough. `Nat.rec` is not in `RecSimpleT1`, so nothing is asked there, and nothing is asked of a recursor
+that is in the closure only with its inductive type. Counterpart: none. -/
 def HookT {ζ : Metalean.Sigs} (view : EnvView) (cfg : ErasureConfig) (E : Metalean.Env ζ)
-    (B : Binds ζ) (decls : List ConstantInfo) : Prop :=
-  ∀ c rv, findDecl decls c = some (.recInfo rv) → RecSimpleT1 view cfg decls c rv →
-    ¬ RecSimple view cfg decls c rv → TravMinorsTypedAt E B decls c ∨ TravArgsTypedAt E B decls c
+    (B : Binds ζ) (decls : List ConstantInfo) (Q : Lean.Expr → Prop) : Prop :=
+  ∀ e c us rv, Q e → e.getAppFn = .const c us → findDecl decls c = some (.recInfo rv) →
+    RecSimpleT1 view cfg decls c rv → ¬ RecSimple view cfg decls c rv →
+    TravMinorsTypedAt E B decls c ∨ TravArgsTypedAt E B decls c
 
 /-- The hook gives `HookT`. Counterpart: none. -/
 theorem hookT_of_travMinorsTyped {ζ : Metalean.Sigs} {view : EnvView} {cfg : ErasureConfig}
-    {E : Metalean.Env ζ} {B : Binds ζ} {decls : List ConstantInfo}
-    (h : MinorCheck.TravMinorsTyped E B decls) : HookT view cfg E B decls :=
-  fun _ _ _ _ _ => .inl fun hΓ _ _ _ _ _ hfn hrv he ht => h hΓ hfn hrv he ht
+    {E : Metalean.Env ζ} {B : Binds ζ} {decls : List ConstantInfo} {Q : Lean.Expr → Prop}
+    (h : MinorCheck.TravMinorsTyped E B decls) : HookT view cfg E B decls Q :=
+  fun _ _ _ _ _ _ _ _ _ => .inl fun hΓ _ _ _ _ _ hfn hrv he ht => h hΓ hfn hrv he ht
 
 /-- **The check of `HookT`**: every recursor of the closure other than `Nat.rec` passes
 `recSimpleB`. Counterpart: none. -/
@@ -88,9 +90,9 @@ theorem not_recSimpleT1_natRec {view : EnvView} {cfg : ErasureConfig} {decls : L
 /-- **`hookTB` is sound**: on a closure whose recursors other than `Nat.rec` are all in
 `RecSimple`, `HookT` holds vacuously. Counterpart: none. -/
 theorem hookT_of_B {ζ : Metalean.Sigs} {view : EnvView} {cfg : ErasureConfig}
-    {E : Metalean.Env ζ} {B : Binds ζ} {decls : List ConstantInfo}
-    (h : hookTB view cfg decls = true) : HookT view cfg E B decls := by
-  intro c rv hrv hT1 hRS
+    {E : Metalean.Env ζ} {B : Binds ζ} {decls : List ConstantInfo} {Q : Lean.Expr → Prop}
+    (h : hookTB view cfg decls = true) : HookT view cfg E B decls Q := by
+  intro e c us rv _ _ hrv hT1 hRS
   obtain ⟨hmem, hname⟩ := findDecl_eq_some hrv
   have := List.all_eq_true.1 h _ hmem
   simp only [Bool.or_eq_true, beq_iff_eq] at this
@@ -200,7 +202,7 @@ theorem stepsNR_recr_natRecTH (hG : CoreEnvM E B P decls view cfg)
     (hNR : ∀ rv, findDecl decls ``Nat.rec = some (.recInfo rv) → rv.name = ``Nat.rec ∧
       rv.all = [``Nat] ∧ ∃ ivs cvs, (evalEnvOf view cfg decls).recBlock? rv = some (ivs, cvs) ∧
         recStaysConstant cfg.nat rv ivs cvs = true)
-    (hrecQ : HRecQTI view cfg decls Q) (htm : HookT view cfg E B decls)
+    (hrecQ : HRecQTI view cfg decls Q) (htm : HookT view cfg E B decls Q)
     (htypR : ∀ e us rv (ls : List Erasure.Local), Q e → e.getAppFn = .const ``Nat.rec us →
       findDecl decls ``Nat.rec = some (.recInfo rv) →
       Pure.isErasable ⟨decls⟩ oracleFuel ls e = .ok false →
@@ -232,7 +234,7 @@ theorem stepsNR_recr_natRecTH (hG : CoreEnvM E B P decls view cfg)
   · exact exprSpecNR_recS hG hRk hQfv hQapp ih hfn hci hca hrv hS hq hfu he ht hctx hok hR hrun0
   · by_cases hRS : RecSimple view cfg decls c rv
     · exact exprSpecNR_recS hG hRk hQfv hQapp ih hfn hci hca hrv hRS hq hfu he ht hctx hok hR hrun0
-    · exact exprSpecNR_recT1At hG hRk hQfv hQapp ih hfn hci hca hrv hS (htm c rv hrv hS hRS) hq hfu he
+    · exact exprSpecNR_recT1At hG hRk hQfv hQapp ih hfn hci hca hrv hS (htm e c us rv hq hfn hrv hS hRS) hq hfu he
         ht hctx hok hR hrun0
   · exact exprSpecNR_recMI hG hRk hQfv hQapp ih hfn hci hca hrv hS hq hfu he ht hctx hok hR hrun0
 
@@ -247,7 +249,7 @@ recursor heads satisfy `HRecQTI`, under `HookT`. Counterpart: MetaRocq's
 `erases_erase` (`MR E/ErasureFunction.v:1228`). -/
 theorem erasePureD_travMR_natRZH (hG : CoreEnvM E B P decls view cfg)
     (hM : EraseProof.Machine.Iface8.MutEnvMRA E B P decls view cfg Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -285,14 +287,14 @@ theorem erasePureD_travMR_natRZH (hG : CoreEnvM E B P decls view cfg)
     (hNR : ∀ rv, findDecl decls ``Nat.rec = some (.recInfo rv) → rv.name = ``Nat.rec ∧
       rv.all = [``Nat] ∧ ∃ ivs cvs, (evalEnvOf view cfg decls).recBlock? rv = some (ivs, cvs) ∧
         recStaysConstant cfg.nat rv ivs cvs = true)
-    (hrecQ : HRecQTI view cfg decls Q) (htm : HookT view cfg E B decls) (htypR : HTypRN E B decls Q)
+    (hrecQ : HRecQTI view cfg decls Q) (htm : HookT view cfg E B decls Q) (htypR : HTypRN E B decls Q)
     (hF : FragLAM Q) (hC : FragCasesNV cfg Q)
     (hNE : NatCasesEnvM decls) (hNv : NatEnvM E B) (hO : Iface15.CasesOnOK E B cfg decls Q)
     (hirr : cfg.remove_irrel_constr_args = false)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)
@@ -327,7 +329,7 @@ theorem erasePureD_travMR_natRZH (hG : CoreEnvM E B P decls view cfg)
         exprSpecNR_quot hG (natRA_keep hinj) hQfv hQapp ih hfn hci hca hqv hqs
       recr := fun ih hfn hci hca hrv => stepsNR_recr_natRecTH hG (natRA_keep hinj)
         (fun _ _ h => h.1.2) hinj hax hcl hm hQfv hQapp hnb hNR hrecQ htm htypR ih hfn hci hca hrv
-      mutDeclStep := fun ih => mutDeclStepNR_axA hG hM hD natRA_none natRA_fix hinj
+      mutDeclStep := fun ih => mutDeclStepNR_axA hG hM hD natRA_none natRA_fixM (natRA_keep hinj) hinj
         (fun st fv c h hc => natR_reg st fv c h.1.1 hc)
         (natR_ax hnx) hm hirr hrax hall hint hdum0 ih }
     hinj hax hm hpa hirr hbd hnpB hdd hq (natRA_declare hG hinj hax hm hpa hirr) he hty hkd hrun

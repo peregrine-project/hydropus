@@ -27,7 +27,7 @@ def axNameB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) (
 /-- The check of `MutEnvMRA.readQ` at `QF`. -/
 def readQAB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) : Bool :=
   decls.all fun ci => axNameB view cfg decls ci.name ||
-    (fragQB decls ci.type && (Iface8.valuesB decls ci).all (fragQB decls))
+    (fragQB decls ci.type && (Iface8.valuesReadB view cfg decls ci).all (fragQB decls))
 
 /-- The check of `MutEnvMRA.preRead` at `QF`. -/
 def preReadAB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) : Bool :=
@@ -57,19 +57,19 @@ theorem axNameB_false {c : Name} (h : ¬ Iface8.AxNames view cfg decls c) :
   · rfl
 
 /-- **`MutEnvMRA` at the fragment from the closure facts and the checks.** Counterpart: none. -/
-theorem mutEnvMRA_of_B (hinj : KernameInj decls) (hpre : PreDefsOK E B view cfg P)
+theorem mutEnvMRA_of_B (hinj : KernameInj decls) (hpre : PreDefsB E B view cfg P)
     (h : mutEnvAB view cfg decls = true) : Iface8.MutEnvMRA E B P decls view cfg (QF decls) := by
   simp only [mutEnvAB, Bool.and_eq_true] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   refine ⟨hinj, hpre, Iface8.preConstsA_of_B h1, fun ci hci hn p hp hcs => ?_,
-    fun ci hci hn x hx => ?_⟩
+    fun ci hci hn x hx hrd => ?_⟩
   · have h := List.all_eq_true.1 h2 ci hci
     simp only [axNameB_false hn, Bool.false_or, hp, hcs, Bool.not_true, Bool.and_eq_true] at h
     obtain ⟨⟨⟨ha, hb⟩, hc⟩, hd⟩ := h
     exact ⟨Iface8.constsIn_of_B ha, Iface8.fvarsIn_of_B hb, hc, Iface8.mf_of_B hd⟩
   · have h := List.all_eq_true.1 h3 ci hci
     simp only [axNameB_false hn, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at h
-    rcases Iface8.readExpr_cases hx with rfl | hm
+    rcases Iface8.readExpr_casesP hx hrd with rfl | hm
     · exact h.1
     · exact h.2 x hm
 

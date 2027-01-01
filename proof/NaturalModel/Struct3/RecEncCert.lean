@@ -40,14 +40,14 @@ theorem ev_betaChain_inv : ∀ (n : Nat) (xs vs : Fin (n + 1) → LBTerm) (B : L
   | 0, xs, vs, B, r, f, hxs, hf, h => by
     simp only [List.ofFn_succ, List.ofFn_zero, mkApps] at h
     have h1 := ev_app_fun (g := lams 1 B) (fun w hw => by
-      obtain rfl := Test.LBEval.deterministic hw hf; exact .atom rfl) h
+      obtain rfl := Ev.det hw hf; exact .atom rfl) h
     obtain ⟨v, hv, hr⟩ := lambda_inv h1
-    obtain rfl := Test.LBEval.deterministic hv (hxs 0)
+    obtain rfl := Ev.det hv (hxs 0)
     exact hr
   | n + 1, xs, vs, B, r, f, hxs, hf, h => by
     rw [List.ofFn_succ, mkApps] at h
     have hf' : Ev ρ (.app f (xs 0)) (lams (n + 1) (csubst (vs 0) (n + 1) B)) := by
-      refine LBEval.beta hf (hxs 0) ?_
+      refine Ev.beta hf (hxs 0) ?_
       show Ev ρ (csubst (vs 0) 0 (lams (n + 1) B)) _
       rw [csubst_lams, Nat.zero_add]
       exact .atom rfl
@@ -93,7 +93,7 @@ theorem recGP_inv (c : Fin N) {m : LBTerm} {ws : Fin (k c) → LBTerm} {rs : Fin
       (lams (N' + 1 + 1) (mkApps (.bvar (N' + 1 - 1 - c))
         (List.ofFn ws ++ List.ofFn rs ++ List.ofFn (ihMidP (N' + 1) (ar c) rs)))) := by
     obtain ⟨_, hcp⟩ := ctorIsProp_GX (ρ := ρ) (iid := iid) (k := fun c => k c + j c) c
-    refine LBEval.iota (by rw [hρ.h.fl]; rfl) hmv hcp hbr (by simp) (by simp) ?_
+    refine Ev.iota (by rw [hρ.h.fl]; rfl) hmv hcp hbr (by simp) (by simp) ?_
     rw [iotaRed, List.drop_zero, substl_bodyP c ws rs hws hrs]
     exact .atom rfl
   have hl : (recGPI iid (N' + 1) k j ar :: List.ofFn vs) =
@@ -179,7 +179,7 @@ theorem FFG_of_recGP {m : LBTerm} (hm : TV ρ iid k j m) : ∀ r,
         (List.ofFn ws ++ List.ofFn rs)) (List.ofFn fun c =>
           (names c, brF k j vs (FFG iid k j nm tn names vs) c))) r := by
       obtain ⟨_, hcp⟩ := ctorIsProp_GX (ρ := ρ) (iid := iid) (k := fun c => k c + j c) c
-      refine LBEval.iota (by rw [hρ.h.fl]; rfl) hmcf.2.1 hcp (by simp) (by simp) (by simp [hnames])
+      refine Ev.iota (by rw [hρ.h.fl]; rfl) hmcf.2.1 hcp (by simp) (by simp) (by simp [hnames])
         hiota
     have hbody : csubst (mkApps (.construct iid c.val List.nil) (List.ofFn ws ++ List.ofFn rs)) 0
         (.case (iid, 0) (.bvar 0) (List.ofFn fun c =>
@@ -188,9 +188,9 @@ theorem FFG_of_recGP {m : LBTerm} (hm : TV ρ iid k j m) : ∀ r,
           (List.ofFn fun c => (names c, brF k j vs (FFG iid k j nm tn names vs) c)) := by
       simp only [csubst, ite_true, csubstB_eq_map, List.map_ofFn]
       simp only [Function.comp_def, hbrc]
-    refine LBEval.fix (argsv := List.nil) hg (.atom (by rw [hρ.h.fl]; rfl)) hmcf.2.1
+    refine Ev.fix (argsv := List.nil) hg (.atom (by rw [hρ.h.fl]; rfl)) hmcf.2.1
       (FFG_unfold hnames hvs) ?_
-    refine LBEval.beta (.atom (by rw [hρ.h.fl]; rfl)) hmcf.2.1 ?_
+    refine Ev.beta (.atom (by rw [hρ.h.fl]; rfl)) hmcf.2.1 ?_
     rw [hbody]
     exact hcase
 
@@ -210,7 +210,7 @@ theorem ev_letsN_fwd : ∀ {ms : List (BinderName × LBTerm)} {vl : List LBTerm}
     ∀ {b r : LBTerm}, Ev ρ (substLetsAt vl 0 b) r → Ev ρ (letsN ms b) r
   | _, _, .nil, _, _, _, h => h
   | (n, t) :: ms, v :: vl, .cons hv rest, hcl, b, r, h => by
-    refine LBEval.zeta hv ?_
+    refine Ev.zeta hv ?_
     show Ev ρ (csubst v 0 (letsN ms b)) r
     rw [csubst_letsN v ms 0 b (fun x hx => hcl x (by simp [hx]))]
     refine ev_letsN_fwd rest (fun x hx => hcl x (by simp [hx])) ?_
@@ -242,9 +242,9 @@ theorem recFix_iff (nm t : Lean.Name) (cn : Fin N → Lean.Name) (fnames : Fin N
   -- arguments to their values
   have h1 : Ev ρ (mkApps (.app (recGPI iid N k j (fun _ _ => 0)) m) (List.ofFn vs)) r :=
     ev_mkApps_congr (forall₂_ofFn _ _ (fun c w hw => by
-        obtain rfl := Test.LBEval.deterministic hw (hms c); exact hvf c))
+        obtain rfl := Ev.det hw (hms c); exact hvf c))
       (fun w hw => ev_app_arg (fun w' hw' => by
-        obtain rfl := Test.LBEval.deterministic hw' hmaj; exact hmf.2.1) hw) h
+        obtain rfl := Ev.det hw' hmaj; exact hmf.2.1) hw) h
   have h2 := FFG_of_recGP (nm := fixDefName (Lean.mkRecName nm)) (tn := binderNameOf t) hnames hvs
     hvf hg hm r h1
   refine ev_letsN_fwd (forall₂_ofFn _ _ (fun c => hms c)) (fun x hx => by
@@ -252,7 +252,7 @@ theorem recFix_iff (nm t : Lean.Name) (cn : Fin N → Lean.Name) (fnames : Fin N
   rw [substLetsAt_app, substLetsAt_closed _ _ hmajc, recFix_memG nm t iid k j cn fnames hfn,
     substLets_fixGG hnames vs hvs]
   exact ev_app_arg (fun w hw => by
-    obtain rfl := Test.LBEval.deterministic hw hmf.2.1; exact hmaj) h2
+    obtain rfl := Ev.det hw hmf.2.1; exact hmaj) h2
 
 end emitted
 

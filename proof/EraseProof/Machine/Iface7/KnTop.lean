@@ -51,6 +51,7 @@ theorem knI_of_stateOKMX {σ : EvalEnv} {st : ErasureState} (hok : StateOKMX E B
     obtain ⟨r', hr'⟩ := hok.whole T r hT iv hfT n hn'
     rw [hr']
     rfl
+  blocks := hok.blocks
 
 /-- **`NoShadow` of the eraser's output from the invariant frame of the visit**: it
 holds when every run of `visitExpr travFuel e` at the configuration's

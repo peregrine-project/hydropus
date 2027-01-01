@@ -834,18 +834,15 @@ theorem not_casesReduced {σ : EvalEnv} (henv : ProgEnv P ζ E B) (hE : EnvWF E)
 /-- The inductive of a large-eliminating recognized `casesOn` (more universe parameters than its
 inductive) is a subsingleton: a constructor node whose type is a proposition has the block's level
 zero at its levels, so the block eliminates into every sort as a subsingleton
-(`LeanLargeElim.singleton_of_eval_zero`: one constructor, `Ctor.Eligible` fields); index variables
-are Lean index fields (`IndBlock.indexVars`), of which the constructors of a recognized `casesOn`
-have none (`NoIndexFields`); so ordinary fields are typed at level `0`, and recursive fields are
-`Π`s into the block's sort, a proposition. Reference: `Subsingleton`
+(`LeanLargeElim.singleton_of_eval_zero`: one constructor, `Ctor.Eligible` fields); so ordinary fields,
+index fields among them, are typed at level `0`, and there are no recursive fields. Reference: `Subsingleton`
 (`MR P/PCUICElimination.v:45`); `elim_only_at_universe_zero` (Lean's kernel,
 `src/kernel/inductive.cpp`). -/
 theorem subsingleton_large {σ : EvalEnv} (henv : ProgEnv P ζ E B) (hE : EnvWF E)
-    (hsub : SubEnv σ.decls P) (hdc : DepClosed σ.decls) (hidx : NoIndexFields σ.decls)
+    (hsub : SubEnv σ.decls P)
     {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n} {Δ : MLCtx ζ lps.length n} (hΓ : E[Γ] ⊢ ok)
-    {c : Name} {ci : CasesInfo} {iv : InductiveVal} {d : DefinitionVal} {us : List Level}
-    {as : List Expr} {t T : Metalean.Expr ζ lps.length n}
-    (hci : casesInfo? σ.decls c = some ci) (hcs : σ.casesOn? c = some iv)
+    {c : Name} {iv : InductiveVal} {d : DefinitionVal} {us : List Level}
+    {as : List Expr} {t T : Metalean.Expr ζ lps.length n} (hcs : σ.casesOn? c = some iv)
     (hd : findDecl σ.decls c = some (.defnInfo d))
     (hlp : d.levelParams.length ≠ iv.levelParams.length) (hsat : casesArity iv ≤ as.length)
     (he : TrM E B lps Γ Δ (mkAppN (.const c us) as.toArray) t) (ht : E[Γ] ⊢ t : T) :
@@ -854,41 +851,6 @@ theorem subsingleton_large {σ : EvalEnv} (henv : ProgEnv P ζ E B) (hE : EnvWF 
     -⟩ := StepsCases.cases_sat_split henv hE hsub hΓ hcs hd hsat he ht
   have hLE : LeanLargeElim (E.get η).block :=
     Classical.byContradiction fun h => hlp (hlv.2 h)
-  -- the block's ctors have no index variable among their fields
-  obtain ⟨lps₀, Is, Cs, Rs, orders, ⟨⟨_, _, _, _, hblk⟩, -, hfd, -, hind, -⟩, hix⟩ :=
-    CasesWhred.ProgEnv.blockIdx henv η
-  have hT := hind _ s hBT
-  have hivd := SimInd.casesOn?_ind hcs
-  have hI := hfd (.inductInfo (Is s)) (by simp [IndBlock.decls, List.mem_ofFn])
-  rw [CasesWhred.name_inductInfo, ← hT, SrcDefeq.findDecl_sub hsub hivd] at hI
-  cases hI
-  obtain ⟨-, -, -, hpI, -, hcsI, -⟩ := hblk.ind s
-  have hindI : findConst σ.decls ci.indName = some (.inductInfo (Is s)) := by
-    have hcs' := hcs
-    simp only [EvalEnv.casesOn?, hci] at hcs'
-    split at hcs'
-    · cases hcs'
-      assumption
-    · cases hcs'
-  have hnoidx : ∀ (c' : Fin (ι.nctors s)) (i : Fin (ι.nindices s))
-      (f : Fin (ι.ctors s c').nfields),
-      (((E.get η).block.ctors s c').targetIndices i).isVar ≠ some (ι.nparams + f.val) := by
-    intro c' i f hx
-    have hany := hix s c' ⟨i, f, hx⟩
-    have hmem : (Cs s c').name ∈ (Is s).ctors := by
-      rw [hcsI]; exact List.mem_ofFn.mpr ⟨c', rfl⟩
-    obtain ⟨ci₀, hci₀⟩ := Option.isSome_iff_exists.1
-      ((hdc _ (findDecl_eq_some hivd).1).2.2.1 _ rfl _ hmem)
-    have hC := hfd (.ctorInfo (Cs s c')) (by
-      simp only [IndBlock.decls, List.mem_append, List.mem_flatten, List.mem_ofFn]
-      exact .inl (.inr ⟨_, ⟨s, rfl⟩, List.mem_ofFn.mpr ⟨c', rfl⟩⟩))
-    rw [CasesWhred.name_ctorInfo, SrcDefeq.findDecl_sub hsub hci₀] at hC
-    cases hC
-    have hall := hidx c ci (Is s) hci hindI _ hmem _ hci₀
-    rw [hpI, List.all_eq_true] at hall
-    obtain ⟨x, hx, hxs⟩ := List.any_eq_true.1 hany
-    have := hall x hx
-    cases x <;> simp_all
   -- a constructor node that is a proof
   intro ι' η' s' hB' ℓ' n' Γ' c' ls ps' fds recFds _ hΓ' ⟨U, hU, hUp⟩
   rw [hBT] at hB'
@@ -1169,8 +1131,8 @@ theorem casesSat_case (hG : CoreEnv E B P decls view cfg) {j : Nat}
       hctx.nobv hmt hmty (hu m hm)
   have hnr := not_casesReduced (σ := evalEnvOf view cfg decls) (us := us) hG.prog hG.wf hG.sub
     hctx.wf hcs hd hsat' he hT hlev hC3
-  have hss := subsingleton_large (σ := evalEnvOf view cfg decls) hG.prog hG.wf hG.sub hG.deps
-    hG.idx hctx.wf hci hcs hd hlp hsat' he hT
+  have hss := subsingleton_large (σ := evalEnvOf view cfg decls) hG.prog hG.wf hG.sub
+    hctx.wf hcs hd hlp hsat' he hT
   have has : as = as.take (casesMajor iv) ++ [as[casesMajor iv]'hmlt] ++ altsL ++
       as.drop ci.arity := by
     rw [← halts', har, casesArity]

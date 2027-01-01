@@ -1,5 +1,6 @@
 import Middle.ComposeK.Iface19.K1Split
 import Middle.ComposeK.Iface19.ProgsRBeans
+import Middle.Feat.TypOnce.NamesCode
 import Middle.Feat.TypOnce.Units
 
 /-! # The benchmark `rbmap_beans`: the front pass K1, the closure

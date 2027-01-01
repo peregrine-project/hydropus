@@ -35,7 +35,9 @@ theorem bits_checked : Checked L0.E hE0 L0.B bitsTable := by
   have h := bits_none
   simp only [Bool.and_eq_true] at h
   refine checked_bitsTable fun op ho => ?_
-  simp only [bitsOps, List.mem_cons, List.not_mem_nil, or_false] at ho
+  rcases List.mem_append.1 ho with ho | ho
+  · exact opEqAt_of_none (List.all_eq_true.1 bits_noK op ho)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   exacts [eq_xor, eq_lor, eq_land, opEqAt_of_none h.1, opEqAt_of_none h.2, natOps0.mod, natOps0.shr, natOps0.div,
     natOps0.pow, natOps0.shl, natOps0.mul, natOps0.sub, natOps0.beq, natOps0.add, natOps0.ble]

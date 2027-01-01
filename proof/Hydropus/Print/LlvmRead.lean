@@ -16,7 +16,7 @@ a symbol, `N` a decimal number, possibly negative.
 |---|---|
 | `declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)` | first line of every module; nothing |
 | `declare t @"f"(t, …)` | a function without blocks |
-| `define t @"f"(t %x, …) {` … `}` | a function; the first block is the entry, its arguments are the parameters |
+| `define t @"f"(t %x, …) {` … `}` | a function; the first block is the entry, its arguments are the parameters. If `f` begins with `lean_`, `noinline` stands before `{` |
 | `l:` | the start of the block `l` |
 | `  %r = phi t [ %x, %p ], …` | a block argument `r : t`; on the branch from the block `p` it gets `x` |
 | `  %r = add t 0, N` | `MOp.const r t N` |
@@ -39,8 +39,9 @@ a symbol, `N` a decimal number, possibly negative.
 | `  switch t %v, label %d [ t N, label %l … ]` | `MTerm.switch`; a case value `N` is taken modulo `2^width` |
 | `  unreachable` | `MTerm.unreachable` |
 
-Two points of this agreement are not about reading, since the module does not record them: `load` and `store` say `align 1`, as the MLIR
-text of the same module does, so LLVM assumes nothing about their addresses; and `alloca` says `align 16`, which the MLIR text does not.
+Three points of this agreement are not about reading, since the module does not record them: `load` and `store` say `align 1`, as the MLIR
+text of the same module does, so LLVM assumes nothing about their addresses; `alloca` says `align 16`, which the MLIR text does not; and
+`noinline`, which the MLIR text does not say either, only tells LLVM not to copy a function into its callers.
 
 LLVM reads a symbol that begins with `llvm.` as one of its own functions, so `printableB` refuses such a name (`globOk`). The only one in a
 text is that of the first line, for `MOp.memcpy`.
@@ -408,6 +409,7 @@ def func : P MFunc := fun s =>
     let (n, s) ← glob s
     let s ← lit "(" s
     let (args, s) ← sepList arg ", " ")" s s
+    let s ← lit (llAttr n) s
     let s ← lit " {\n" s
     let (raw, s) ← many block s s
     let s ← lit "}\n" s

@@ -1,4 +1,5 @@
 import Middle.Peregrine.AppLet
+import LcnfProof.PassBN.Sat
 
 /-!
 # Common subexpression elimination at application arguments (Peregrine's `ECommonSubexpr`)
@@ -6,7 +7,8 @@ import Middle.Peregrine.AppLet
 `cseProg (lenv, t)`: top-down, an application `f a` whose argument `a` is a computation (an
 application, a `case`, a `let` or a projection) that also occurs in `f` becomes
 `let x := b in F x`, where `F` is `f` with the occurrences of `a` replaced by `x` (`absT`) and `b`
-is `a` rewritten; the replacement is made only when `F[a/x]` is `f` (`tEq`, Boolean). The argument
+is `a` rewritten; the replacement is made only when `F[a/x]` is `f` (`tEq`, Boolean) and `f a` is not a primitive that
+waits for further arguments (`spineNeed`). The argument
 is evaluated once instead of at each occurrence. The constant bodies are rewritten in place. The
 rewrite is the rule `cseArg` of the relation `PSS` (`Middle/LBoxNat/PSS.lean`); the occurrences of
 `a` in `f` are related by the rule `cseVal`.
@@ -59,9 +61,18 @@ end
 /-- `a` occurs in `f` (lifted by the binders crossed). -/
 def occursIn (a f : LBTerm) : Bool := !tEq (absT a 0 f) (lbLift 1 0 f)
 
-/-- The abstraction of `a` in `f`, when the sharing applies. -/
+/-- The number of arguments that the primitive at the head of the application spine `f` still takes
+(`0` when the head is no primitive). -/
+def spineNeed : LBTerm → Nat
+  | .const c => LcnfProof.PassB.N.axAr c
+  | .app f _ => spineNeed f - 1
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .construct _ _ _
+  | .case _ _ _ | .proj _ _ | .fix _ _ => 0
+
+/-- The abstraction of `a` in `f`, when the sharing applies. A primitive that takes more arguments
+than `f a` gives is left alone: the `let` would separate it from them. -/
 def cseAbs? (f a : LBTerm) : Option LBTerm :=
-  if cseWorth a && occursIn a f then
+  if (cseWorth a && occursIn a f) && decide (spineNeed f ≤ 1) then
     let F := absT a 0 f
     if tEq (subst a 0 F) f then some F else none
   else none

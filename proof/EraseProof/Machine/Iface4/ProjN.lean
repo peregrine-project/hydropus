@@ -146,7 +146,8 @@ theorem exprSpecN_proj {k : Nat} {s : Name} {i : Nat} {b : Lean.Expr}
         rcases hu with rfl | hnz | ⟨-, hnel⟩
         · exact .inl ((RegisterInd.propInductive_iff hG.prog hG.wf hfdP har (.inl rfl)).2 rfl)
         · exact .inr ⟨nn, u, har, hnz⟩
-        · exact absurd (.inr ⟨_, _, hctors1, hcd, by omega⟩) hnel
+        · exact absurd ⟨.inr ⟨_, hctors1⟩, _, by rw [hctors1]; exact List.mem_singleton_self _, _, hcd,
+            by omega⟩ hnel
       have hind : ErasesInd E B (evalEnvOf view cfg decls) st₃.gdecls s :=
         StateLemmas.ErasesInd.ext hx₂ (hok₁.inductives s rr (hname ▸ hreg₁)).2.1
       dsimp only

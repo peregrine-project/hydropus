@@ -1,5 +1,6 @@
 import EraseProof.Bridge.WkEnv
 import EraseProof.Machine.Iface6.EnvFacts
+import EraseProof.Machine.Iface6.Reach
 
 /-!
 # The table entry of an emitted constant
@@ -25,7 +26,8 @@ open Metalean (Defeq TypeEq IsType CtxWF EnvWF)
 
 namespace EraseProof.Machine.Iface6
 
-open EraseProof.Machine EraseProof.Machine.Trav.M
+open EraseProof.Machine EraseProof.Machine.Iface4 EraseProof.Machine.Trav.M
+open LcnfProof.PassB.N (natOpOf)
 
 section
 variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P : List ConstantInfo}
@@ -101,28 +103,28 @@ theorem hnx_succ {decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConf
 none. -/
 theorem hnx_of {decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConfig}
     (hG : CoreEnvM E B P decls view cfg) (hNv : NatEnvM E B)
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨ c = ``Nat.rec) →
+    (hnx : ∀ c, (c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨ c = ``Nat.rec) →
       ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
         (ci.value? (allowOpaque := true) = none ∨ axiomatized view cfg ci = true)) :
-    ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
         (ci.value? (allowOpaque := true) = none ∨ axiomatized view cfg ci = true) := by
   intro c hc ci hci hem
-  rcases hc with rfl | rfl | rfl | rfl | rfl
-  · exact hnx _ (.inl rfl) ci hci hem
+  rcases hc with rfl | rfl | rfl | rfl
   · exact absurd hem (hnx_succ hG hNv ci hci)
+  · exact hnx _ (.inl rfl) ci hci hem
   · exact hnx _ (.inr (.inl rfl)) ci hci hem
-  · exact hnx _ (.inr (.inr (.inl rfl))) ci hci hem
-  · exact hnx _ (.inr (.inr (.inr rfl))) ci hci hem
+  · exact hnx _ (.inr (.inr rfl)) ci hci hem
 
-/-- **The premise `hall` from its inductive case**: a non-inductive declaration of the program is
-its own block (`ProgEnv.all_single`). Counterpart: none. -/
+/-- **The premise `hall` from its inductive case**: a declaration without a value is its own block, and a
+realised operation with a value is axiomatized (`RealisedAxV`), which only a block of one member is.
+Counterpart: none. -/
 theorem hall_of {decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConfig}
-    (hG : CoreEnvM E B P decls view cfg)
+    (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ iv, findConst decls d = some (.inductInfo iv) → iv.all.length = 1) :
     ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
@@ -131,10 +133,30 @@ theorem hall_of {decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConfi
   by_cases hk : ∃ iv, ci = .inductInfo iv
   · obtain ⟨iv, rfl⟩ := hk
     exact hall d hd h1 h2 iv hc
-  · have hcP := SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hc
-    have hmem := (findDecl_eq_some hcP).1
-    rw [ProgEnv.all_single hG.prog hmem fun iv h => hk ⟨iv, h⟩]
-    rfl
+  · obtain ⟨hcm, hcn⟩ := findDecl_eq_some (l := decls) hc
+    cases hv : ci.value? (allowOpaque := true) with
+    | none =>
+      cases ci with
+      | defnInfo _ | thmInfo _ | opaqueInfo _ => cases hv
+      | inductInfo iv => exact absurd ⟨iv, rfl⟩ hk
+      | axiomInfo _ | quotInfo _ | ctorInfo _ | recInfo _ => rfl
+    | some v =>
+      have hop := natOpOf_natIntX
+      simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hop
+      obtain ⟨o1, o2, o3, o4, o5, o6⟩ := hop
+      have ho : (natOpOf (toKername ci.name)).isSome = true := by
+        rw [hcn]
+        rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        · exact o1
+        · exact o2
+        · exact o3
+        · exact o4
+        · exact o5
+        · exact o6
+        · exact absurd rfl h2
+      have hax := hrax ci hcm ho (by rw [hv]; rfl)
+      simp only [axiomatized, Bool.and_eq_true, beq_iff_eq] at hax
+      exact hax.1.1
 
 /-- **The premise `hNR` without its name conjunct**, which the lookup gives (`findDecl_eq_some`).
 Counterpart: none. -/

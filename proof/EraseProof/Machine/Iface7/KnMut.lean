@@ -23,7 +23,7 @@ open Pipeline.Spec
 
 namespace EraseProof.Machine.Iface7
 
-open EraseProof.Machine EraseProof.Machine.Iface6
+open EraseProof.Machine EraseProof.Machine.Iface4 EraseProof.Machine.Iface6
 
 /-- **A declaration of the closure that emits a constant is no block name** (`BlockNamesInj`).
 Counterpart: none. -/
@@ -37,13 +37,23 @@ theorem knNotBlock_of_emits {σ : EvalEnv} (hbn : BlockNamesInj σ.decls) {ci : 
 `MR common/theories/EnvironmentTyping.v`). -/
 theorem InvIn.addAxiomE {pc : PureCtx} {C : TravCtx → Prop} {σ : EvalEnv}
     (hinj : KernameInj σ.decls) (hbn : BlockNamesInj σ.decls) {c : Name} {ci : ConstantInfo}
-    (hc : findDecl σ.decls c = some ci) (he : EmitsConst ci = true) :
+    (hc : findDecl σ.decls c = some ci) (he : EmitsConst ci = true) (hal : RegAlone σ c) :
     InvIn pc C (KnI σ) (Erasure.addAxiom (m := PureM) c) := by
   have hmem := (findDecl_eq_some hc).1
   have hn : ci.name = c := (findDecl_eq_some hc).2
   have hnb := knNotBlock_of_emits hbn hmem he
   rw [hn] at hnb
-  exact InvIn.addAxiom hinj (by rw [hc]; rfl) hnb
+  exact InvIn.addAxiom hinj (by rw [hc]; rfl) hnb hal
+
+/-- A constant that takes the axiom branch of `visitMutual` is alone in its block. -/
+theorem regAlone_of_axBranch {pc : PureCtx} {cfg : ErasureConfig} {σ : EvalEnv} (hdecls : pc.decls = σ.decls)
+    {c : Name} (hax : AxBranch pc cfg c) : RegAlone σ c := by
+  refine .inr (.inr fun d hd => ?_)
+  have := (hax (TravFrame.declView pc.view cfg (.defnInfo d)) ⟨0⟩ ⟨0⟩ (by
+    show Except.ok ((findConst pc.decls c).map (TravFrame.declView pc.view cfg), _) = _
+    rw [hdecls, show findConst σ.decls c = findDecl σ.decls c from rfl, hd]
+    rfl)).1
+  rwa [(TravFrame.declView_name_all pc.view cfg _).2] at this
 
 /-- **`visitMutual` at a constant that takes the axiom branch keeps `KnI`**, for a declaration of
 the closure that emits a constant (with `InvIn.addAxiomE` at the end). Counterpart: `fresh_global` (MetaRocq,
@@ -51,9 +61,9 @@ the closure that emits a constant (with `InvIn.addAxiomE` at the end). Counterpa
 theorem InvIn.visitMutual_axiom {pc : PureCtx} {cfg : ErasureConfig} {σ : EvalEnv}
     (hinj : KernameInj σ.decls) (hbn : BlockNamesInj σ.decls) {fuel : Nat} {name : Name}
     (hax : AxBranch pc cfg name) {ci₀ : ConstantInfo} (hc : findDecl σ.decls name = some ci₀)
-    (he : EmitsConst ci₀ = true) :
+    (he : EmitsConst ci₀ = true) (hal : RegAlone σ name) :
     InvIn pc (fun tc => tc.config = cfg) (KnI σ) (Erasure.visitMutual (m := PureM) (fuel + 1) name) := by
-  have hadd := InvIn.addAxiomE (pc := pc) (C := fun tc => tc.config = cfg) hinj hbn hc he
+  have hadd := InvIn.addAxiomE (pc := pc) (C := fun tc => tc.config = cfg) hinj hbn hc he hal
   rw [Erasure.visitMutual]
   refine InvIn.read_bind fun tc hC => ?_
   dsimp only

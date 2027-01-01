@@ -120,13 +120,110 @@ theorem Den.var {ρ : IEnv} {s : Sa} {v : IVal} {x : FVarId} (h : Den ρ s v) (h
   · cases hx; simp only [Den] at h; exact ofOption_eq_ok h
   · cases hx
 
+/-! ## The value of a `let` -/
+
+/-- The `let` value `e` has the value `v`. -/
+def TL (P : IProg) (ρ : IEnv) (e : LetValue .impure) (v : IVal) : Prop := ∃ m, evalLet P m ρ e = .ok v
+
+theorem mapM_ext {ρ ρ' : IEnv} (h : Ext ρ ρ') : ∀ {as : List Ar} {vs : List IVal}, as.mapM (argVal ρ) = .ok vs →
+    as.mapM (argVal ρ') = .ok vs
+  | [], _, hv => hv
+  | a :: as, vs, hv => by
+    rw [List.mapM_cons] at hv ⊢
+    obtain ⟨v, h1, h2⟩ := bind_eq_ok.mp hv
+    obtain ⟨ws, h3, h4⟩ := bind_eq_ok.mp h2
+    rw [argVal_ext h h1, mapM_ext h h3]
+    exact h4
+
+theorem TL.ext {P : IProg} {ρ ρ' : IEnv} (h : Ext ρ ρ') {e : LetValue .impure} {v : IVal} (hv : TL P ρ e v) : TL P ρ' e v := by
+  obtain ⟨m, hv⟩ := hv
+  refine ⟨m, ?_⟩
+  have hs : ∀ x k, scalarAt (ρ.find? x) k = .ok v → scalarAt (ρ'.find? x) k = .ok v := by
+    intro x k hk
+    cases hx : ρ.find? x with
+    | none => rw [hx] at hk; cases hk
+    | some u => rw [hx] at hk; rw [h _ _ hx]; exact hk
+  cases m with
+  | zero => simp only [evalLet] at hv; cases hv
+  | succ m =>
+  cases e with
+  | lit l => simpa only [evalLet] using hv
+  | erased => simpa only [evalLet] using hv
+  | ctor i as _ =>
+    simp only [evalLet, argVals] at hv ⊢
+    obtain ⟨vs, h1, h2⟩ := bind_eq_ok.mp hv
+    rw [mapM_ext h h1]; exact h2
+  | oproj i x _ =>
+    simp only [evalLet] at hv ⊢
+    cases hx : ρ.find? x with
+    | none => rw [hx] at hv; cases hv
+    | some u => rw [hx] at hv; rw [h _ _ hx]; exact hv
+  | uproj i x _ => simp only [evalLet] at hv ⊢; exact hs _ _ hv
+  | sproj k o x _ => simp only [evalLet] at hv ⊢; exact hs _ _ hv
+  | fap f as _ =>
+    simp only [evalLet, argVals] at hv ⊢
+    obtain ⟨vs, h1, h2⟩ := bind_eq_ok.mp hv
+    rw [mapM_ext h h1]; exact h2
+  | pap f as _ =>
+    simp only [evalLet, argVals] at hv ⊢
+    obtain ⟨vs, h1, h2⟩ := bind_eq_ok.mp hv
+    rw [mapM_ext h h1]; exact h2
+  | fvar x as =>
+    simp only [evalLet, argVals] at hv ⊢
+    obtain ⟨vs, h1, h2⟩ := bind_eq_ok.mp hv
+    rw [mapM_ext h h1]
+    cases hx : ρ.find? x with
+    | none => rw [hx] at h2; cases h2
+    | some u => rw [hx] at h2; rw [h _ _ hx]; exact h2
+  | _ => simp only [evalLet] at hv; cases hv
+
+/-- A `let` value has one value: a call that has returned returns the same again. -/
+theorem TL.det {P : IProg} {ρ : IEnv} {e : LetValue .impure} {v w : IVal} (h : TL P ρ e v) (h' : TL P ρ e w) : v = w := by
+  obtain ⟨m, h⟩ := h
+  obtain ⟨m', h'⟩ := h'
+  have h1 := evalLet_mono h (Nat.le_max_left m m')
+  rw [evalLet_mono h' (Nat.le_max_right m m')] at h1
+  cases h1; rfl
+
 /-! ## Environments and facts -/
 
 /-- `σ` is right for the source environment `ρ`. -/
 def SOK (ρ' : IEnv) (σ : Sub) (ρ : IEnv) : Prop := ∀ x v, ρ.find? x = some v → Den ρ' (σ.get x) v
 
-/-- The facts are about variables that are bound, and true. -/
-def KOK (ρ' : IEnv) (K : Facts) : Prop := ∀ x s, factOf K x = some s → ∃ v, ρ'.find? x = some v ∧ Den ρ' s v
+/-- The facts are about variables that are bound, and true: what is known of the value, and that the `let` value has it in the source program `P`.
+The arguments of that `let` value are variables of the target environment `ρ'`. -/
+def KOK (P : IProg) (ρ' : IEnv) (K : Facts) : Prop :=
+  ∀ q ∈ K, ∃ v, ρ'.find? q.1 = some v ∧ Den ρ' q.2.1 v ∧ TL P ρ' q.2.2 v
+
+theorem factOf_mem {x : FVarId} {s : Sa} : ∀ {K : Facts}, factOf K x = some s → ∃ e, (x, s, e) ∈ K
+  | [], h => by simp [factOf] at h
+  | (y, t, e) :: K, h => by
+    simp only [factOf] at h
+    split at h
+    · rename_i hy
+      have hy := eq_of_beq hy
+      subst hy; cases h; exact ⟨e, by simp⟩
+    · obtain ⟨e', h⟩ := factOf_mem h; exact ⟨e', by simp [h]⟩
+
+theorem eqVar_mem {p : LetValue .impure → Bool} {y : FVarId} : ∀ {K : Facts}, eqVar K p = some y → ∃ s e, (y, s, e) ∈ K ∧ p e = true
+  | [], h => by simp [eqVar] at h
+  | (x, t, e) :: K, h => by
+    simp only [eqVar] at h
+    split at h
+    · rename_i hp; cases h; exact ⟨t, e, by simp, hp⟩
+    · obtain ⟨s', e', h, hp⟩ := eqVar_mem h; exact ⟨s', e', by simp [h], hp⟩
+
+variable {P : IProg}
+
+/-- **A value that the target has computed before.** If every `let` value with the property `p` has the value `v` in the source, then the variable
+that `eqVar` finds has the value `v`. -/
+theorem KOK.eqVar {ρ' : IEnv} {K : Facts} (hK : KOK P ρ' K) {p : LetValue .impure → Bool} {y : FVarId} {v : IVal}
+    (h : Hyd.eqVar K p = some y) (hp : ∀ e, p e = true → TL P ρ' e v) : Den ρ' (.ar (.fvar y)) v := by
+  obtain ⟨s, e, hm, he⟩ := eqVar_mem h
+  obtain ⟨u, h1, -, h3⟩ := hK _ hm
+  cases h3.det (hp e he)
+  simp only [Den, argVal]
+  exact ofOption_some h1
 
 theorem SOK.nil (ρ' : IEnv) (σ : Sub) : SOK ρ' σ [] := fun _ _ h => by simp [IEnv.find?] at h
 
@@ -143,31 +240,29 @@ theorem SOK.cons {ρ' ρ : IEnv} {σ : Sub} (h : SOK ρ' σ ρ) {x : FVarId} {s 
   · rw [find?_cons_ne e] at hy
     simpa [Sub.get, e] using h y w hy
 
-theorem KOK.nil (ρ' : IEnv) : KOK ρ' [] := fun _ _ h => by simp [factOf] at h
+theorem KOK.nil (ρ' : IEnv) : KOK P ρ' [] := fun _ h => by cases h
 
-theorem KOK.ext {ρ' ρ'' : IEnv} {K : Facts} (h : KOK ρ' K) (e : Ext ρ' ρ'') : KOK ρ'' K := by
-  intro x s hx
-  obtain ⟨v, h1, h2⟩ := h x s hx
-  exact ⟨v, e _ _ h1, Den.ext e _ _ h2⟩
+theorem KOK.ext {ρ' ρ'' : IEnv} {K : Facts} (h : KOK P ρ' K) (e : Ext ρ' ρ'') : KOK P ρ'' K := by
+  intro q hq
+  obtain ⟨v, h1, h2, h3⟩ := h q hq
+  exact ⟨v, e _ _ h1, Den.ext e _ _ h2, h3.ext e⟩
 
-theorem KOK.cons {ρ' : IEnv} {K : Facts} (h : KOK ρ' K) {y : FVarId} {s : Sa} {v : IVal} (hy : ρ'.find? y = some v)
-    (hs : Den ρ' s v) : KOK ρ' ((y, s) :: K) := by
-  intro x t hx
-  simp only [factOf] at hx
-  split at hx
-  · rename_i e
-    have e := eq_of_beq e
-    subst e; cases hx; exact ⟨v, hy, hs⟩
-  · exact h x t hx
+theorem KOK.cons {ρ' : IEnv} {K : Facts} (h : KOK P ρ' K) {y : FVarId} {s : Sa} {e : LetValue .impure} {v : IVal}
+    (hy : ρ'.find? y = some v) (hs : Den ρ' s v) (he : TL P ρ' e v) : KOK P ρ' ((y, s, e) :: K) := by
+  intro q hq
+  rcases List.mem_cons.mp hq with rfl | hq
+  · exact ⟨v, hy, hs, he⟩
+  · exact h q hq
 
-theorem Den.res {ρ' : IEnv} {K : Facts} {s : Sa} {v : IVal} (h : Den ρ' s v) (hK : KOK ρ' K) : Den ρ' (res K s) v := by
+theorem Den.res {ρ' : IEnv} {K : Facts} {s : Sa} {v : IVal} (h : Den ρ' s v) (hK : KOK P ρ' K) : Den ρ' (res K s) v := by
   unfold Hyd.res
   split
   · rename_i x
     cases e : factOf K x with
     | none => exact h
     | some t =>
-      obtain ⟨u, h1, h2⟩ := hK x t e
+      obtain ⟨e', hm⟩ := factOf_mem e
+      obtain ⟨u, h1, h2, -⟩ := hK _ hm
       have := Den.var h rfl
       rw [h1] at this; cases this
       exact h2
@@ -257,7 +352,7 @@ theorem ciEq_ok {i i' : CtorInfo} (h : ciEq i i' = true) : i = i' := by
   subst h1 h2 h3 h4 h5
   rfl
 
-theorem cstArgs_ok {ρ' : IEnv} {K : Facts} (hK : KOK ρ' K) : ∀ {ss : List Sa} {ws vs : List IVal},
+theorem cstArgs_ok {ρ' : IEnv} {K : Facts} (hK : KOK P ρ' K) : ∀ {ss : List Sa} {ws vs : List IVal},
     cstArgs K ss = some ws → DenL ρ' ss vs → vs = ws
   | [], _, [], h, _ => by cases h; rfl
   | [], _, _ :: _, _, hd => by simp only [DenL] at hd
@@ -280,9 +375,6 @@ theorem cstArgs_ok {ρ' : IEnv} {K : Facts} (hK : KOK ρ' K) : ∀ {ss : List Sa
 
 /-- `c` returns `w`. -/
 def T (P : IProg) (ρ : IEnv) (c : Cd) (w : IVal) : Prop := ∃ m, evalCode P m ρ c = .ok w
-
-/-- The `let` value `e` has the value `v`. -/
-def TL (P : IProg) (ρ : IEnv) (e : LetValue .impure) (v : IVal) : Prop := ∃ m, evalLet P m ρ e = .ok v
 
 theorem T.let {P : IProg} {ρ : IEnv} {d : LetDecl .impure} {k : Cd} {v w : IVal} (h1 : TL P ρ d.value v)
     (h2 : T P ((d.fvarId, v) :: ρ) k w) : T P ρ (.let d k) w := by
@@ -336,8 +428,13 @@ def JOK (S U : Nat → IEnv → Cd → Prop) (n : Nat) (ρ' : IEnv) : JS → IEn
       ∃ ρj ps b ρj' ps' b', ρ.find? j = some (.jp ρj ps b) ∧ ρ'.find? j' = some (.jp ρj' ps' b') ∧
         ∀ m, m < n → ∀ vs, ps.length = vs.length → S m (bindParams ρj ps vs) b →
           ps'.length = (sel mask vs).length ∧ U m (bindParams ρj' ps' (sel mask vs)) b'
+  | (j, .push j' mask σ ps b) :: J, ρ => JOK S U n ρ' J ρ ∧
+      ∃ ρj ρj' ps' b' xs r, ρ.find? j = some (.jp ρj ps b) ∧ ρ'.find? j' = some (.jp ρj' ps' b') ∧ SOK ρ' σ ρj ∧
+        splitApp b = some (xs, r) ∧
+        ∀ m, m < n → ∀ vs, (ps ++ xs).length = vs.length → S m (bindParams ρj (ps ++ xs) vs) r →
+          ps'.length = (sel mask vs).length ∧ U m (bindParams ρj' ps' (sel mask vs)) b'
 
-variable {P P' : IProg} {S U : Nat → IEnv → Cd → Prop} {n : Nat} {v w : IVal} {ρ ρ' ρ'' : IEnv}
+variable {P' : IProg} {S U : Nat → IEnv → Cd → Prop} {n : Nat} {v w : IVal} {ρ ρ' ρ'' : IEnv}
 
 theorem JOK.le {n' : Nat} (hn : n' ≤ n) : ∀ {J : JS} {ρ : IEnv}, JOK S U n ρ' J ρ → JOK S U n' ρ' J ρ
   | [], _, _ => by simp only [JOK]
@@ -349,6 +446,10 @@ theorem JOK.le {n' : Nat} (hn : n' ≤ n) : ∀ {J : JS} {ρ : IEnv}, JOK S U n 
     simp only [JOK] at h ⊢
     obtain ⟨h1, ρj, ps, b, ρj', ps', b', h2, h3, h4⟩ := h
     exact ⟨JOK.le hn h1, ρj, ps, b, ρj', ps', b', h2, h3, fun m hm => h4 m (Nat.lt_of_lt_of_le hm hn)⟩
+  | (j, .push j' mask σ ps b) :: J, ρ, h => by
+    simp only [JOK] at h ⊢
+    obtain ⟨h1, ρj, ρj', ps', b', xs, r, h2, h3, h4, h5, h6⟩ := h
+    exact ⟨JOK.le hn h1, ρj, ρj', ps', b', xs, r, h2, h3, h4, h5, fun m hm => h6 m (Nat.lt_of_lt_of_le hm hn)⟩
 
 theorem JOK.ext (e : Ext ρ' ρ'') : ∀ {J : JS} {ρ : IEnv}, JOK S U n ρ' J ρ → JOK S U n ρ'' J ρ
   | [], _, _ => by simp only [JOK]
@@ -360,6 +461,10 @@ theorem JOK.ext (e : Ext ρ' ρ'') : ∀ {J : JS} {ρ : IEnv}, JOK S U n ρ' J �
     simp only [JOK] at h ⊢
     obtain ⟨h1, ρj, ps, b, ρj', ps', b', h2, h3, h4⟩ := h
     exact ⟨JOK.ext e h1, ρj, ps, b, ρj', ps', b', h2, e _ _ h3, h4⟩
+  | (j, .push j' mask σ ps b) :: J, ρ, h => by
+    simp only [JOK] at h ⊢
+    obtain ⟨h1, ρj, ρj', ps', b', xs, r, h2, h3, h4, h5⟩ := h
+    exact ⟨JOK.ext e h1, ρj, ρj', ps', b', xs, r, h2, e _ _ h3, h4.ext e, h5⟩
 
 theorem notKey_cons {j x : FVarId} {e : JE} {J : JS} (h : notKey ((j, e) :: J) x = true) : j ≠ x ∧ notKey J x = true := by
   simp only [notKey, List.all_cons, Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne] at h
@@ -379,6 +484,11 @@ theorem JOK.cons {x : FVarId} {u : IVal} : ∀ {J : JS} {ρ : IEnv}, notKey J x 
     simp only [JOK] at h ⊢
     obtain ⟨h1, ρj, ps, b, ρj', ps', b', h2, h3, h4⟩ := h
     exact ⟨JOK.cons hx2 h1, ρj, ps, b, ρj', ps', b', by rw [find?_cons_ne (Ne.symm hx1)]; exact h2, h3, h4⟩
+  | (j, .push j' mask σ ps b) :: J, ρ, hx, h => by
+    obtain ⟨hx1, hx2⟩ := notKey_cons hx
+    simp only [JOK] at h ⊢
+    obtain ⟨h1, ρj, ρj', ps', b', xs, r, h2, h3⟩ := h
+    exact ⟨JOK.cons hx2 h1, ρj, ρj', ps', b', xs, r, by rw [find?_cons_ne (Ne.symm hx1)]; exact h2, h3⟩
 
 theorem bindParams_cons (ρ : IEnv) (p : FVarId) (ps : List FVarId) (v : IVal) (vs : List IVal) :
     bindParams ρ (p :: ps) (v :: vs) = bindParams ((p, v) :: ρ) ps vs := by
@@ -430,6 +540,53 @@ theorem JOK.out {j j' : FVarId} {mask : List Bool} {Jt : JS} : ∀ {J : JS} {ρ 
       exact hJ.2
     · refine JOK.out h ?_
       cases e <;> (simp only [JOK] at hJ; exact hJ.1)
+
+/-- What `JOK` says of a join point whose first application the target does at the jumps. -/
+theorem JOK.push {j j' : FVarId} {mask : List Bool} {σ : Sub} {ps : List FVarId} {b : Cd} {Jt : JS} : ∀ {J : JS} {ρ : IEnv},
+    findJ J j = some (.push j' mask σ ps b, Jt) → JOK S U n ρ' J ρ →
+    ∃ ρj ρj' ps' b' xs r, ρ.find? j = some (.jp ρj ps b) ∧ ρ'.find? j' = some (.jp ρj' ps' b') ∧ SOK ρ' σ ρj ∧
+        splitApp b = some (xs, r) ∧
+        ∀ m, m < n → ∀ vs, (ps ++ xs).length = vs.length → S m (LcnfProof.Impure.bindParams ρj (ps ++ xs) vs) r →
+          ps'.length = (sel mask vs).length ∧ U m (LcnfProof.Impure.bindParams ρj' ps' (sel mask vs)) b'
+  | [], _, h, _ => by simp [findJ] at h
+  | (i, e) :: J, ρ, h, hJ => by
+    simp only [findJ] at h
+    split at h
+    · rename_i hi
+      have hi := eq_of_beq hi
+      subst hi
+      cases h
+      simp only [JOK] at hJ
+      exact hJ.2
+    · refine JOK.push h ?_
+      cases e <;> (simp only [JOK] at hJ; exact hJ.1)
+
+theorem bindParams_append : ∀ {ps qs : List FVarId} {vs us : List IVal} {ρ : IEnv}, ps.length = vs.length →
+    bindParams ρ (ps ++ qs) (vs ++ us) = bindParams (bindParams ρ ps vs) qs us
+  | [], _, [], _, _, _ => by simp only [List.nil_append, bindParams_nil]
+  | [], _, _ :: _, _, _, h => by simp at h
+  | _ :: _, _, [], _, _, h => by simp at h
+  | p :: ps, qs, v :: vs, us, ρ, h => by
+    simp only [List.cons_append, bindParams_cons]
+    exact bindParams_append (by simpa using h)
+
+theorem bindS_ok : ∀ {ps : List FVarId} {ss : List Sa} {vs : List IVal} {σ : Sub} {ρ ρ' : IEnv}, DenL ρ' ss vs → SOK ρ' σ ρ →
+    SOK ρ' (bindS ps ss σ) (bindParams ρ ps vs)
+  | [], _, _, _, _, _, _, hS => by simp only [bindS, bindParams_nil]; exact hS
+  | _ :: _, [], [], _, _, _, _, hS => by simp only [bindS, bindParams_nil']; exact hS
+  | _ :: _, [], _ :: _, _, _, _, hd, _ => by simp only [DenL] at hd
+  | _ :: _, _ :: _, [], _, _, _, hd, _ => by simp only [DenL] at hd
+  | p :: ps, s :: ss, v :: vs, σ, ρ, ρ', hd, hS => by
+    simp only [DenL] at hd
+    simp only [bindS, bindParams_cons]
+    exact bindS_ok hd.2 (hS.cons hd.1)
+
+theorem DenL.snoc {ρ : IEnv} {s : Sa} {v : IVal} (hv : Den ρ s v) : ∀ {ss : List Sa} {vs : List IVal}, DenL ρ ss vs →
+    DenL ρ (ss ++ [s]) (vs ++ [v])
+  | [], [], _ => by simp only [List.nil_append, DenL]; exact ⟨hv, trivial⟩
+  | _ :: _, _ :: _, h => by simp only [List.cons_append, DenL] at h ⊢; exact ⟨h.1, DenL.snoc hv h.2⟩
+  | [], _ :: _, h => by simp only [DenL] at h
+  | _ :: _, [], h => by simp only [DenL] at h
 
 /-- A jump of the target. -/
 theorem jmpEq_ok {j' : FVarId} {ss : List Sa} {c' : Cd} {ρj' : IEnv} {ps' : List FVarId} {b' : Cd} {vs : List IVal}

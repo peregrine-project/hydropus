@@ -1,4 +1,4 @@
-import EraseProof.Machine.NV.Progs
+import EraseProof.Machine.NV.OpsRoot
 import Middle.FrontProg.Closed.FrontCheck
 import Middle.FrontProg.Closed.InstData
 import Middle.FrontProg.Own.Prog

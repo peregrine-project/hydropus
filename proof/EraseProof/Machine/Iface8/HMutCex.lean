@@ -112,9 +112,9 @@ Counterpart: MetaRocq's `fresh_global` (`MR common/theories/EnvironmentTyping.v`
 theorem InvIn.visitMutual_axiomK {pc : PureCtx} {cfg : ErasureConfig} {σ : EvalEnv}
     (hinj : KernameInj σ.decls) {fuel : Nat} {name : Name}
     (hax : AxBranch pc cfg name) (hc : (findDecl σ.decls name).isSome)
-    (hnb : KnNotBlock σ name) :
+    (hnb : KnNotBlock σ name) (hal : Iface4.RegAlone σ name) :
     InvIn pc (fun tc => tc.config = cfg) (KnI σ) (Erasure.visitMutual (m := PureM) (fuel + 1) name) := by
-  have hadd := InvIn.addAxiom (pc := pc) (C := fun tc => tc.config = cfg) hinj hc hnb
+  have hadd := InvIn.addAxiom (pc := pc) (C := fun tc => tc.config = cfg) hinj hc hnb hal
   rw [Erasure.visitMutual]
   refine InvIn.read_bind fun tc hC => ?_
   dsimp only

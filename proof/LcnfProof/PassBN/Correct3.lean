@@ -46,10 +46,18 @@ theorem sim_evalEnv {R : List Kername} (H : CodeHyp lenv P) (HK : ConstCode lenv
     sim_caseBox H (sim_evalEnv H HK HL HF hd) hp hb (sim_evalEnv H HK HL HF hf)
   | _, _, _, .projCon hd hc hlen hv => sim_projCon H (sim_evalEnv H HK HL HF hd) hc hlen hv
   | _, _, _, .projBox hd hp => sim_projBox H (sim_evalEnv H HK HL HF hd) hp
-  | _, _, _, .natOp1 hl hop har ha hx hok =>
-    sim_natOp1 H hl hop har (sim_evalEnv H HK HL HF ha) hx hok
-  | _, _, _, .natOp2 hl hop har ha hx hb hy hok =>
-    sim_natOp2 H hl hop har (sim_evalEnv H HK HL HF ha) hx (sim_evalEnv H HK HL HF hb) hy hok
+  | _, _, _, .natOp hs ha hx har hok =>
+    sim_natOp H hs (sim_natArgs H HK HL HF hs) (sim_evalEnv H HK HL HF ha) hx har hok
+
+/-- **Simulation of `NatArgs`.** -/
+theorem sim_natArgs {R : List Kername} (H : CodeHyp lenv P) (HK : ConstCode lenv P O R)
+    (HL : ∀ f n b, O f = some (.lam n b) → LamCode lenv P O R f n b)
+    (HF : ∀ f n mfix i, O f = some (.fix n mfix i) → CalleeSim lenv P O f (.fix n mfix i)) :
+    ∀ {ρ : List EVal} {t : LBTerm} {op : AsmNat.NatOp} {xs : List Nat},
+      NatArgs lenv ρ t op xs → ArgsSim lenv P O R ρ t xs
+  | _, _, _, _, .head _ _ => sim_argsHead
+  | _, _, _, _, .arg hs ha hx =>
+    sim_argsArg H (sim_natArgs H HK HL HF hs) (sim_evalEnv H HK HL HF ha) hx
 
 /-- **Simulation of `ApplyV`.** -/
 theorem sim_applyV {R : List Kername} (H : CodeHyp lenv P) (HK : ConstCode lenv P O R)

@@ -10,7 +10,7 @@ the inductive `Bool`). Two compositions of the kernel front to λpure:
 
 * `pipelineKD H n₀ : PassI LeanMNP PureN` is
 
-  `k1PassMD H ≫ m4Pass n₀ ≫ guardPass ≫ passBPass3S ≫ chainGuard ≫ purePassC3`
+  `k1PassMD H ≫ boxPass n₀ ≫ guardPass ≫ passBPass3S ≫ chainGuard ≫ purePassC3`
 
   with `H : K1_front_statementD` (the front statement over `frontMD`, source language
   `LeanMNP`); its precondition is `K1Pre`.
@@ -26,7 +26,7 @@ postcondition strengthened to `PassBPost3`, the precondition of `chainGuard`.
 |---|---|---|
 | `k1PassMD H` | `FrontHyp ∧ nat = .machine ∧ MachineSrc ∧ CollectMHyp` | `WfLB` |
 | `k1PassD H` | the same `∧ CasesShapeOK` | `WfLB` |
-| `m4Pass n₀` (M1–M9) | `WfLB` | `WfLB` |
+| `boxPass n₀` (`unrecProg`, M1–M9) | `WfLB` | `WfLB` |
 | `guardPass` | `WfLB` | `WfLBE3` |
 | `passBPass3S` (B) | `WfLBE3` | `PassBPost3` |
 | `chainGuard` | `PassBPost3` | `PureChainPre3` |
@@ -51,11 +51,11 @@ namespace Middle.ComposeK
 /-! ## The side conditions at K1 -/
 
 theorem k1D_m4_side (H : EraseProof.Machine.K1_front_statementD) (n₀ : Nat) :
-    ∀ q, (EraseProof.Machine.k1PassMD H).post q → (Middle.LBoxWf.m4Pass n₀).pre q :=
+    ∀ q, (EraseProof.Machine.k1PassMD H).post q → (Middle.Unrec.boxPass n₀).pre q :=
   fun _ h => h
 
 theorem k1C_m4_side (H : K1_frontM_statement) (n₀ : Nat) :
-    ∀ q, (k1PassD H).post q → (Middle.LBoxWf.m4Pass n₀).pre q :=
+    ∀ q, (k1PassD H).post q → (Middle.Unrec.boxPass n₀).pre q :=
   fun _ h => h
 
 /-- **`K1_front_statementD` gives the front statement with `CasesShapeOK` in the precondition**
@@ -69,7 +69,7 @@ theorem K1_frontM_of_D (H : EraseProof.Machine.K1_front_statementD) : K1_frontM_
 (`k1PassMD`), the λ□ passes M1–M9, the guard of `WfLBE3`, pass B, the chain guard, P1–P5.
 Counterpart: `correct_rel_compose` (`LambdaANF/toplevel_theorems.v:901`). -/
 def pipelineKD (H : EraseProof.Machine.K1_front_statementD) (n₀ : Nat) : PassI LeanMNP PureN :=
-  (((((EraseProof.Machine.k1PassMD H).comp (Middle.LBoxWf.m4Pass n₀) (k1D_m4_side H n₀)).comp
+  (((((EraseProof.Machine.k1PassMD H).comp (Middle.Unrec.boxPass n₀) (k1D_m4_side H n₀)).comp
     LcnfProof.PassB.N.WfB.guardPass (m4_guard_side n₀)).comp passBPass3S guard_passB_side).comp
     chainGuard passB_chainGuard_side).comp purePassC3 chainGuard_pure_side
 
@@ -105,7 +105,7 @@ theorem pipelineKD_correct (H : EraseProof.Machine.K1_front_statementD) (n₀ : 
 /-- **The kernel front's pipeline from the K1 pass `k1PassD`** (precondition with
 `CasesShapeOK`). Counterpart: `correct_rel_compose` (`LambdaANF/toplevel_theorems.v:901`). -/
 def pipelineKC (H : K1_frontM_statement) (n₀ : Nat) : PassI LeanMN PureN :=
-  ((((((k1PassD H).comp (Middle.LBoxWf.m4Pass n₀) (k1C_m4_side H n₀)).comp
+  ((((((k1PassD H).comp (Middle.Unrec.boxPass n₀) (k1C_m4_side H n₀)).comp
     LcnfProof.PassB.N.WfB.guardPass (m4_guard_side n₀)).comp passBPass3S guard_passB_side).comp
     chainGuard passB_chainGuard_side).comp purePassC3 chainGuard_pure_side)
 
@@ -138,13 +138,13 @@ theorem pipelineKC_correct (H : K1_frontM_statement) (n₀ : Nat)
 /-! ## The composition over the K1 pass for source language `LeanMNP` -/
 
 theorem k1CP_m4_side (H : K1_frontM_statementP) (n₀ : Nat) :
-    ∀ q, (k1PassDP H).post q → (Middle.LBoxWf.m4Pass n₀).pre q :=
+    ∀ q, (k1PassDP H).post q → (Middle.Unrec.boxPass n₀).pre q :=
   fun _ h => h
 
 /-- **`pipelineKC` over `LeanMNP`** (`SrcEvalM`): the chain from the K1 pass of `H`. Counterpart:
 `correct_rel_compose` (`LambdaANF/toplevel_theorems.v:901`). -/
 def pipelineKCP (H : K1_frontM_statementP) (n₀ : Nat) : PassI LeanMNP PureN :=
-  ((((((k1PassDP H).comp (Middle.LBoxWf.m4Pass n₀) (k1CP_m4_side H n₀)).comp
+  ((((((k1PassDP H).comp (Middle.Unrec.boxPass n₀) (k1CP_m4_side H n₀)).comp
     LcnfProof.PassB.N.WfB.guardPass (m4_guard_side n₀)).comp passBPass3S guard_passB_side).comp
     chainGuard passB_chainGuard_side).comp purePassC3 chainGuard_pure_side)
 

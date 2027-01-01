@@ -66,7 +66,8 @@ theorem visitMutualN_value (hG : CoreEnvM E B P decls view cfg) (hinj : KernameI
     | _ => rfl
   have hall : ci.all.length = 1 := by
     cases hv : ci.value? (allowOpaque := true) with
-    | some v => rw [(NonRec.ProgEnv.scoped hG.prog hmP hv).1]; rfl
+    | some v =>
+      rw [(NonRec.ProgEnv.scoped hG.prog hmP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv).1]; rfl
     | none =>
       rcases hem with hem | ⟨q, rfl, -⟩
       · cases ci <;> simp_all [ConstantInfo.value?, EmitsConst, ConstantInfo.all]
@@ -80,7 +81,7 @@ theorem visitMutualN_value (hG : CoreEnvM E B P decls view cfg) (hinj : KernameI
         ps.next ≤ ps'.next ∧ ∃ kn, st'.constants[c]? = some kn := by
     intro sd hcd hid hgd hax hrun
     obtain ⟨st'', hrun'', hc'', hok'', hext''⟩ :=
-      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hax
+      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hall hax
     rw [hrun''] at hrun
     cases hrun
     exact ⟨hok'', by rw [← hgd]; exact hext'', Nat.le_refl _,
@@ -165,7 +166,7 @@ theorem visitMutualN_value (hG : CoreEnvM E B P decls view cfg) (hinj : KernameI
       first
         | (simp [axiomatized, hall, hname, hie, hext]; done)
         | (simp [axiomatized, hall, hname, hie, hext]; rfl)
-    have hnr := isRecursiveDecl_false hG.prog hciP hv
+    have hnr := isRecursiveDecl_false hG.prog hciP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv
     have hval : ci.value! (allowOpaque := true) = v := by cases ci <;> cases hv <;> rfl
     have hno : name_occurs (m := PureM) c v = false := by
       rw [name_occurs_eq]
@@ -220,7 +221,7 @@ theorem visitMutualN_value (hG : CoreEnvM E B P decls view cfg) (hinj : KernameI
       unfold ErasesDeclMR
       rw [hv]
       exact .inr (.inl ⟨hax, hpd, t, rfl, her⟩)
-    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hinj hci hnb hnew₂ hcr hd fun b hb => by
+    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hinj hci hnb hnew₂ hcr (.of_eq hci hall) hd fun b hb => by
       cases hb
       refine ⟨hdeps, by simpa using ErasesM.closed htr her.toM, fun x => ?_⟩
       cases hx : hasFVar x t

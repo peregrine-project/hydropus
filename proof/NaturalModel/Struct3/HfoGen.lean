@@ -288,8 +288,7 @@ theorem vdecide_entryE {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ : Si
     · have h := hA.inv hm hi hL hB
       have hw' : Ev ρ (erS Ep (pfL E) Ctx.nil t) vS := by
         rw [erS_eq_erSS2 h.1 Ep hty hfr]
-        show LBEval ρ.fl ρ.lenv _ _
-        rw [hB.fl]
+        rw [hB.plain.ev, hB.fl]
         exact NaturalModel.LBEvalFuel.lbEvalEnv_sound (optEqB_sound hw)
       exact vdecide_asm hm hi hL hB hA A (pfL_ok h.1) hty hfr hu hfo hw'
   · simp at hchk

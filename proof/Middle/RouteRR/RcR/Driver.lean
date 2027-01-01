@@ -6,15 +6,14 @@ import Middle.RouteRR.RcM.Check
 
 `reuseText K ds` is what a driver writes for the kinds `br0`, `brn0`, `brd0`: the text of the emitted module, if the gate
 `rcCheckR0 K ds` holds and VeIR reads the built module from the text (`checkedText`). There is no way to switch the gate
-off. `reuseText_ok`: a text gives every hypothesis of `leanVeirMR_of_front` on the emitter's side except `BudgetR ds`,
-which bounds the run and not the module.
+off. `reuseText_ok`: a text gives every hypothesis of `leanVeirMR_of_front` on the emitter's side.
 -/
 
 open Lean Lean.Compiler.LCNF PureVeir.Compiler PureVeir.Proof.RcRlink
 
 namespace Middle.RouteRR.RcR
 
-open Middle.RouteRR.Rc0 (eV srcDs)
+open Middle.RouteRR.Rc0 (eV)
 open Middle.RouteRR.RcM (VBuilt buildC buildModule checkedText FewFuncs)
 
 /-- The kinds of the driver whose emitter is that of `leanVeirMR_of_front`. -/

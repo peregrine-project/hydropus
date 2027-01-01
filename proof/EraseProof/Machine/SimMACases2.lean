@@ -19,7 +19,7 @@ import EraseProof.Machine.SimMACases
 
 Case lemmas over `SrcEvalMA` and `SubjRedMA` (compare `SimMACases.lean`); the names end in `A`.
 The cases here are `delta`, `ctor`, `projProp`, `quotMk`, `casesLitZero`, `casesProof`, `eta`,
-`deltaRec`, and the kernel operations of arity one and two.
+and `deltaRec`. The kernel operations are in `TableApp.lean`.
 -/
 
 open Lean Erasure EraseProof AsmNat
@@ -341,7 +341,7 @@ theorem simM_deltaRecA (H : MachineEnv E B lps σ lenv) (sr : SubjRedMA E B lps 
         ∃ z, ErasesM E B lps σ .nil List.nil w z ∧ LBEvalS RNatS defaultFlags lenv a' z :=
       fun i a w a' ha hw ha' => harg i a w a' ha hw (forall₂_getElem? hall i a a' ha ha')
         (hdas a' (List.mem_of_getElem? ha'))
-    rcases head_invM H hc hco hrp hhd with ⟨rfl, -⟩ | rfl | ⟨x, b, t₁, rfl, hca, hp, ht₁, hbody, hcl, hfv⟩
+    rcases head_invM H hc hco hhd with ⟨rfl, -⟩ | rfl | ⟨ms, i, rfl, hBk⟩
     · exact absurd rfl hnb
     · -- the λ□ constant: its declaration is the fixpoint, at the definition's level parameters
       generalize hk : toKername c = kn at hdh
@@ -355,31 +355,19 @@ theorem simM_deltaRecA (H : MachineEnv E B lps σ lenv) (sr : SubjRedMA E B lps 
       cases hfd₂
       simp only [ErasesDeclM, ConstantInfo.value?] at hdecl
       rcases hdecl with ⟨hax', -⟩ | ⟨-, hrp', -⟩ |
-        ⟨-, pre', x, b₀, t₀, hrp', hcb, hca, hp, ht₀, hb₀, hcl, hfv⟩
+        ⟨-, pre', ms, i, m, -, hcb, hFB, hi, hm, hb₀, hcl, hfv⟩
       · rw [hax] at hax'; cases hax'
       · rw [hrp] at hrp'; cases hrp'
-      rw [hrp] at hrp'; cases hrp'
       obtain ⟨ls, rfl, hls⟩ := SrcDefeq.trM_const_inv' hB hth
-      obtain ⟨p, hpT⟩ := hp
-      have hnd : d.levelParams.Nodup :=
-        henv.levelParams_nodup (findDecl_eq_some (SrcDefeq.findDecl_sub hsub hc)).1
       have hlu : us.length = d.levelParams.length :=
         RelLevels.TrM.lvlOK henv hE hsub hth _ hc (.inr (.inl ⟨_, rfl⟩))
       have hname : (ConstantInfo.defnInfo d).name = c := (findDecl_eq_some hc).2
-      rw [hname] at hca ht₀ hcb
-      obtain ⟨t₀', rfl⟩ : ∃ t₀' : Metalean.Expr ζ d.levelParams.length 0, t₀' = t₀ := ⟨t₀, rfl⟩
-      have ht₁ : TrM E B lps .nil List.nil (.const c us) (t₀'{ls}) := by
-        have := TrM.instL hls ht₀
-        simpa [MLCtx.instL, Pure.instLevels, ConstantInfo.levelParams, ConstantInfo.toConstantVal,
-          map_param_instLevel hnd hlu] using this
-      have hb₁ := ErasesM.instL_gen H henv hE hsub hls hb₀
-        (RelLevels.TrM.lvlOK henv hE hsub hpT)
-      have hb₁' : ErasesM E B lps σ .nil ([(some x, .vfix (t₀'{ls}))] : MLCtx ζ lps.length 0)
-          (Pure.instLevels d.levelParams us pre) b₀ := hb₁
-      exact unfold_simM H henv hE hsub hc hk0 hco hat hax hrp hpos hca ⟨p, hpT⟩ ht₁ hb₁'
-        hcl hfv (.delta hl hcb (.atom rfl)) (hbody _ hcb) hne hlen' hlen'' harg' hdas ht₃
-        hd₃.right ihb
-    · exact unfold_simM H henv hE hsub hc hk0 hco hat hax hrp hpos hca hp ht₁ hbody hcl hfv (.atom rfl)
+      have hBk := BlockErasesM.instL H henv hE hsub hls hFB hi (hm.trans hname) hb₀ hcl hfv
+        (henv.levelParams_nodup (findDecl_eq_some (SrcDefeq.findDecl_sub hsub hc)).1) hlu
+      refine unfold_simM H henv hE hsub hc hk0 hco hat hax hrp hpos hBk ?_ ?_ hne hlen' hlen'' harg' hdas ht₃ hd₃.right ihb
+      · erw [fixDefs_instL]; exact .delta hl hcb (.atom rfl)
+      · erw [fixDefs_instL]; exact hbody _ hcb
+    · exact unfold_simM H henv hE hsub hc hk0 hco hat hax hrp hpos hBk (.atom rfl)
         hdh hne hlen' hlen'' harg' hdas ht₃ hd₃.right ihb
   · -- `□` after an erasable prefix: the spine is erasable, and so is its value
     have hwhole : ErasableS E B lps .nil List.nil (mkAppN (.const c us) as.toArray) := by
@@ -405,74 +393,5 @@ theorem simM_deltaRecA (H : MachineEnv E B lps σ lenv) (sr : SubjRedMA E B lps 
     exact ⟨z, hz⟩
 
 
-
-/-- **A unary operation of the kernel table** (`SrcEvalMA.kernelOp`, arity 1: `Nat.log2`). -/
-theorem simM_kernelOp1A (H : MachineEnv E B lps σ lenv) (sr : SubjRedMA E B lps σ) (hE : EnvWF E)
-    (hB : BoolDecl σ) {c : Name} {us : List Level} {op : NatOp} {a v : Lean.Expr} {x : Nat}
-    (hk : kernelOp? c = some op) (har : op.ar = 1)
-    (hev : SrcEvalMA σ (SrcConv E B lps) (.app (.const c us) a) v)
-    (hres : resExprA σ c us ([x]) (op.f ([x])) = some v)
-    (iha : SimM E B lps σ lenv a (.lit (.natVal x))) :
-    SimM E B lps σ lenv (.app (.const c us) a) v := by
-  intro t tb he ⟨T, ht⟩ her hdeps
-  have hok := SrcDefeq.nil_ok (E := E) (lps := lps)
-  obtain ⟨c₀, a₀, -, ha₀, rfl, -, ⟨A₁, hA₁⟩⟩ :=
-    TrM.wf_app hE hok (not_specialHead_table H hk rfl) he ht
-  rcases ErasesM.plain_inv (H.table _ _ hk) rfl (findFix_nil (ζ := ζ) (lps := lps)) her with
-    ⟨rfl, hbx⟩ | ⟨g, y', g', a', he'', rfl, hg, ha⟩ | ⟨_, he'', -⟩
-  · exact simM_boxA H sr hev hbx
-  · cases he''
-    cases hdeps with
-    | app hdg hda =>
-    rcases ErasesM.plain_inv (H.table _ _ hk) rfl (findFix_nil (ζ := ζ) (lps := lps)) hg with
-      ⟨rfl, hbx⟩ | ⟨_, _, _, _, he''', -⟩ | ⟨_, -, rfl⟩
-    · exact absurd hbx (H.spineNE c us List.nil op hk (by simp [har]))
-    · cases he'''
-    · obtain ⟨va, -, heva, hnuma⟩ := iha ha₀ ⟨A₁, hA₁⟩ ha hda
-      rw [hnuma x rfl] at heva
-      have hax := deps_table_ax H hk hdg
-      obtain ⟨hv, hnum⟩ := erasesM_res H hB hres
-      exact ⟨_, hv, evalS_kernelOp1 hk har hax heva, hnum⟩
-  · cases he''
-
-/-- **A binary operation of the kernel table** (`SrcEvalMA.kernelOp`, arity 2). -/
-theorem simM_kernelOp2A (H : MachineEnv E B lps σ lenv) (sr : SubjRedMA E B lps σ) (hE : EnvWF E)
-    (hB : BoolDecl σ) {c : Name} {us : List Level} {op : NatOp} {a b v : Lean.Expr} {x y : Nat}
-    (hk : kernelOp? c = some op) (har : op.ar = 2)
-    (hev : SrcEvalMA σ (SrcConv E B lps) (.app (.app (.const c us) a) b) v)
-    (hres : resExprA σ c us ([x, y]) (op.f ([x, y])) = some v)
-    (iha : SimM E B lps σ lenv a (.lit (.natVal x))) (ihb : SimM E B lps σ lenv b (.lit (.natVal y))) :
-    SimM E B lps σ lenv (.app (.app (.const c us) a) b) v := by
-  intro t tb he ⟨T, ht⟩ her hdeps
-  have hok := SrcDefeq.nil_ok (E := E) (lps := lps)
-  obtain ⟨f₀, b₀, hf₀, hb₀, rfl, ⟨F, hF⟩, ⟨B₁, hB₁⟩⟩ :=
-    TrM.wf_app hE hok (not_specialHead_table H hk rfl) he ht
-  obtain ⟨c₀, a₀, -, ha₀, rfl, -, ⟨A₁, hA₁⟩⟩ :=
-    TrM.wf_app hE hok (not_specialHead_table H hk rfl) hf₀ hF
-  rcases ErasesM.plain_inv (H.table _ _ hk) rfl (findFix_nil (ζ := ζ) (lps := lps)) her with
-    ⟨rfl, hbx⟩ | ⟨f, x', f', b', he', rfl, hf, hb⟩ | ⟨_, he', -⟩
-  · exact simM_boxA H sr hev hbx
-  · cases he'
-    cases hdeps with
-    | app hdf hdb =>
-    rcases ErasesM.plain_inv (H.table _ _ hk) rfl (findFix_nil (ζ := ζ) (lps := lps)) hf with
-      ⟨rfl, hbx⟩ | ⟨g, y', g', a', he'', rfl, hg, ha⟩ | ⟨_, he'', -⟩
-    · exact absurd hbx (H.spineNE c us ([a] : List Lean.Expr) op hk (by simp [har]))
-    · cases he''
-      cases hdf with
-      | app hdg hda =>
-      rcases ErasesM.plain_inv (H.table _ _ hk) rfl (findFix_nil (ζ := ζ) (lps := lps)) hg with
-        ⟨rfl, hbx⟩ | ⟨_, _, _, _, he''', -⟩ | ⟨_, -, rfl⟩
-      · exact absurd hbx (H.spineNE c us List.nil op hk (by simp [har]))
-      · cases he'''
-      · obtain ⟨va, -, heva, hnuma⟩ := iha ha₀ ⟨A₁, hA₁⟩ ha hda
-        obtain ⟨vb, -, hevb, hnumb⟩ := ihb hb₀ ⟨B₁, hB₁⟩ hb hdb
-        rw [hnuma x rfl] at heva
-        rw [hnumb y rfl] at hevb
-        have hax := deps_table_ax H hk hdg
-        obtain ⟨hv, hnum⟩ := erasesM_res H hB hres
-        exact ⟨_, hv, evalS_kernelOp2 hk har hax heva hevb, hnum⟩
-    · cases he''
-  · cases he'
 
 end EraseProof.Machine

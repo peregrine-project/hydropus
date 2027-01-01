@@ -67,14 +67,14 @@ def PreCond {ζ : Sigs} (E : Env ζ) (B : Binds ζ) (ci : ConstantInfo) (P₀ : 
       TrM E B ci.levelParams .nil [] pre p ∧ TrM E B ci.levelParams .nil [] ci.type T ∧
       E[.nil] ⊢ p : T
 
-/-- `PreDefsOK` over the suffixes of a list. -/
-def preDefsCheck (k tk : Nat) {ζ : Sigs} (E : Env ζ) (B : Binds ζ) (hE : EnvWF E)
+/-- The pre-definitions of `PreDefsOK` over the suffixes of a list. -/
+def preDefsCheckR (k tk : Nat) {ζ : Sigs} (E : Env ζ) (B : Binds ζ) (hE : EnvWF E)
     (view : EnvView) (cfg : ErasureConfig) :
     (Q : List ConstantInfo) → Except String (PLift (∀ P₁ ci P₀ pre, Q = P₁ ++ ci :: P₀ →
       preDef? view cfg ci = some pre → PreCond E B ci P₀ pre))
   | [] => .ok ⟨fun P₁ _ _ _ h => by cases P₁ <;> cases h⟩
   | ci :: Q =>
-    match preDefsCheck k tk E B hE view cfg Q with
+    match preDefsCheckR k tk E B hE view cfg Q with
     | .error e => .error e
     | .ok ⟨hQ⟩ =>
       have tail : ∀ P₁ ci' P₀ pre, ci :: Q = P₁ ++ ci' :: P₀ → P₁ ≠ [] →
@@ -115,6 +115,17 @@ def preDefsCheck (k tk : Nat) {ζ : Sigs} (E : Env ζ) (B : Binds ζ) (hE : EnvW
         else .error s!"pre-definition of {ci.name}: levels"
         else .error s!"pre-definition of {ci.name}: constants"
 
+/-- `PreDefsOK` over a list: every definition is alone in its block, and the pre-definitions are well formed. -/
+def preDefsCheck (k tk : Nat) {ζ : Sigs} (E : Env ζ) (B : Binds ζ) (hE : EnvWF E)
+    (view : EnvView) (cfg : ErasureConfig) (Q : List ConstantInfo) :
+    Except String (PLift (SingleBlocks Q ∧ ∀ P₁ ci P₀ pre, Q = P₁ ++ ci :: P₀ →
+      preDef? view cfg ci = some pre → PreCond E B ci P₀ pre)) :=
+  if hs : singleBlocksC Q = true then
+    match preDefsCheckR k tk E B hE view cfg Q with
+    | .error e => .error e
+    | .ok ⟨h⟩ => .ok ⟨singleBlocks_of_C hs, h⟩
+  else .error "a block of several functions"
+
 /-- The largest `Nat` literal of a term: its unary translation `natLitM` is that deep, and the
 fuel of `SlowF`'s typing of the main term is raised by five times it (the typing of `natLitM k`
 spends several units of fuel per constructor). -/
@@ -147,9 +158,25 @@ def frontGen (k tk : Nat) (s : FrontSrc) : Except String (FrontOK s) :=
           | .error _ => .error "main term: not typed"
           | .ok ⟨hty⟩ =>
             .ok ⟨⟨s.P, g.ζ, g.E, g.B, s.view, s.cfg, [], s.e, t⟩, rfl, rfl, rfl, rfl, rfl,
-              ⟨g.henv, g.hwf, viewAgrees_of_B hv, fun P₁ ci P₀ pre h hp => hpre P₁ ci P₀ pre h hp,
-                ht, hty⟩⟩
+              ⟨g.henv, g.hwf, viewAgrees_of_B hv,
+                PreDefsOK.toB ⟨hpre.1, fun P₁ ci P₀ pre h hp => hpre.2 P₁ ci P₀ pre h hp⟩ g.henv, ht, hty⟩⟩
     else .error "view: names"
+
+/-- The generator `frontGen` accepts only programs in which every function is alone in its block. -/
+theorem frontGen_single {k tk : Nat} {s : FrontSrc} {r : FrontOK s} (h : frontGen k tk s = .ok r) : SingleBlocks s.P := by
+  unfold frontGen at h
+  split at h
+  · cases h
+  · split at h
+    · split at h
+      · cases h
+      · rename_i hpre _
+        exact hpre.1
+    · cases h
+
+/-- What `frontGen` returns has `FrontHypS`. -/
+theorem frontGen_hypS {k tk : Nat} {s : FrontSrc} {r : FrontOK s} (h : frontGen k tk s = .ok r) : Pipeline.FrontHypS r.1 :=
+  r.2.2.2.2.2.2.toS (by rw [r.2.1]; exact frontGen_single h)
 
 /-- The Boolean check of `FrontHyp`. -/
 def frontHypCheck (k tk : Nat) (s : FrontSrc) : Bool := (frontGen k tk s).toBool

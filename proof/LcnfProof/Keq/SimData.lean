@@ -125,9 +125,8 @@ theorem srcEval_mdata_inv {m : MData} {e v : Expr} (h : SrcEval σ C (.mdata m e
     | exact absurd hE (mkAppN_const_ne (fun _ _ h => by cases h))
 
 /-- The successor of the program computes the successor on every number (as a constructor, or as
-an unbounded builtin). The program of `#erase_lcnf` (`progOfComps`) runs `Nat.succ` as the builtin
-of `natPrims63`, which is stuck at `2 ^ 63`, so it does not satisfy this; the rules of the
-simulation for `Nat.succ` take it as a premise. -/
+a builtin). The program of `#erase_lcnf` (`progOfComps`) runs `Nat.succ` as the builtin
+of `natPrimsS`; the rules of the simulation for `Nat.succ` take this as a premise. -/
 def SuccOK (P : Prog) : Prop := ∀ n, ∃ k, constApp P k ``Nat.succ [.nat n] = .ok (.nat (n + 1))
 
 /-- `Nat.zero`/`Nat.succ` are the constructors of `Nat` in `σ`; `Nat.zero` is a constructor of

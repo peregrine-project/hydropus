@@ -222,10 +222,11 @@ theorem NR.inv_fixSpine {mfix : List (@FixDef LBTerm)} {idx : Nat} :
       rw [headOf_mkApps] at this
       cases this
 
-/-- A realised-axiom spine of the binary side has at least two arguments (the pattern
-`Nat.add m 1` of `NR.succ`). -/
+/-- A realised-axiom spine of the binary side is one of `Nat.add` with at least two arguments (the
+pattern `Nat.add m 1` of `NR.succ`). -/
 theorem NR.inv_axSpine {c : Kername} (hc : RNatS c ≠ none) :
-    ∀ (as : List LBTerm) {v : LBTerm}, NR v (mkApps (.const c) as) → 2 ≤ as.length := by
+    ∀ (as : List LBTerm) {v : LBTerm}, NR v (mkApps (.const c) as) →
+      c = kNat ``Nat.add ∧ 2 ≤ as.length := by
   intro as
   induction as using List.reverseRecOn with
   | nil => intro v h; exact absurd (h.inv_const rfl).2 hc
@@ -233,7 +234,8 @@ theorem NR.inv_axSpine {c : Kername} (hc : RNatS c ≠ none) :
     intro v h
     rw [mkApps_snoc'] at h
     rcases h.inv_app rfl with ⟨pf, pa, rfl, hf, ha⟩ | ⟨pm, mm, -, -, he, -⟩
-    · have := ih hf
+    · obtain ⟨rfl, _⟩ := ih hf
+      refine ⟨rfl, ?_⟩
       simp only [List.length_append, List.length_singleton]
       omega
     · cases init using List.reverseRecOn with
@@ -241,7 +243,7 @@ theorem NR.inv_axSpine {c : Kername} (hc : RNatS c ≠ none) :
       | append_singleton init' b =>
         simp only [List.length_append, List.length_singleton]
         cases init' using List.reverseRecOn with
-        | nil => simp
+        | nil => cases he; simp
         | append_singleton init'' x =>
           rw [mkApps_snoc', mkApps_snoc'] at he
           simp only [LBTerm.app.injEq] at he

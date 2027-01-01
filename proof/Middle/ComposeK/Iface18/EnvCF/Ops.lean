@@ -1,3 +1,4 @@
+import Middle.ComposeK.Iface18.CkptOps
 import Middle.ComposeK.Iface18.EnvCF.Gen4
 
 /-! # The environment of `constFoldMain`: the operations

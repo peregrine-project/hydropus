@@ -34,7 +34,7 @@ variable [RecFlag] {view : EnvView} {cfg : ErasureConfig} {decls : List Constant
 /-- The check of `MutEnvMRA.readQ` at `QW`. -/
 def readQWB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) : Bool :=
   decls.all fun ci => axNameB view cfg decls ci.name ||
-    (fragQWB view cfg decls ci.type && (Iface8.valuesB decls ci).all (fragQWB view cfg decls))
+    (fragQWB view cfg decls ci.type && (Iface8.valuesReadB view cfg decls ci).all (fragQWB view cfg decls))
 
 /-- The check of `MutEnvMRA.preRead` at `QW`. -/
 def preReadWB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) : Bool :=
@@ -52,20 +52,20 @@ def mutEnvWB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) 
 /-- **`MutEnvMRA` at `QW` from the closure facts and the checks**.
 Counterpart: none. -/
 theorem mutEnvMRA_of_WB {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
-    {P : List ConstantInfo} (hinj : KernameInj decls) (hpre : PreDefsOK E B view cfg P)
+    {P : List ConstantInfo} (hinj : KernameInj decls) (hpre : PreDefsB E B view cfg P)
     (h : mutEnvWB view cfg decls = true) :
     Iface8.MutEnvMRA E B P decls view cfg (QW view cfg decls) := by
   simp only [mutEnvWB, Bool.and_eq_true] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   refine ⟨hinj, hpre, Iface8.preConstsA_of_B h1, fun ci hci hn p hp hcs => ?_,
-    fun ci hci hn x hx => ?_⟩
+    fun ci hci hn x hx hrd => ?_⟩
   · have h := List.all_eq_true.1 h2 ci hci
     simp only [axNameB_false hn, Bool.false_or, hp, hcs, Bool.not_true, Bool.and_eq_true] at h
     obtain ⟨⟨⟨ha, hb⟩, hc⟩, hd⟩ := h
     exact ⟨Iface8.constsIn_of_B ha, Iface8.fvarsIn_of_B hb, hc, Iface8.mf_of_B hd⟩
   · have h := List.all_eq_true.1 h3 ci hci
     simp only [axNameB_false hn, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at h
-    rcases Iface8.readExpr_cases hx with rfl | hm
+    rcases Iface8.readExpr_casesP hx hrd with rfl | hm
     · exact h.1
     · exact h.2 x hm
 
@@ -85,7 +85,7 @@ theorem frontCasesQW :
 theorem mutEnvMRA_casesS {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
     {P D : List ConstantInfo}
     (hD : collectDepsMachine NV.casesS.view NV.casesS.cfg NV.casesS.e = .ok D)
-    (hinj : KernameInj D) (hpre : PreDefsOK E B NV.casesS.view NV.casesS.cfg P) :
+    (hinj : KernameInj D) (hpre : PreDefsB E B NV.casesS.view NV.casesS.cfg P) :
     Iface8.MutEnvMRA E B P D NV.casesS.view NV.casesS.cfg (QW NV.casesS.view NV.casesS.cfg D) := by
   have hk := frontCasesQW
   rw [hD] at hk

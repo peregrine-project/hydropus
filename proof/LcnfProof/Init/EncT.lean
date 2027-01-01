@@ -5,9 +5,9 @@ import LcnfProof.Sim.Fragment
 /-!
 # The binary reading of λ□ terms
 
-The LCNF front represents a number by a 63-bit integer `.prim ⟨.primInt, b⟩` (`natTerm`), the
-binary route by `enc n`: the integer itself up to `smallMax = 2 ^ 62 - 1`
-and a closure over 63-bit limbs above. `encT t` replaces every integer of `t` by the encoding of
+The simulation of the LCNF front represents a number by `natTerm`: a 63-bit integer `.prim ⟨.primInt, b⟩`, or `.fix [] n` from `2 ^ 63` on. The
+binary route represents it by `enc n`: the integer itself up to `smallMax = 2 ^ 62 - 1`
+and a closure over 63-bit limbs above. `encT t` replaces every number of `t` by the encoding of
 its value and leaves every other node unchanged. Since `enc n` is closed, `encT` commutes with the
 closed substitution of λ□ (`encT_csubst`), hence with `substl`, `iotaRed` and the unfolding of
 fixpoints (`encT_iotaRed`, `cunfoldFix_encTD`), and it keeps the head shape of an application
@@ -37,7 +37,8 @@ def encT : LBTerm → LBTerm
   | .construct i n args => .construct i n (encTL args)
   | .case ip c brs => .case ip (encT c) (encTB brs)
   | .proj p c => .proj p (encT c)
-  | .fix defs i => .fix (encTD defs) i
+  | .fix [] n => enc n
+  | .fix (d :: ds) i => .fix (encTD (d :: ds)) i
   | .prim ⟨.primInt, b⟩ => enc b.toNat
 /-- `encT` on argument lists. -/
 def encTL : List LBTerm → List LBTerm
@@ -102,9 +103,22 @@ theorem encT_mkApps : ∀ (t : LBTerm) (as : List LBTerm),
     rw [mkApps, encT_mkApps (.app t a) as]
     rfl
 
-theorem encT_natTerm {n : Nat} (h : n < natBound) : encT (natTerm n) = enc n := by
-  simp only [natTerm, encT, BitVec.toNat_ofNat]
-  rw [Nat.mod_eq_of_lt (by simpa [natBound] using h)]
+theorem encT_natTerm (n : Nat) : encT (natTerm n) = enc n := by
+  by_cases h : n < natBound
+  · rw [natTerm_lt h]
+    simp only [encT, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (by simpa [natBound] using h)]
+  · rw [natTerm_ge h, encT]
+
+theorem encT_fix {defs : List (@FixDef LBTerm)} (h : defs ≠ []) (i : Nat) : encT (.fix defs i) = .fix (encTD defs) i := by
+  cases defs with
+  | nil => exact absurd rfl h
+  | cons d ds => rw [encT]
+
+/-- A fixpoint that unfolds is a member of a block that is not empty. -/
+theorem ne_nil_of_cunfoldFix {defs : List (@FixDef LBTerm)} {i n : Nat} {fn : LBTerm} (h : cunfoldFix defs i = some (n, fn)) : defs ≠ [] := by
+  rintro rfl
+  simp [cunfoldFix] at h
 
 /-! ## Substitution -/
 
@@ -163,9 +177,13 @@ theorem encT_csubst (t : LBTerm) : ∀ (b : LBTerm) (k : Nat),
   | .proj p c, k => by
     simp only [csubst, encT]
     rw [encT_csubst t c k]
-  | .fix defs i, k => by
-    simp only [csubst, encT]
-    rw [encTD_csubst t defs (k + defs.length), encTD_length]
+  | .fix [] i, k => by
+    simp only [csubst, csubstD, encT]
+    rw [csubst_enc]
+  | .fix (d :: ds) i, k => by
+    have h := encTD_csubst t (d :: ds) (k + (d :: ds).length)
+    have hn : csubstD t (k + (d :: ds).length) (d :: ds) ≠ [] := by obtain ⟨_, _, _⟩ := d; simp [csubstD]
+    rw [csubst, encT_fix hn, encT_fix (by simp), csubst, encTD_length, h]
   | .prim ⟨.primInt, b⟩, k => by
     simp only [csubst, encT]
     rw [csubst_enc]
@@ -207,8 +225,11 @@ theorem fixSubst_encTD (defs : List (@FixDef LBTerm)) :
     fixSubst (encTD defs) = (fixSubst defs).map encT := by
   simp only [fixSubst, encTD_length, List.map_map]
   apply List.map_congr_left
-  intro i _
-  rfl
+  intro i hi
+  have hd : defs ≠ [] := by
+    rintro rfl
+    simp at hi
+  exact (encT_fix hd i).symm
 
 theorem cunfoldFix_encTD {defs : List (@FixDef LBTerm)} {i n : Nat} {fn : LBTerm}
     (h : cunfoldFix defs i = some (n, fn)) : cunfoldFix (encTD defs) i = some (n, encT fn) := by
@@ -222,13 +243,14 @@ theorem cunfoldFix_encTD {defs : List (@FixDef LBTerm)} {i n : Nat} {fn : LBTerm
 
 /-! ## Shapes -/
 
-theorem encT_headOf : ∀ {t : LBTerm}, isPrimApp t = false → headOf (encT t) = encT (headOf t)
-  | .app f _, h => by
-    simp only [isPrimApp, headOf] at h ⊢
-    exact encT_headOf (t := f) (by simpa [isPrimApp] using h)
-  | .prim ⟨.primInt, _⟩, h => by simp [isPrimApp, headOf] at h
-  | .box, _ | .bvar _, _ | .fvar _, _ | .lambda .., _ | .letIn .., _ | .const _, _
-  | .construct .., _ | .case .., _ | .proj .., _ | .fix .., _ => rfl
+theorem encT_headOf : ∀ {t : LBTerm}, isPrimApp t = false → isFixApp t = false → headOf (encT t) = encT (headOf t)
+  | .app f _, h, h' => by
+    simp only [isPrimApp, isFixApp, headOf] at h h' ⊢
+    exact encT_headOf (t := f) (by simpa [isPrimApp] using h) (by simpa [isFixApp] using h')
+  | .prim ⟨.primInt, _⟩, h, _ => by simp [isPrimApp, headOf] at h
+  | .fix .., _, h => by simp [isFixApp, isFixT, headOf] at h
+  | .box, _, _ | .bvar _, _, _ | .fvar _, _, _ | .lambda .., _, _ | .letIn .., _, _ | .const _, _, _
+  | .construct .., _, _ | .case .., _, _ | .proj .., _, _ => rfl
 
 theorem headOf_not_app : ∀ t : LBTerm, ∀ f a, headOf t ≠ .app f a
   | .app f' _, f, a => headOf_not_app f' f a
@@ -237,60 +259,76 @@ theorem headOf_not_app : ∀ t : LBTerm, ∀ f a, headOf t ≠ .app f a
   | .prim _, _, _ => by simp [headOf]
 
 /-- `encT` keeps the shape tests of the rule `appCong` on a term whose head is not an
-integer, and the head itself (for the realised axioms). -/
-theorem encT_shape {t : LBTerm} (h : isPrimApp t = false) :
+integer or a fixpoint, and the head itself (for the realised axioms). -/
+theorem encT_shape {t : LBTerm} (h : isPrimApp t = false) (h' : isFixApp t = false) :
     isLambdaT (encT t) = isLambdaT t ∧ isFixT (encT t) = isFixT t ∧
       isFixApp (encT t) = isFixApp t ∧ isBoxT (encT t) = isBoxT t ∧
       isConstructApp (encT t) = isConstructApp t ∧ isPrimApp (encT t) = false ∧
       headOf (encT t) = encT (headOf t) := by
-  have hh := encT_headOf h
+  have hh := encT_headOf h h'
   have hp : ∀ p, headOf t ≠ .prim p := by
     intro p hp
     simp [isPrimApp, hp] at h
+  have hf : ∀ ds i, headOf t ≠ .fix ds i := by
+    intro ds i hf
+    simp [isFixApp, isFixT, hf] at h'
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hh⟩
   · cases t with
     | prim p => exact absurd rfl (hp p)
+    | fix ds i => exact absurd rfl (hf ds i)
     | _ => rfl
   · cases t with
     | prim p => exact absurd rfl (hp p)
+    | fix ds i => exact absurd rfl (hf ds i)
     | _ => rfl
   · simp only [isFixApp, hh]
-    generalize hx : headOf t = x at hp
+    generalize hx : headOf t = x at hp hf
     cases x with
     | prim p => exact absurd rfl (hp p)
+    | fix ds i => exact absurd rfl (hf ds i)
     | _ => rfl
   · cases t with
     | prim p => exact absurd rfl (hp p)
+    | fix ds i => exact absurd rfl (hf ds i)
     | _ => rfl
   · simp only [isConstructApp, hh]
-    generalize hx : headOf t = x at hp
+    generalize hx : headOf t = x at hp hf
     cases x with
     | prim p => exact absurd rfl (hp p)
+    | fix ds i => exact absurd rfl (hf ds i)
     | _ => rfl
   · simp only [isPrimApp, hh]
-    generalize hx : headOf t = x at hp
+    generalize hx : headOf t = x at hp hf
     cases x with
     | prim p => exact absurd rfl (hp p)
+    | fix ds i => exact absurd rfl (hf ds i)
     | app f a => exact absurd hx (headOf_not_app t f a)
     | _ => rfl
 
 theorem isRAxApp_encT {R : Realizer} {lenv : GlobalDeclarations} {t : LBTerm}
-    (h : isPrimApp t = false) : isRAxApp R lenv (encT t) = isRAxApp R lenv t := by
+    (h : isPrimApp t = false) (h' : isFixApp t = false) : isRAxApp R lenv (encT t) = isRAxApp R lenv t := by
   unfold isRAxApp
-  rw [(encT_shape h).2.2.2.2.2.2]
+  rw [(encT_shape h h').2.2.2.2.2.2]
   generalize hx : headOf t = x
   have hp : ∀ p, x ≠ .prim p := by
     intro p hp
     subst hp
     simp [isPrimApp, hx] at h
+  have hf : ∀ ds i, x ≠ .fix ds i := by
+    intro ds i hf
+    subst hf
+    simp [isFixApp, isFixT, hx] at h'
   cases x with
   | prim p => exact absurd rfl (hp p)
+  | fix ds i => exact absurd rfl (hf ds i)
   | _ => rfl
 
+/-- An atom is read as an atom, or it is a number. -/
 theorem lbAtom_encT {fl : WcbvFlags} {lenv : GlobalDeclarations} :
-    ∀ {t : LBTerm}, lbAtom fl lenv t = true → lbAtom fl lenv (encT t) = true
-  | .box, h | .lambda .., h | .fix .., h => h
-  | .construct _ _ [], h => h
+    ∀ {t : LBTerm}, lbAtom fl lenv t = true → lbAtom fl lenv (encT t) = true ∨ ∃ n, encT t = enc n
+  | .box, h | .lambda .., h | .fix (_ :: _) _, h => .inl h
+  | .fix [] n, _ => .inr ⟨n, rfl⟩
+  | .construct _ _ [], h => .inl h
   | .construct _ _ (_ :: _), h => by simp [lbAtom] at h
   | .bvar _, h | .fvar _, h | .letIn .., h | .app .., h | .const _, h | .case .., h
   | .proj .., h | .prim _, h => by simp [lbAtom] at h
@@ -298,14 +336,15 @@ theorem lbAtom_encT {fl : WcbvFlags} {lenv : GlobalDeclarations} :
 /-! ## Small integers and the binder `limbs` -/
 
 mutual
-/-- Every 63-bit integer of the term is at most `smallMax`. -/
+/-- Every 63-bit integer of the term is at most `smallMax`, and no fixpoint block is empty (the large numbers of `natTerm`). -/
 def smallLits : LBTerm → Bool
   | .box | .bvar _ | .fvar _ | .const _ => true
   | .lambda _ b | .proj _ b => smallLits b
   | .letIn _ b b' | .app b b' => smallLits b && smallLits b'
   | .construct _ _ args => smallLitsL args
   | .case _ c brs => smallLits c && smallLitsB brs
-  | .fix defs _ => smallLitsD defs
+  | .fix [] _ => false
+  | .fix (d :: ds) _ => smallLitsD (d :: ds)
   | .prim ⟨.primInt, b⟩ => decide (b.toNat ≤ smallMax)
 def smallLitsL : List LBTerm → Bool
   | [] => true
@@ -339,9 +378,10 @@ theorem encT_of_small : ∀ {t : LBTerm}, smallLits t = true → encT t = t
   | .case ip c brs, h => by
     simp only [smallLits, Bool.and_eq_true] at h
     simp only [encT, encT_of_small h.1, encTB_of_small h.2]
-  | .fix defs i, h => by
+  | .fix [] _, h => by simp [smallLits] at h
+  | .fix (d :: ds) i, h => by
     simp only [smallLits] at h
-    simp only [encT, encTD_of_small h]
+    rw [encT, encTD_of_small h]
   | .prim ⟨.primInt, b⟩, h => by
     simp only [smallLits, decide_eq_true_eq] at h
     simp only [encT]

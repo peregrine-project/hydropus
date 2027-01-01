@@ -1,5 +1,6 @@
 import EraseProof.Core.Route6.Card3R
 import EraseProof.Machine.Iface12.HookT
+import EraseProof.Machine.Iface17.RecHookB
 
 /-!
 # The typing premise at a constructor with a recursive field before an ordinary one
@@ -20,6 +21,8 @@ constructor without fields (`Nat`, `Bool`, a colour):
 * `recHookB`, `hookT_of_R6B`: **the check of `HookT`** on a closure: every recursor other than `Nat.rec` is
   in `RecSimple` or passes `route6B`.
 
+The functions `nullTyB`, `route6B`, `route6AtB` and `recHookB` are in `RecHookB.lean`.
+
 Not covered: a field whose type is a parameter (`Tree α`), a type whose constructors all have fields, an
 indexed family.
 
@@ -36,12 +39,6 @@ open EraseProof.Machine EraseProof.Machine.Trav EraseProof.Machine.Trav.M EraseP
   EraseProof.Machine.Iface11 EraseProof.Machine.Iface12 Middle.Feat.BrecOn
 
 variable {ζ : Metalean.Sigs}
-
-/-- An inductive type without parameters and indices that has a constructor without fields. -/
-def nullTyB {ℓ n : Nat} : Metalean.Expr ζ ℓ n → Bool
-  | .ind (ι := ι) _ s _ _ _ => decide (ι.nparams = 0) && decide (ι.nindices s = 0) &&
-      decide (∃ c : Fin (ι.nctors s), (ι.ctors s c).nfields = 0 ∧ (ι.ctors s c).nrecFields = 0)
-  | _ => false
 
 /-- **A type that passes `nullTyB` is inhabited** in every context, whatever is substituted in it, by its
 constructor without fields. Counterpart: none. -/
@@ -70,12 +67,6 @@ theorem nullTy_inh {E : Metalean.Env ζ} (hE : EnvWF E) {ℓ₀ m : Nat} {T : Me
     exact hx
   · cases h
 
-/-- **The check of `Route6`** on a block of the environment. -/
-def route6B (E : Metalean.Env ζ) {ι : Metalean.IndSig} (η : Head ζ (.inductive ι)) : Bool :=
-  decide (∀ s, ι.nindices s = 0) && decide (∀ t c f, (ι.ctors t c).recursiveArity f = 0) &&
-    decide (∀ s, ∃ c : Fin (ι.nctors s), (ι.ctors s c).nfields = 0 ∧ (ι.ctors s c).nrecFields = 0) &&
-    decide (∀ t c f, nullTyB (((E.get η).block.ctors t c).ordinary f).type = true)
-
 /-- **`route6B` is sound**, the inhabitants of the ordinary fields included. Counterpart: none. -/
 theorem route6_of_B {E : Metalean.Env ζ} (hE : EnvWF E) {ι : Metalean.IndSig}
     {η : Head ζ (.inductive ι)} (h : route6B E η = true) : Route6 E η := by
@@ -85,21 +76,6 @@ theorem route6_of_B {E : Metalean.Env ζ} (hE : EnvWF E) {ι : Metalean.IndSig}
   intro ℓ n Γ s ls l ps ms mins is maj T _ _ t c
   have hx := fun f => nullTy_inh hE (h4 t c f) (Γ := Γ) ls
   exact ⟨fun f => Classical.choose (hx f), fun f => Classical.choose_spec (hx f) _⟩
-
-/-- `route6B` at the block of a recursor of the name table. -/
-def route6AtB (E : Metalean.Env ζ) (B : Binds ζ) (c : Name) : Bool :=
-  match B c with
-  | some (.recr η _ _) => route6B E η
-  | _ => false
-
-/-- **The check of `HookT` on a closure**: every recursor other than `Nat.rec` is in `RecSimple`
-or its block passes `route6B`. Counterpart: none. -/
-def recHookB (view : EnvView) (cfg : ErasureConfig) (E : Metalean.Env ζ) (B : Binds ζ)
-    (decls : List ConstantInfo) : Bool :=
-  decls.all fun ci => match ci with
-    | .recInfo rv => rv.name == ``Nat.rec || recSimpleB view cfg decls rv.name rv ||
-        route6AtB E B rv.name
-    | _ => true
 
 section
 variable {E : Metalean.Env ζ} {B : Binds ζ} {P decls : List ConstantInfo} {view : EnvView}
@@ -132,9 +108,9 @@ theorem rec_args_typedRM (hG : CoreEnvM E B P decls view cfg) {c : Name} {rv : R
   exact ⟨a', hargs i a a' hi ha', htyped a' (List.mem_of_getElem? ha')⟩
 
 /-- **`HookT` from the check `recHookB`** in the environment of a program. Counterpart: none. -/
-theorem hookT_of_R6B (hG : CoreEnvM E B P decls view cfg) (h : recHookB view cfg E B decls = true) :
-    HookT view cfg E B decls := by
-  intro c rv hrv hT1 hRS
+theorem hookT_of_R6B {Q : Lean.Expr → Prop} (hG : CoreEnvM E B P decls view cfg)
+    (h : recHookB view cfg E B decls = true) : HookT view cfg E B decls Q := by
+  intro e c us rv _ _ hrv hT1 hRS
   obtain ⟨hmem, hname⟩ := findDecl_eq_some hrv
   have hc := List.all_eq_true.1 h _ hmem
   simp only [Bool.or_eq_true, beq_iff_eq] at hc

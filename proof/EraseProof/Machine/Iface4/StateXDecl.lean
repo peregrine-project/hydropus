@@ -27,6 +27,7 @@ theorem StateOKMX.empty {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ
   entries _ h := nomatch h
   whole T r h := by simp at h
   closed _ _ _ h := nomatch h
+  blocks := .empty
 
 /-- The four operations of `natAxNames` are not `Nat.rec`. -/
 theorem natAx_ne_rec {n : Name} (hn : n ∈ natAxNames) : n ≠ ``Nat.rec := by
@@ -59,7 +60,7 @@ theorem declare_okX {P : List ConstantInfo} {s u s'}
   have hA : ∀ n ∈ natAxNames, ∀ {s₁ u₁ s₂}, StateOKMX E B σ s₁ →
       RunsP tc pc (ensureAxiom (m := PureM) n) s₁ u₁ s₂ →
       StateOKMX E B σ s₂ ∧ LenvExt s₁.gdecls s₂.gdecls :=
-    fun n hn _ _ _ hok h => ensureAxiom_okX hok hinj (natAx_ne_rec hn) (hax n hn) h
+    fun n hn _ _ _ hok h => ensureAxiom_okX hok hinj (natAx_ne_rec hn) (.inl hn) (hax n hn) h
   unfold declareNatMachineDeps at h
   obtain ⟨ctx, s1, h1, k1⟩ := h.bind
   obtain ⟨rfl, rfl⟩ := h1.read

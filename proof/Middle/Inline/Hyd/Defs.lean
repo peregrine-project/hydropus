@@ -7,7 +7,9 @@ import E2E.NatWrap
 
 * `accept P g prop d`: the proposed form of `d`, if the checker accepts it, else `d` itself.
 * `acceptDs`: one round, for proposals from anywhere.
-* `optDs o ds`: the rounds of `Opt.lean`, each checked; the output has the names, the order and the arities of `ds`. If it fails
+* `optStep o`: the walk of `Opt.lean` with the rules `o`, checked. The rules of the passes: `inlineOpts`, `joinsOpts`, `shrinkOpts`, `cseOpts`.
+* `simplify1`, `simplifyN`, `shareN`, `optSteps`: the passes one after the other, for every function in the place of `optStep`. The list of the compiler (`Pass/List.lean`) has them as passes.
+* `optDs o ds`: the checked optimiser; the output has the names, the order and the arities of `ds`. If it fails
   `wcheck` (the condition of the next stage), the result is `ds`.
 -/
 
@@ -47,18 +49,53 @@ def acceptDs (pr : Prims) (g : Nat) (prop : Name → Option (Decl .impure)) (ds 
     Array (Decl .impure) :=
   ds.map fun d => accept (progP pr ds) (fuelOf g d) (prop d.name) d
 
-/-- The rounds: the proposals of round `i` come from `props i` of the program so far. -/
-def rounds (pr : Prims) (g : Nat) {σ : Type} (prop : σ → Array (Decl .impure) → (Name → Option (Decl .impure)) × σ) :
-    Nat → σ → Array (Decl .impure) → Array (Decl .impure)
-  | 0, _, ds => ds
-  | n + 1, s, ds => let r := prop s ds; rounds pr g prop n r.2 (acceptDs pr g r.1 ds)
+/-! ## The walk with the rules of a pass -/
 
-/-- The proposals of the optimiser. -/
-def proposals (o : Opt.Opts) (root : Name) (pr : Prims) (s : Opt.S) (ds : Array (Decl .impure)) :
-    (Name → Option (Decl .impure)) × Opt.S :=
-  let r := Opt.round o root (progP pr ds) ds s
-  let m : Std.HashMap Name (Decl .impure) := r.1.foldl (fun m d => m.insert d.name d) {}
-  (fun f => m[f]?, r.2)
+/-- The proposals of the walk with the rules `o`, by the names of the functions. -/
+def optTab (o : Opt.Opts) (root : Name) (pr : Prims) (ds : Array (Decl .impure)) : Std.HashMap Name (Decl .impure) :=
+  (Opt.round o root (progP pr ds) ds).foldl (fun m d => m.insert d.name d) {}
+
+/-- **The walk with the rules `o`, checked.** -/
+def optStep (pr : Prims) (root : Name) (o : Opt.Opts) (ds : Array (Decl .impure)) : Array (Decl .impure) :=
+  let T := optTab o root pr ds
+  acceptDs pr fuelG (fun f => T[f]?) ds
+
+/-- The rules of `inline`: small functions, functions with one occurrence, and with `clos` those that only build closures. Both kinds are in one pass, with one table of occurrences: when a pass
+of its own takes the functions with one occurrence, before or after the small ones, more programs become larger. It shares nothing. **Sharing must not
+change what is inlined**: it makes functions smaller, and then a function called at many places can come under the limit `Opts.small`, although a copy of it does the same work as before. -/
+def inlineOpts (o : Opt.Opts) : Opt.Opts := { o with jp1 := false, jps := false, fold := false, cse := false }
+
+/-- The rules of `joins`: join points with several jumps. -/
+def joinsOpts (o : Opt.Opts) : Opt.Opts := { o with inl := false, clos := false, once := false, jp1 := false, fold := false, cse := false }
+
+/-- The rules of `shrink`: join points with one jump, operations on literals. No code is copied, and no function goes into another one. -/
+def shrinkOpts (o : Opt.Opts) : Opt.Opts := { o with inl := false, clos := false, once := false, jps := false, cse := false }
+
+/-- The rules of `cse`: sharing, unused calls of functions that only build objects, join points with one jump, operations on literals. It inlines no call. -/
+def cseOpts (o : Opt.Opts) : Opt.Opts := { o with inl := false, clos := false, once := false, jps := false, unused := true }
+
+/-! ## The passes, one after the other -/
+
+section
+variable (step : Opt.Opts → Array (Decl .impure) → Array (Decl .impure)) (o : Opt.Opts)
+
+/-- `inline`, `joins`, `shrink`. -/
+def simplify1 (ds : Array (Decl .impure)) : Array (Decl .impure) := step (shrinkOpts o) (step (joinsOpts o) (step (inlineOpts o) ds))
+
+/-- `n` rounds of `simplify1` at most; the last one is the first that changes nothing. -/
+def simplifyN (root : Name) : Nat → Array (Decl .impure) → Array (Decl .impure)
+  | 0, ds => ds
+  | n + 1, ds =>
+    let ds' := simplify1 step o ds
+    if Opt.settled root ds ds' then ds' else simplifyN root n ds'
+
+/-- `cse`, and once more after the join points that it has made small enough are copied. -/
+def shareN (ds : Array (Decl .impure)) : Array (Decl .impure) := if o.cse then step (cseOpts o) (step (joinsOpts o) (step (cseOpts o) ds)) else ds
+
+/-- The passes of the optimiser before `selftail`. -/
+def optSteps (root : Name) (ds : Array (Decl .impure)) : Array (Decl .impure) := shareN step o (simplifyN step o root o.rounds ds)
+
+end
 
 /-- The functions with a self tail call return through a join point. -/
 def tailProps (ds : Array (Decl .impure)) : Name → Option (Decl .impure) :=
@@ -67,12 +104,12 @@ def tailProps (ds : Array (Decl .impure)) : Name → Option (Decl .impure) :=
     | none => m) {}
   fun f => m[f]?
 
-/-- The rounds of the optimiser and the step for self tail calls, checked. -/
+/-- The step for self tail calls, checked (the pass `selftail`). -/
+def tailStep (ds : Array (Decl .impure)) : Array (Decl .impure) := acceptDs LcnfProof.PassB.N.natPrimsB fuelG (tailProps ds) ds
+
+/-- The passes of the optimiser on the program itself, and the step for self tail calls, checked. -/
 def optRounds (o : Opt.Opts) (ds : Array (Decl .impure)) : Array (Decl .impure) :=
-  let root := LcnfProof.PassB.mainName
-  let ds' := rounds LcnfProof.PassB.N.natPrimsB fuelG (proposals o root LcnfProof.PassB.N.natPrimsB) o.rounds
-    { grow := 100 + Opt.progSize (Opt.prune root ds) } ds
-  acceptDs LcnfProof.PassB.N.natPrimsB fuelG (tailProps ds') ds'
+  tailStep (optSteps (optStep LcnfProof.PassB.N.natPrimsB LcnfProof.PassB.mainName) o LcnfProof.PassB.mainName ds)
 
 /-- **The checked optimiser.** -/
 def optDs (o : Opt.Opts) (ds : Array (Decl .impure)) : Array (Decl .impure) :=

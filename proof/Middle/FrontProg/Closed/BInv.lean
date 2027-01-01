@@ -84,6 +84,39 @@ theorem NRB.inv_app {v w : LBTerm} {f a : LBTerm} (h : NRB T LM v w) (hw : w = .
   | casesNat => simp [casesM] at hw
   | _ => cases hw
 
+/-- A spine of a realised axiom without a unary implementation is one of `Nat.add` with at least two
+arguments (the pattern of `NRB.succ`), whatever the arity of the axiom. -/
+theorem NRB.axSpine_ar {c : Kername} {ar : Nat} {g : List LBTerm → Option LBTerm}
+    (hR : RNatS c = some (ar, g)) (hT : T c = none) :
+    ∀ (as : List LBTerm) {v : LBTerm}, NRB T LM v (mkApps (.const c) as) → ar = 2 ∧ 2 ≤ as.length := by
+  intro as
+  induction as using List.reverseRecOn with
+  | nil =>
+    intro v h
+    rcases h.inv_const rfl with ⟨-, hc⟩ | ⟨-, -, hc⟩ | ⟨_, _, _, -, hc, -⟩
+    · rw [hR] at hc; cases hc
+    · rw [hT] at hc; cases hc
+    · rw [hT] at hc; cases hc
+  | append_singleton init a ih =>
+    intro v h
+    rw [mkApps_snoc'] at h
+    rcases h.inv_app rfl with ⟨pf, pa, rfl, hf, ha⟩ | ⟨pm, mm, -, -, he, -⟩ |
+      ⟨c₁, _, _, _, _, -, he, ht, -⟩ | ⟨z, z', s, s', _, _, _, _, _, _, -, he, -⟩
+    · obtain ⟨rfl, _⟩ := ih hf
+      refine ⟨rfl, ?_⟩
+      simp only [List.length_append, List.length_singleton]
+      omega
+    · obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := List.cons mm List.nil) he
+      rw [show RNatS (kNat ``Nat.add) = some (2, gS opAdd) from rfl] at hR
+      cases hR
+      simp
+    · obtain ⟨rfl, -⟩ := mkApps_const_inj (vs' := List.nil) he
+      rw [hT] at ht; cases ht
+    · obtain ⟨rfl, -⟩ := mkApps_const_inj
+        (vs' := List.cons .box (List.cons z' (List.cons s' List.nil))) he
+      rw [show RNatS natRecK = none from rfl] at hR
+      cases hR
+
 theorem NRB.inv_letIn {v w : LBTerm} {na : BinderName} {a b : LBTerm} (h : NRB T LM v w)
     (hw : w = .letIn na a b) :
     (∃ nb pa pb, v = .letIn nb pa pb ∧ NRB T LM pa a ∧ NRB T LM pb b) ∨

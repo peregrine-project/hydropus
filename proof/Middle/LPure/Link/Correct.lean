@@ -11,8 +11,7 @@ import Middle.LPure.Link.Sim
 * `Computes p r n`: what the source computes. `compileText`: the reader, `toHyd`, the check `wcheck` and `Route.text`.
   **`compileText_correct`**: the composite with the back half of Hydropus.
 
-No hypothesis on the program is left: each condition is a check of `compileText`. The premises are that the program has the value,
-and `BudgetR`, the bound on the references of the run, which is a premise of the theorem of the route.
+No hypothesis on the program is left: each condition is a check of `compileText`. The premise is that the program has the value.
 -/
 
 open Lean Lean.Compiler.LCNF
@@ -342,13 +341,12 @@ theorem compileText_ok {R : Middle.Inline.Hyd.Route} {s t : String} (h : compile
 
 /-- **From λpure to VeIR.** If the compiler accepts the text `s` and writes `t`, and the program of `s` computes `n`, then `t` is the
 text of a module that is correct for `n` (`Route.Correct`): its run in VeIR returns `n`, or the model of the run-time system fails at
-every fuel and level. Two premises are not computed: `BudgetR`, and that the program computes a number. A written text does not
-show the second: the compiler also writes one for a program that is stuck or returns an object, and the theorem is silent there. -/
-theorem compileText_correct {R : Middle.Inline.Hyd.Route} {s t : String} (h : compileText R r s = .ok (ds, t))
-    (hcost : Middle.RouteRR.RcR.BudgetR (R.ds ds)) :
+every fuel and level. One premise is not computed: that the program computes a number. A written text does not
+show it: the compiler also writes one for a program that is stuck or returns an object, and the theorem is silent there. -/
+theorem compileText_correct {R : Middle.Inline.Hyd.Route} {s t : String} (h : compileText R r s = .ok (ds, t)) :
     ∃ p, readProg s = .ok p ∧ ∀ n, Computes p r n →
       ∃ q : Middle.RouteRR.RcM.VBuilt, t = q.C.module.print ∧ R.Correct ds q n := by
   obtain ⟨p, h1, h2, hw, h3⟩ := compileText_ok h
-  exact ⟨p, h1, fun n hn => Middle.Inline.Hyd.Route.text_correct (toHyd_correct h2 hn) hw h3 hcost⟩
+  exact ⟨p, h1, fun n hn => Middle.Inline.Hyd.Route.text_correct (toHyd_correct h2 hn) hw h3⟩
 
 end Middle.LPure.Link

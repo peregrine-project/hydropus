@@ -109,21 +109,16 @@ theorem deltaRec_fix10 (henv : ProgEnv P ζ E B) (hE : EnvWF E) (hsub : SubEnv �
     (hfund : ∀ {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n} {Δ : MLCtx ζ lps.length n}
       {e : Lean.Expr} {tb : LBTerm}, Erases E B lps σ Γ Δ e tb →
       FundC8S E B lps Rule σ (SrcConv E B lps) L K Γ Δ e tb)
-    {c' : Name} {d : DefinitionVal} {us : List Level} {pre : Lean.Expr} {x : FVarId} {b : LBTerm}
-    {t₁ : Metalean.Expr ζ lps.length 0}
+    {c' : Name} {d : DefinitionVal} {us : List Level} {pre : Lean.Expr} {ms : List (FixMember ζ lps.length)} {i₀ : Nat}
     (hc : findDecl σ.decls c' = some (.defnInfo d)) (hco : σ.casesOn? c' = none)
     (hat : σ.isAtom c' = false) (hax : σ.axiomatized (.defnInfo d) = false)
     (hrp : σ.recPre? (.defnInfo d) = some pre) (hpos : 0 < lamArity pre)
-    (hca : ConstAt c' (d.levelParams.map .param) pre)
-    (hp : ∃ p : Metalean.Expr ζ d.levelParams.length 0, TrM E B d.levelParams .nil [] pre p)
-    (ht₁ : TrM E B lps .nil [] (.const c' us) t₁)
-    (hbody : Erases E B lps σ .nil [(some x, .vfix t₁)] (Pure.instLevels d.levelParams us pre) b)
-    (hclb : closedn 1 (toBvar x 0 b) = true) (hfv : ∀ y, hasFVar y (toBvar x 0 b) = false)
+    (hBk : SimRecPre.BlockErases E B lps σ d.levelParams us c' ms i₀)
     {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n} {Δ : MLCtx ζ lps.length n}
     {xs : List Lean.Expr} {xbs : List LBTerm}
     (hxs : List.Forall₂ (Erases E B lps σ Γ Δ) xs xbs)
-    (hcl : closedn Δ.length (mkApps (.fix [⟨fixDefName c', toBvar x 0 b, 0⟩] 0) xbs) = true)
-    (hd : ErasesDeps E B σ L (mkApps (.fix [⟨fixDefName c', toBvar x 0 b, 0⟩] 0) xbs))
+    (hcl : closedn Δ.length (mkApps (.fix (fixDefs ms) i₀) xbs) = true)
+    (hd : ErasesDeps E B σ L (mkApps (.fix (fixDefs ms) i₀) xbs))
     (hΓ : E[Γ] ⊢ ok) {k : Nat} (hk : k ≤ K + 1) {γs γ : List Lean.Expr} {γb : List LBTerm}
     (hT : EnvTypedD6 E B lps Γ Δ γs) (hR : EnvRelC7 E B lps Rule σ (SrcConv E B lps) L k γs γ γb)
     {t₀ T₀ : Metalean.Expr ζ lps.length 0}
@@ -137,26 +132,20 @@ theorem deltaRec_fix10 (henv : ProgEnv P ζ E B) (hE : EnvWF E) (hsub : SubEnv �
       (mkAppN (Pure.instLevels d.levelParams us pre) vs.toArray) v)
     (hck : sumBelow cs1 xs.length + c2 + 1 ≤ k) :
     ∃ vb, LBEval defaultFlags L
-        (mkApps (.fix [⟨fixDefName c', toBvar x 0 b, 0⟩] 0) (xbs.map (substl γb))) vb ∧
+        (mkApps (.fix (fixDefs ms) i₀) (xbs.map (substl γb))) vb ∧
       ValRelC7 E B lps Rule σ (SrcConv E B lps) L (k - (sumBelow cs1 xs.length + c2 + 1)) T₀ v
         vb := by
-  obtain ⟨hFcl, hU⟩ := constFix_unfold10 henv hE hsub hc hco hat hax hrp hca hp ht₁ hbody hclb hfv
+  obtain ⟨G, hU, hcu, hGd, hUcl⟩ := constFix_unfold10 henv hE hsub hc hco hat hax hrp hBk
   have hlxb := hxs.length_eq
   have hcl' := AbsFV.closedn_mkApps.1 hcl
   have hd' := erasesDeps_mkApps8 hd
   have hdF := hd'.1
-  have hUd : ErasesDeps E B σ L
-      (csubst (.fix [⟨fixDefName c', toBvar x 0 b, 0⟩] 0) 0 (toBvar x 0 b)) := by
-    cases hdF with
-    | fix hdefs => exact erasesDeps_csubst8 hd'.1 (hdefs _ (List.mem_singleton_self _)) 0
-  have hUcl : closedn 0 (csubst (.fix [⟨fixDefName c', toBvar x 0 b, 0⟩] 0) 0 (toBvar x 0 b)) =
-      true := TargetLift.closedn_csubst hFcl (toBvar x 0 b) 0 0 hclb le_rfl
+  have hUd : ErasesDeps E B σ L G := hGd hdF
   obtain ⟨hl1, hl2, hRe⟩ := hR
   have hγΔ : γb.length = Δ.length := by have := hT.1; omega
   -- the pre-definition, by the fundamental lemma at its closed erasure
   have hpreS : SimS10 E B lps Rule σ (SrcConv E B lps) L (k - 1 - sumBelow cs1 xs.length)
-      (Pure.instLevels d.levelParams us pre) (Pure.instLevels d.levelParams us pre)
-      (csubst (.fix [⟨fixDefName c', toBvar x 0 b, 0⟩] 0) 0 (toBvar x 0 b)) := by
+      (Pure.instLevels d.levelParams us pre) (Pure.instLevels d.levelParams us pre) G := by
     intro t T htt hTT w cw hcw hw
     have hT0 : EnvTypedD6 E B lps .nil ([] : MLCtx ζ lps.length 0) [] :=
       ⟨rfl, nofun, fun v => v.elim0, fun v => v.elim0, nofun⟩
@@ -246,7 +235,7 @@ theorem deltaRec_fix10 (henv : ProgEnv P ζ E B) (hE : EnvWF E) (hsub : SubEnv �
     | cons xb₁ rest => exact ⟨xb₁, rest, rfl⟩
   subst hxbs
   refine ⟨wb, ?_, ?_⟩
-  · exact lbEval_mkApps_fix0_10 (cunfoldFix_constFix10 _ _) _ hwb
+  · exact lbEval_mkApps_fix0_10 hcu _ hwb
   · have hidx : k - 1 - sumBelow cs1 xs.length - c2 = k - (sumBelow cs1 xs.length + c2 + 1) := by
       omega
     rw [← hidx]

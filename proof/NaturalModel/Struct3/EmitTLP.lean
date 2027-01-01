@@ -279,7 +279,7 @@ def tbE : LBTerm :=
 /-- The evaluation parameters (no parameters in the declarations). -/
 def ρT : RParams := ⟨defaultFlags, lenvT, fun _ _ => .box, fun _ _ => .box⟩
 /-- The evaluation parameters of the emitted program. -/
-def ρE : RParams := { ρT with lenv := lenvE }
+def ρE : RParams := { ρT with lenv := lenvE, sys := .lb _ _ }
 
 theorem gDT : GEnvC ρT iidDecE 2 (fun c => (fun _ => 1) c + (fun _ => 0) c) :=
   ⟨⟨rfl, "Dec", ![ "Dec.isFalse", "Dec.isTrue"], rfl⟩⟩
@@ -287,7 +287,7 @@ theorem gNT : GEnvC ρT iidNatE 2 (fun c => (fun _ => 0) c + c.val) :=
   ⟨⟨rfl, "Nat", ![ "Nat.zero", "Nat.succ"], rfl⟩⟩
 theorem gLT : GEnvC ρT iidListE 2 (fun c => c.val + c.val) :=
   ⟨⟨rfl, "List", ![ "List.nil", "List.cons"], rfl⟩⟩
-theorem bEnvT : BEnv ρT := ⟨rfl, rfl⟩
+theorem bEnvT : BEnv ρT := ⟨rfl, rfl, rfl⟩
 
 def bDT : GBlk ρT where
   ζ := Sigs.nil.snoc (.inductive bSig)

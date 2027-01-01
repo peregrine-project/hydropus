@@ -199,7 +199,7 @@ def SrcNatG (p : NatProgG) (n : Nat) : Prop :=
 structure NatHypG (p : NatProgG) : Prop where
   /-- The hypotheses of `erase_correct` that are not decidable, at the unary configuration
   (open per program). -/
-  front : Pipeline.FrontHyp p.unary
+  front : Pipeline.FrontHypS p.unary
   /-- The two erasures are related (decided by `relCheckG`, `rel_of_check`). -/
   rel : ∀ lenv tb, frontGCompile p = .ok (lenv, tb) →
     ∃ lenvP tbP, Pipeline.frontCompile p.unary = .ok (lenvP, tbP) ∧
@@ -259,7 +259,7 @@ theorem strict_of_check {k : Nat} {p : NatProgG} (h : strictCheckG k p = true) :
   exact ⟨w, evalS_sound hw⟩
 
 /-- `NatHypG` from the open hypotheses and the two checks. -/
-theorem natHypG_of {k k' : Nat} {p : NatProgG} (hF : Pipeline.FrontHyp p.unary)
+theorem natHypG_of {k k' : Nat} {p : NatProgG} (hF : Pipeline.FrontHypS p.unary)
     (hr : relCheckG k p = true) (hs : strictCheckG k' p = true) : NatHypG p :=
   ⟨hF, rel_of_check hr, strict_of_check hs⟩
 
@@ -277,7 +277,7 @@ theorem frontG_eval {p : NatProgG} (H : NatHypG p) {lenv : GlobalDeclarations} {
   obtain ⟨vs, hvs, hfo, hnum⟩ := hev
   obtain ⟨decls, inl, hfrag, hrun⟩ := Pipeline.eraseEntry_of_frontCompile hfP
   obtain ⟨lenv', tb', hp, hlb, -⟩ := Boundary.erase_correct_firstorder_sat H.front.henv
-    H.front.hwf H.front.hview H.front.hpre H.front.he H.front.hty hfrag hrun hvs hfo
+    H.front.hwf H.front.hview (H.front.hpre.toB H.front.henv) H.front.he H.front.hty hfrag hrun hvs hfo
   cases hp
   rw [hnum] at hlb
   have e := EraseProof.Test.LBEval.deterministic hv (LBEval.append hlb)

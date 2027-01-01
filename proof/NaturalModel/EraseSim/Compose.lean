@@ -124,13 +124,13 @@ theorem erase_sim_defs {P decls : List ConstantInfo} {B : Binds ζ} {view : EnvV
     {cfg : ErasureConfig} {e : Lean.Expr} {t A : Metalean.Expr ζ 0 0} {p : Program}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (hD : DefsOnly E)
+    (hpre : PreDefsB E B view cfg P) (hD : DefsOnly E)
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : A)
     (hfrag : collectDeps view cfg e = .ok decls) (hrun : eraseEntry view cfg e = pure (p, inl))
     (hinjB : ∀ c₁ c₂, B c₁ ≠ none → B c₂ ≠ none → toKername c₁ = toKername c₂ → c₁ = c₂)
     (hemit : ∀ lenv tb, p = .untyped lenv (some tb) → EmitOK (evalEnvOf view cfg decls) lenv tb) :
     ∃ lenv tb, p = .untyped lenv (some tb) ∧
-      ∀ ρ : RParams, ρ.lenv = lenv → ρ.fl.with_constructor_as_block = false →
+      ∀ ρ : RParams, ρ.lenv = lenv → NaturalModel.SetModel.Real.Plain ρ → ρ.fl.with_constructor_as_block = false →
         ∃ (ε : Atom ζ 0 → ZFSet.{u}) (Ep : ErParams ζ), ADefModel ρ E ε Ep ∧
           ErRel lenv tb (er Ep t) ∧
           ∃ v w, LBEval ρ.fl lenv tb v ∧ ErRel lenv v w ∧ Ev ρ (er Ep t) w ∧
@@ -141,7 +141,7 @@ theorem erase_sim_defs {P decls : List ConstantInfo} {B : Binds ζ} {view : EnvV
   have hok := hemit lenv tb rfl
   have hall : AllDefs (evalEnvOf view cfg decls) := fun c ci hc =>
     progEnv_defs henv hD ci (findDecl_eq_some (Extend.findDecl_sub hsub hc)).1
-  refine ⟨lenv, tb, rfl, fun ρ hρ hfl => ?_⟩
+  refine ⟨lenv, tb, rfl, fun ρ hρ hpl hfl => ?_⟩
   obtain ⟨ε, Ep, hM, hreal⟩ := defs_closed' (ρ := ρ) hD hwf
   have hEp : ∀ {nl : Nat} (η : Head ζ (.const .def nl)), Ep.cst η = erG Ep (E.get η).defValue := by
     intro nl η
@@ -154,7 +154,7 @@ theorem erase_sim_defs {P decls : List ConstantInfo} {B : Binds ζ} {view : EnvV
     erases_errel (open_of_defsOnly hD hall) (n := 0) (Γ := .nil) her hG hdeps hok.pb .nil t he hok.core
   rw [erG_zero] at hrel
   obtain ⟨⟨w, hw⟩, hfin⟩ := hreal hty
-  have hw' : LBEval ρ.fl lenv (er Ep t) w := hρ ▸ hw
+  have hw' : LBEval ρ.fl lenv (er Ep t) w := hρ ▸ hpl.ev ▸ hw
   obtain ⟨v, hv, hvw⟩ := errel_sim hlc hfl hw' tb hrel
   exact ⟨ε, Ep, hM, hrel, v, w, hv, hvw, hw, hfin w hw⟩
 
@@ -165,14 +165,14 @@ theorem erase_sim_general {P decls : List ConstantInfo} {B : Binds ζ} {view : E
     {cfg : ErasureConfig} {e : Lean.Expr} {t A : Metalean.Expr ζ 0 0} {p : Program}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P)
+    (hpre : PreDefsB E B view cfg P)
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : A)
     (hfrag : collectDeps view cfg e = .ok decls) (hrun : eraseEntry view cfg e = pure (p, inl))
     (hinjB : ∀ c₁ c₂, B c₁ ≠ none → B c₂ ≠ none → toKername c₁ = toKername c₂ → c₁ = c₂)
     (hemit : ∀ lenv tb, p = .untyped lenv (some tb) → EmitOK (evalEnvOf view cfg decls) lenv tb) :
     ∃ lenv tb, p = .untyped lenv (some tb) ∧
       ∀ (ρ : RParams) (ε : Atom ζ 0 → ZFSet.{u}) (Ep : ErParams ζ),
-        ρ.lenv = lenv → ρ.fl.with_constructor_as_block = false →
+        ρ.lenv = lenv → NaturalModel.SetModel.Real.Plain ρ → ρ.fl.with_constructor_as_block = false →
         ZRules (asmZ ρ) E ε ![] → Ep.Closed → AOpen ρ ε Ep E →
         (∀ {nl : Nat} (η : Head ζ (.const .def nl)), Ep.cst η = erG Ep (E.get η).defValue) →
         (∀ lps, ErasesSimOpen E B lps (evalEnvOf view cfg decls) lenv Ep) →
@@ -183,7 +183,7 @@ theorem erase_sim_general {P decls : List ConstantInfo} {B : Binds ζ} {view : E
     erasePure_erases henv hwf hview hpre he ⟨A, hty⟩ hfrag (eraseEntry_pure hfrag hrun)
   have hsub := collectDeps_sub henv hview hpre he hfrag
   have hok := hemit lenv tb rfl
-  refine ⟨lenv, tb, rfl, fun ρ ε Ep hρ hfl hrule hc AO hEp O => ?_⟩
+  refine ⟨lenv, tb, rfl, fun ρ ε Ep hρ hpl hfl hrule hc AO hEp O => ?_⟩
   have H : EnvHyps P E B (evalEnvOf view cfg decls) lenv Ep :=
     ⟨henv, hsub, hinjB, hok.hbody, hok.hcore, hok.hdefs, hEp, hok.hpb⟩
   have hG := deps_good H O hdeps
@@ -191,7 +191,7 @@ theorem erase_sim_general {P decls : List ConstantInfo} {B : Binds ζ} {view : E
     erases_errel (O []) (n := 0) (Γ := .nil) her hG hdeps hok.pb .nil t he hok.core
   rw [erG_zero] at hrel
   obtain ⟨⟨w, hw⟩, hfin⟩ := asm_closed hrule hwf hc AO hty
-  have hw' : LBEval ρ.fl lenv (er Ep t) w := hρ ▸ hw
+  have hw' : LBEval ρ.fl lenv (er Ep t) w := hρ ▸ hpl.ev ▸ hw
   obtain ⟨v, hv, hvw⟩ := errel_sim hlc hfl hw' tb hrel
   exact ⟨hrel, v, w, hv, hvw, hw, hfin w hw⟩
 
@@ -204,7 +204,7 @@ theorem erase_sim_firstorder {P decls : List ConstantInfo} {B : Binds ζ} {view 
     {cfg : ErasureConfig} {e : Lean.Expr} {t A : Metalean.Expr ζ 0 0} {p : Program}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P)
+    (hpre : PreDefsB E B view cfg P)
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : A)
     (hfrag : collectDeps view cfg e = .ok decls) (hrun : eraseEntry view cfg e = pure (p, inl))
     (hinjB : ∀ c₁ c₂, B c₁ ≠ none → B c₂ ≠ none → toKername c₁ = toKername c₂ → c₁ = c₂)
@@ -212,7 +212,7 @@ theorem erase_sim_firstorder {P decls : List ConstantInfo} {B : Binds ζ} {view 
     (σ' : EvalEnv) :
     ∃ lenv tb, p = .untyped lenv (some tb) ∧
       ∀ (ρ : RParams) (ε : Atom ζ 0 → ZFSet.{u}) (Ep : ErParams ζ),
-        ρ.lenv = lenv → ρ.fl.with_constructor_as_block = false →
+        ρ.lenv = lenv → NaturalModel.SetModel.Real.Plain ρ → ρ.fl.with_constructor_as_block = false →
         ZRules (asmZ ρ) E ε ![] → Ep.Closed → AOpen ρ ε Ep E →
         (∀ {nl : Nat} (η : Head ζ (.const .def nl)), Ep.cst η = erG Ep (E.get η).defValue) →
         (∀ lps, ErasesSimOpen E B lps (evalEnvOf view cfg decls) lenv Ep) →
@@ -222,8 +222,8 @@ theorem erase_sim_firstorder {P decls : List ConstantInfo} {B : Binds ζ} {view 
           aden ρ ε ![] tv = aden ρ ε ![] t := by
   obtain ⟨lenv, tb, hp, hall⟩ :=
     erase_sim_general.{u} henv hwf hview hpre he hty hfrag hrun hinjB hemit
-  refine ⟨lenv, tb, hp, fun ρ ε Ep hρ hfl hrule hc AO hEp O hrelA => ?_⟩
-  obtain ⟨-, vb, w, hvb, hvw, -, -, -, hR⟩ := hall ρ ε Ep hρ hfl hrule hc AO hEp O
+  refine ⟨lenv, tb, hp, fun ρ ε Ep hρ hpl hfl hrule hc AO hEp O hrelA => ?_⟩
+  obtain ⟨-, vb, w, hvb, hvw, -, -, -, hR⟩ := hall ρ ε Ep hρ hpl hfl hrule hc AO hEp O
   obtain ⟨v, tv, hfo, htv, hden, rfl⟩ := hrelA _ _ hR
   exact ⟨vb, v, tv, hvb, hvw, hfo, htv, hden⟩
 

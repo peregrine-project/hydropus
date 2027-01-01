@@ -42,7 +42,7 @@ on a reference term with the same constants, the erasure and its dependencies gi
 theorem erase_correct_ref {e₁ e v : Lean.Expr} {t₁ t : Metalean.Expr ζ lps.length 0}
     {lenv : GlobalDeclarations} {tb : LBTerm}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he₁ : TrM E B lps .nil List.nil e₁ t₁)
+    (hpre : PreDefsB E B view cfg P) (he₁ : TrM E B lps .nil List.nil e₁ t₁)
     (hfrag : collectDeps view cfg e₁ = .ok decls) (hsame : SameConsts e₁ e)
     (he : TrM E B lps .nil List.nil e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (her : Erases E B lps (evalEnvOf view cfg decls) .nil List.nil e tb)
@@ -56,16 +56,16 @@ theorem erase_correct_ref {e₁ e v : Lean.Expr} {t₁ t : Metalean.Expr ζ lps.
   obtain ⟨hcS₁, hscl, hpclS⟩ := collectDeps_sibs henv hview hpre he₁ hfrag
   have hcS := hsame _ hcS₁
   obtain ⟨hev', hcv⟩ :=
-    SrcEval.restrict hsub hcl hpclS hscl (fun _ _ h => SimInd.ctor_listed henv h) hcS hev
+    SrcEval.restrictA hsub (fun _ _ => CollectSpec.compiled_false_of_none) hcl hpclS hscl (fun _ _ h => SimInd.ctor_listed henv h) hcS hev
   obtain ⟨vb, hv, hlb⟩ := erases_correct henv hwf hsub hinj hblk harity hlc he hty her hdeps hev'
-  exact ⟨vb, Erases.extend hsub hcl hpcl (Restrict.SibIn_isSome hcv) hv, hlb⟩
+  exact ⟨vb, Erases.extendA hsub hcl hpcl (Restrict.SibIn_isSome hcv) hv, hlb⟩
 
 /-- `erase_correct_ref` at a first-order value: the main term evaluates to the value's structural
 erasure. -/
 theorem erase_correct_ref_fo {e₁ e v : Lean.Expr} {t₁ t : Metalean.Expr ζ lps.length 0}
     {lenv : GlobalDeclarations} {tb : LBTerm}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he₁ : TrM E B lps .nil List.nil e₁ t₁)
+    (hpre : PreDefsB E B view cfg P) (he₁ : TrM E B lps .nil List.nil e₁ t₁)
     (hfrag : collectDeps view cfg e₁ = .ok decls) (hsame : SameConsts e₁ e)
     (he : TrM E B lps .nil List.nil e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (her : Erases E B lps (evalEnvOf view cfg decls) .nil List.nil e tb)

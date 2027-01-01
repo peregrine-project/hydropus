@@ -63,7 +63,7 @@ binds `c` as a fix variable, on a term whose constants are `c` or constants of `
 constants of `T` or of `NatRegX`. -/
 theorem regIn_preScope {cfg : ErasureConfig} {σ : EvalEnv} {T : Name → Prop} {c : Name}
     (hX : ∀ d, NatIntX d → T d) (hT : TClosedA pc cfg T) (hnat : cfg.nat = .machine)
-    (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
+    (hint : cfg.intCtors = true) (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       pc.view.isExtern cn = false)
     (hnd : ∀ n iv, findConst pc.decls n = some (.inductInfo iv) → iv.all.Nodup)
@@ -71,12 +71,12 @@ theorem regIn_preScope {cfg : ErasureConfig} {σ : EvalEnv} {T : Name → Prop} 
     (hnoidx : ∀ n ci, Erasure.casesInfo? pc.decls n = some ci → ∀ iv,
       findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst pc.decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true) :
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true) :
     ∀ n e, InT (fun d => T d ∨ d = c) e →
       RegIn pc (fun tc => tc.config = cfg ∧ BindsFix c tc.fixvars) (fun d => T d ∨ NatRegX d)
         (visitExpr (m := PureM) n e) := by
-  have hcfg := regIn_scopeTA hX hT hnat hdecls hirr hext hnd hbool hnoidx
-  refine RegInD.visitExpr_allB (termClosed_inT fun d hd => .inl (hX d hd)) hnat hdecls hirr hext
+  have hcfg := regIn_scopeTA hX hT hnat hint hdecls hirr hext hnd hbool hnoidx
+  refine RegInD.visitExpr_allB (termClosed_inT fun d hd => .inl (hX d hd)) hnat hint hdecls hirr hext
     hnd hbool hnoidx
     (fun r => RegIn.anti ((RegIn.ensureNatRecMachine hdecls hirr hext
       (fun _ h => hnd _ _ h) r).mono fun _ h => .inr h) fun _ h => h.1)
@@ -109,7 +109,7 @@ theorem mutualSpecN_of_scopeTP {σ : EvalEnv} (hG : CoreEnvM E B P decls view cf
     (hem : EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind)
     (hnt : ∀ v, findDecl decls c ≠ some (.thmInfo v)) (hcr : c ≠ ``Nat.rec)
     (hcs : casesInfo? decls c = none) (hxc : ¬ NatRegX c)
-    (hnat : cfg.nat = .machine)
+    (hnat : cfg.nat = .machine) (hint : cfg.intCtors = true)
     (hdecls : decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       view.isExtern cn = false)
@@ -118,7 +118,7 @@ theorem mutualSpecN_of_scopeTP {σ : EvalEnv} (hG : CoreEnvM E B P decls view cf
     (hnoidx : ∀ n ci, Erasure.casesInfo? decls n = some ci → ∀ iv,
       findConst decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hT : ∀ v, ci.value? (allowOpaque := true) = some v → ∃ T : Name → Prop,
       (∀ d, NatIntX d → T d) ∧ TClosedA ⟨decls, view⟩ cfg T ∧ InT T v ∧ ¬ T c)
     (hTp : ∀ p, preDef? view cfg ci = some p → ∃ T : Name → Prop,
@@ -128,12 +128,12 @@ theorem mutualSpecN_of_scopeTP {σ : EvalEnv} (hG : CoreEnvM E B P decls view cf
   refine mutualSpecN_ofT hG hM hD ih hci hem hnt hcr hcs ?_ ?_
   · intro v hv sb st₂ tc' p₀ p₂ t hc hok hnew hrun
     obtain ⟨T, hX, hTc, hvT, hcT⟩ := hT v hv
-    have hR := regIn_scopeTA (pc := ⟨decls, view⟩) hX hTc hnat hdecls hirr hext hnd hbool hnoidx
+    have hR := regIn_scopeTA (pc := ⟨decls, view⟩) hX hTc hnat hint hdecls hirr hext hnd hbool hnoidx
       fuel v hvT
     exact stay_of_regScope (regScopeN_of_regIn hR) (fun h => h.elim hcT hxc) hc hok hnew hrun
   · intro p hp sb st₂ tc' p₀ p₂ t hfb hc hok hnew hrun
     obtain ⟨T, hX, hTc, hpT, hcT⟩ := hTp p hp
-    have hR := regIn_preScope (pc := ⟨decls, view⟩) (c := c) hX hTc hnat hdecls hirr hext hnd
+    have hR := regIn_preScope (pc := ⟨decls, view⟩) (c := c) hX hTc hnat hint hdecls hirr hext hnd
       hbool hnoidx fuel p hpT
     exact stay_of_regScope (C := fun tc => tc.config = cfg ∧ BindsFix c tc.fixvars)
       (regScopeN_of_regIn hR) (fun h => h.elim hcT hxc) ⟨hc, hfb⟩ hok hnew hrun
@@ -161,20 +161,20 @@ theorem mutualSpecN_of_noReachPV {σ : EvalEnv} (hG : CoreEnvM E B P decls view 
     (hnoidx : ∀ n ci, Erasure.casesInfo? decls n = some ci → ∀ iv,
       findConst decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum : AxBranch ⟨decls, view⟩ cfg `_inhabitedExprDummy)
     (hv : ∀ v, ci.value? (allowOpaque := true) = some v →
       ∀ d, nameOccurs d v = true → ¬ Reaches ⟨decls, view⟩ cfg d c)
     (hp : ∀ p, preDef? view cfg ci = some p →
       ∀ d, nameOccurs d p = true → d ≠ c → ¬ Reaches ⟨decls, view⟩ cfg d c) :
     MutualSpecN E B view cfg decls (fuel + 1) c := by
-  have hX := not_reaches_natIntX hcX (axBranch_natIntX hrax hall hint hdum)
+  have hX := not_reaches_natIntX hcX (axBranch_natIntX hrax hall hdum)
   refine mutualSpecN_of_scopeTP hG hM hD ih hci hem hnt hcr hcs (not_natRegX_of hcX hcr) hnat
-    hdecls hirr hext hnd hbool hnoidx (fun v hvv => hT_of_noReach hX (hv v hvv))
+    hint hdecls hirr hext hnd hbool hnoidx (fun v hvv => hT_of_noReach hX (hv v hvv))
     fun p hpp => ⟨fun d => ¬ Reaches ⟨decls, view⟩ cfg d c, hX, tClosedA_notReach,
       fun d hd => ?_, fun h => h (.refl c)⟩
   by_cases hdc : d = c
@@ -201,7 +201,7 @@ theorem mutualSpecN_of_noReachG (hG : CoreEnvM E B P decls view cfg)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum : AxBranch ⟨decls, view⟩ cfg `_inhabitedExprDummy)
     (hv : ∀ v, ci.value? (allowOpaque := true) = some v →
       ∀ d, nameOccurs d v = true → ¬ Reaches ⟨decls, view⟩ cfg d c)

@@ -32,39 +32,7 @@ variable (ρ : RParams)
 values. -/
 theorem ev_app_iff (f a r : LBTerm) :
     Ev ρ (.app f a) r ↔ ∃ vf va, Ev ρ f vf ∧ Ev ρ a va ∧ Ev ρ (.app vf va) r := by
-  constructor
-  · intro h
-    generalize hx : LBTerm.app f a = y at h
-    cases h with
-    | box h1 h2 => cases hx; exact ⟨_, _, h1, h2, .box h1.idem h2.idem⟩
-    | beta h1 h2 h3 => cases hx; exact ⟨_, _, h1, h2, .beta h1.idem h2.idem h3⟩
-    | fix hfl h1 h2 h3 h4 => cases hx; exact ⟨_, _, h1, h2, .fix hfl h1.idem h2.idem h3 h4⟩
-    | fixValue hfl h1 h2 h3 h4 =>
-      cases hx; exact ⟨_, _, h1, h2, .fixValue hfl h1.idem h2.idem h3 h4⟩
-    | fix' hfl h1 h2 h3 h4 => cases hx; exact ⟨_, _, h1, h3, .fix' hfl h1.idem h2 h3.idem h4⟩
-    | construct hfl hl h1 h2 h3 =>
-      cases hx; exact ⟨_, _, h1, h3, .construct hfl hl h1.idem h2 h3.idem⟩
-    | appCong h1 h2 h3 => cases hx; exact ⟨_, _, h1, h3, .appCong h1.idem h2 h3.idem⟩
-    | atom ha => subst hx; simp [lbAtom] at ha
-    | zeta | iota | iotaBlock | iotaSing | delta | proj | projBlock | projProp | constructBlock
-    | prim => cases hx
-  · rintro ⟨vf, va, hf, ha, h⟩
-    have ef : ∀ w, Ev ρ vf w → Ev ρ f w := fun w hw => by
-      rw [Test.LBEval.deterministic hw hf.idem]; exact hf
-    have ea : ∀ w, Ev ρ va w → Ev ρ a w := fun w hw => by
-      rw [Test.LBEval.deterministic hw ha.idem]; exact ha
-    generalize hx : LBTerm.app vf va = y at h
-    cases h with
-    | box h1 h2 => cases hx; exact .box (ef _ h1) (ea _ h2)
-    | beta h1 h2 h3 => cases hx; exact .beta (ef _ h1) (ea _ h2) h3
-    | fix hfl h1 h2 h3 h4 => cases hx; exact .fix hfl (ef _ h1) (ea _ h2) h3 h4
-    | fixValue hfl h1 h2 h3 h4 => cases hx; exact .fixValue hfl (ef _ h1) (ea _ h2) h3 h4
-    | fix' hfl h1 h2 h3 h4 => cases hx; exact .fix' hfl (ef _ h1) h2 (ea _ h3) h4
-    | construct hfl hl h1 h2 h3 => cases hx; exact .construct hfl hl (ef _ h1) h2 (ea _ h3)
-    | appCong h1 h2 h3 => cases hx; exact .appCong (ef _ h1) h2 (ea _ h3)
-    | atom ha => subst hx; simp [lbAtom] at ha
-    | zeta | iota | iotaBlock | iotaSing | delta | proj | projBlock | projProp | constructBlock
-    | prim => cases hx
+  exact Ev.appSplit
 
 /-- **Strictness of an application spine**: `mkApps H args` evaluates by evaluating its
 arguments, for every head `H`. -/
@@ -90,7 +58,7 @@ theorem ev_mkApps_iff (H : LBTerm) (args : List LBTerm) (r : LBTerm) :
       have ha : Ev ρ a va := by cases hva with | cons h1 _ => exact h1
       rw [mkApps_snoc, ev_app_iff] at h
       obtain ⟨vf, va', hH, hva', h⟩ := h
-      rw [Test.LBEval.deterministic hva' ha.idem] at h
+      rw [Ev.det hva' ha.idem] at h
       exact ⟨vf, va, (ih vf).mpr ⟨vs, hvs, hH⟩, ha, h⟩
 
 /-- The β-form of the #erase encoding of a recursor: `N` λs (the let-bound minor premises of
@@ -159,7 +127,7 @@ theorem ARecr.ofEnc
         cases hwa with
         | cons _ h2 => cases h2; exact ⟨_, rfl⟩
       have hw : Ev ρ vm w := by cases hwa with | cons h1 _ => exact h1
-      rw [forall₂_ev_results hvms hws, Test.LBEval.deterministic hw hm.idem] at h
+      rw [forall₂_ev_results hvms hws, Ev.det hw hm.idem] at h
       exact ⟨vms ++ [vm], List.rel_append hvms (.cons hm .nil), h⟩
   value := hvalue
 

@@ -593,10 +593,10 @@ theorem henv1 : ProgEnv P1 ζ1 E1 B1 := by
   exact h
 
 theorem henv2 : ProgEnv (.defnInfo B_casesOn :: P1) ζ2 E2 B2 :=
-  ProgEnv.defn henv1 (by decide) (by decide) rfl rfl tr_casesOnTy tr_casesOnVal
+  ProgEnv.defn1 henv1 (by decide) (by decide) rfl rfl tr_casesOnTy tr_casesOnVal
 
 theorem henv3 : ProgEnv P ζ3 E3 B3 :=
-  ProgEnv.defn henv2 (by decide) (by decide) rfl rfl tr_negTy tr_negVal
+  ProgEnv.defn1 henv2 (by decide) (by decide) rfl rfl tr_negTy tr_negVal
 
 
 /-! ## The premises -/

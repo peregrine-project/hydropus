@@ -59,7 +59,7 @@ def natTy : Ty := .ind ``Nat []
 def boolTy : Ty := .ind ``Bool []
 def decTy : Ty := .ind ``Decidable [.top]
 
-/-- The types of the builtins (`natPrims63`). -/
+/-- The types of the builtins (`natPrimsS`). -/
 def primSig (c : Name) : Option (List Ty × Ty) :=
   if c ∈ [``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.pow, ``Nat.gcd, ``Nat.land,
       ``Nat.lor, ``Nat.xor, ``Nat.shiftLeft, ``Nat.shiftRight] then some ([natTy, natTy], natTy)

@@ -377,7 +377,11 @@ theorem builtinSig_ok {f : Name} {ps : List RTy} {r : RTy} (h : builtinSig f = s
   all_goals first
     | (cases h; simp [rtyOk])
     | skip
-  rename_i f' _
+  split at h
+  · -- a linked primitive: objects, whatever the arity
+    cases h
+    exact ⟨fun t ht => by rw [List.eq_of_mem_replicate ht]; simp [rtyOk], by simp [rtyOk]⟩
+  rename_i f' _ _ _
   obtain ⟨⟨w, op⟩, hu, hs⟩ := Option.bind_eq_some_iff.mp h
   exact uintSig_ok (uintOp_ok hu) hs
 

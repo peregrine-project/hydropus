@@ -1,4 +1,4 @@
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptGen
 
 /-!
 # The generated environment in runs of chosen sizes
@@ -15,13 +15,12 @@ function of a tree insertion alone takes 2 GB).
 Counterpart: none.
 -/
 
-open Lean Erasure EraseProof Middle.FrontProg.Inst Middle.FrontProg.Closed Middle.FrontProg.EnvLit
-open EraseProof.Machine EraseProof.MachineEnv EraseProof.Machine.NV EraseProof.MachineEnv.DivM
+open Lean Erasure EraseProof Middle.FrontProg.Closed Middle.FrontProg.EnvLit
 open EraseProof.ProgModel.Gen
 
 namespace Middle.ComposeK.Iface19
 
-open Middle.ComposeK.Iface15 Middle.ComposeK.Iface17 Middle.ComposeK.Iface18
+open Middle.ComposeK.Iface18
 
 /-- `P` without its newest items, cut off in the sizes `ns`, the last one first. -/
 def restL : List Nat → List ConstantInfo → List ConstantInfo

@@ -228,7 +228,7 @@ theorem erase_sim_general4T {E : Metalean.Env ζ} {P decls : List ConstantInfo} 
     {view : EnvView} {cfg : ErasureConfig} {e : Lean.Expr} {t A : Metalean.Expr ζ 0 0}
     {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P)
+    (hpre : PreDefsB E B view cfg P)
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : A)
     (hfrag : collectDeps view cfg e = .ok decls) (hrun : eraseEntry view cfg e = pure (p, inl))
     (sig : InductiveId → List TyC → Nat → Option (List TyC)) (Kty : Name → List Level → TyC)
@@ -244,7 +244,7 @@ theorem erase_sim_general4T {E : Metalean.Env ζ} {P decls : List ConstantInfo} 
     ∃ lenv tb, p = .untyped lenv (some tb) ∧
       ∀ (ρ : RParams) (ε : Atom ζ 0 → ZFSet.{u}) (Ep₀ : ErParams ζ)
         (Fr : ∀ {ι : Metalean.IndSig}, Metalean.Head ζ (.inductive ι) → Nat → LBTerm),
-        ρ.lenv = lenv → ρ.fl.with_constructor_as_block = false →
+        ρ.lenv = lenv → NaturalModel.SetModel.Real.Plain ρ → ρ.fl.with_constructor_as_block = false →
         ZRules (asmZ ρ) E ε ![] → Ep₀.Closed → AClosed ρ ε (recEnc Ep₀ Fr) E →
         ErasesSim4HypT ρ.fl lenv (TEnv.total sig) E B List.nil (evalEnvOf view cfg decls) Kty RecOK
           ProjOK CtorOK CasesOK RedOK LetOK EtaOK CstOK Ep₀ Fr →
@@ -255,7 +255,7 @@ theorem erase_sim_general4T {E : Metalean.Env ζ} {P decls : List ConstantInfo} 
   have hsub := collectDeps_sub henv hview hpre he hfrag
   obtain ⟨lenv, tb, hp, hall⟩ := erase_sim_general4D.{u} henv hwf hview hpre he hty hfrag hrun
     (TEnv.total sig) Kty RecOK ProjOK CtorOK CasesOK RedOK LetOK EtaOK CstOK Ask hmainT
-  exact ⟨lenv, tb, hp, fun ρ ε Ep₀ Fr hρ hfl hrule hc₀ AO H =>
-    hall ρ ε Ep₀ Fr hρ hfl hrule hc₀ AO (H.toD henv hsub)⟩
+  exact ⟨lenv, tb, hp, fun ρ ε Ep₀ Fr hρ hpl hfl hrule hc₀ AO H =>
+    hall ρ ε Ep₀ Fr hρ hpl hfl hrule hc₀ AO (H.toD henv hsub)⟩
 
 end NaturalModel.EraseSim4

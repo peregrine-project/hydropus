@@ -1,11 +1,12 @@
 import Hydropus.Load
+import HydropusNative
 
 /-!
 # The shell tool
 
 `lake exe hydropus COMMAND INPUT [--entry NAME] [-o FILE] [options]`. The commands and most options have the names of
-Peregrine's. The executable contains Lean and this file; it loads the compiler as the command `#hydropus` does
-(`Hydropus/Load.lean`), and both call `Hydropus.answer`.
+Peregrine's. The executable contains Lean, this file, and the compiler `Hydropus.answer` as machine code (`HydropusNative.lean`). The
+command `#hydropus` runs the same function in Lean's interpreter (`Hydropus/Load.lean`).
 -/
 
 open Lean
@@ -16,7 +17,8 @@ def usage : String := "Usage: hydropus COMMAND INPUT [--entry NAME] [-o FILE] [o
 
 Commands
   run            compiles and runs the program, and prints its value
-  exe            writes an executable
+  exe            writes an executable. It takes the arguments of the program on its command line, and prints the result
+  lib            writes an object file OUT.o with the functions of --entry f,g and a C header OUT.h
   mlir           the module in the LLVM dialect of MLIR, the text of the correctness theorem
   llvm           LLVM IR
   erase          the program in lambda-box, which Peregrine reads
@@ -32,27 +34,45 @@ Input
   FILE.sexp      a lambda-pure file, written by `peregrine lean-ir`
 
 Options
-  --entry NAME               the definition to compile, of type Nat (default: main)
+  --entry NAME               the definition to compile (default: main), of type Nat. For run, exe and lib also of a type
+                             A → … → B of first-order types: numbers, and inductive types with fields of such types.
+                             Then a file FILE.lean needs `import Hydropus.Entry.Val`; run takes no function
   -o, --outfile FILE         the output file
   --from lean|lambdabox|lambdapure   the kind of the input, when the extension does not tell
-  --result value|unary|N     for a lambda-pure file: its value is a number (default), a unary number as
-                             nat of Rocq, or it is a function that is applied to the number N
+  --result value|unary|bool|N   for a lambda-box or lambda-pure file: its value is a number (default), a unary
+                             number as nat of Rocq, a Boolean (lambda-box only), or it is a function that is
+                             applied to the number N
   --front kernel|compiler    starts from kernel terms (default) or from the output of Lean's compiler
   --checked                  computes the premises of the correctness theorem first, and refuses the program if one is false
+  --guarantee                compiles a program only if a theorem without an open premise covers it
   --env-fuel N               one more fuel for the check of the typed environment (validate, --checked)
-  -O0                        turns off the optional passes
+  --time-limit N             the seconds for each check of the premises of a theorem (validate, --checked, --guarantee;
+                             default: 300)
+  --unfold N                 the unfoldings by which the theorem computes a function that Lean's kernel does not (default: 1000)
+  --allow-sorry              compiles a program although a proof that it uses contains `sorry`
+  --io function|program      exe, mlir, llvm and validate: input and output. `function`: the entry has the type Nat → Nat,
+                             and the executable takes its argument. `program`: the entry has the type
+                             Hydropus.IO.Prog Nat, and the executable reads numbers from the standard input and prints
+                             numbers. mlir and llvm write the module that exe links with the driver. The theorems
+                             speak about the calls of the driver, and not about its C code
+  -O0                       turns off the optional passes
+  --without NAME             leaves out a pass on lambda-pure; may be repeated
+  --passes                   prints the list of these passes for the other options, with a sentence for each; needs no input
+  --numbers any|small        numbers of 2^63 or more: functions of the module itself, with a theorem (default), or
+                             Lean's run-time system, without one
+  --kernels FILE.o           an object file with the seven kernels for these numbers, in place of those in C
   --keep-ast FILE            also writes the lambda-box program
   --fuel N                   the number of steps of eval
   --llvm-printer builtin|mlir   the printer of Hydropus (default) or mlir-translate
   --config TERM              all options as a Lean structure, such as '{ optimize := false }'
   -q, --quiet                no warnings
-  -v, --verbose              sizes and times
+  -v, --verbose              sizes and times, also of each pass on lambda-pure
   -d, --debug                as -v, with the messages of the Lean file
   -h, --help                 this text
 
 Exit codes: 0; 1 the program is refused or not valid; 2 wrong use, or an input that cannot be read;
 3 a tool, the library of Hydropus or the toolchain of Lean is missing; 4 a tool or the compiled program
-fails, or its result is not a number. An executable of `exe` ends with 6 if its result is not a number."
+fails, or the value that eval finds is not a number. An executable of `exe` ends with 6 if its result is not a number."
 
 @[implemented_by enableInitializersExecution]
 private opaque allowInitializers : BaseIO Unit
@@ -75,6 +95,8 @@ structure Args where
   quiet : Bool := false
   verbose : Bool := false
   debug : Bool := false
+  /-- print the list of the passes -/
+  passes : Bool := false
 
 /-- Stops with a message and an exit code. -/
 def die {α : Type} (code : UInt8) (m : String) : IO α := do
@@ -167,8 +189,9 @@ partial def parse (a : Args) : List String → Except String Args
     match k, k.toNat? with
     | "value", _ => set .value
     | "unary", _ => set .unary
+    | "bool", _ => set .bool
     | _, some n => set (.apply n)
-    | _, none => .error s!"--result {k}: `value`, `unary` or a number"
+    | _, none => .error s!"--result {k}: `value`, `unary`, `bool` or a number"
   | "--front" :: k :: r => match k with
     | "kernel" => parse { a with sets := a.sets.push fun c => { c with front := .kernel } } r
     | "compiler" => parse { a with sets := a.sets.push fun c => { c with front := .compiler } } r
@@ -177,14 +200,33 @@ partial def parse (a : Args) : List String → Except String Args
     | "mlir" => parse { a with sets := a.sets.push fun c => { c with translator := .mlir } } r
     | "builtin" => parse { a with sets := a.sets.push fun c => { c with translator := .builtin } } r
     | _ => .error s!"--llvm-printer {k}: `mlir` or `builtin`"
+  | "--numbers" :: k :: r => match k with
+    | "any" => parse { a with sets := a.sets.push fun c => { c with numbers := .any } } r
+    | "small" => parse { a with sets := a.sets.push fun c => { c with numbers := .small } } r
+    | _ => .error s!"--numbers {k}: `any` or `small`"
+  | "--io" :: k :: r => match k with
+    | "function" => parse { a with sets := a.sets.push fun c => { c with io := .function } } r
+    | "program" => parse { a with sets := a.sets.push fun c => { c with io := .program } } r
+    | _ => .error s!"--io {k}: `function` or `program`"
+  | "--kernels" :: f :: r => parse { a with sets := a.sets.push fun c => { c with kernels := some f } } r
   | "--fuel" :: n :: r => match n.toNat? with
     | some k => parse { a with sets := a.sets.push fun c => { c with fuel := k } } r
     | none => .error s!"--fuel {n}: a number"
   | "--env-fuel" :: n :: r => match n.toNat? with
     | some k => parse { a with sets := a.sets.push fun c => { c with envFuel := some k } } r
     | none => .error s!"--env-fuel {n}: a number"
+  | "--time-limit" :: n :: r => match n.toNat? with
+    | some k => parse { a with sets := a.sets.push fun c => { c with timeLimit := k } } r
+    | none => .error s!"--time-limit {n}: a number"
+  | "--unfold" :: n :: r => match n.toNat? with
+    | some k => parse { a with sets := a.sets.push fun c => { c with unfold := k } } r
+    | none => .error s!"--unfold {n}: a number"
   | "--checked" :: r => parse { a with sets := a.sets.push fun c => { c with checked := true } } r
+  | "--guarantee" :: r => parse { a with sets := a.sets.push fun c => { c with guarantee := true } } r
+  | "--allow-sorry" :: r => parse { a with sets := a.sets.push fun c => { c with allowSorry := true } } r
   | "-O0" :: r => parse { a with sets := a.sets.push fun c => { c with optimize := false } } r
+  | "--without" :: n :: r => parse { a with sets := a.sets.push fun c => { c with without := c.without ++ [n] } } r
+  | "--passes" :: r => parse { a with passes := true } r
   | "--keep-ast" :: f :: r => parse { a with keepAst := some f } r
   | "--config" :: t :: r => parse { a with config := some t } r
   | "-q" :: r | "--quiet" :: r => parse { a with quiet := true } r
@@ -199,6 +241,9 @@ def action (a : Args) : Except String (Action × String) :=
   match a.words.toList with
   | ["run", i] => .ok (.run, i)
   | ["exe", i] => .ok (.exe (file.getD ((a.entry.splitOn ".").getLastD "main")), i)
+  | ["lib", i] => match file with
+    | some f => .ok (.lib f, i)
+    | none => .error "`lib` needs the option -o: with `-o m` it writes m.o and m.h"
   | ["mlir", i] => .ok (.mlir file, i)
   | ["llvm", i] => .ok (.llvm file, i)
   | ["erase", i] => .ok (.erase file, i)
@@ -231,21 +276,33 @@ def configOf (t : String) : IO Config := do
     | .ok c => return c
     | .error m => die 2 s!"--config: {m}"
 
-/-- The environment after a Lean file. Its errors are printed. -/
+/-- The environment after a Lean file. Its errors are printed. The equations for arrays and words are imported beside the imports of the
+file, since the compiler looks for them in this environment. The file has to mean the same as without them, so they are left out
+
+* for a file that starts with `module`, which cannot import them: they are no `module`;
+* for a file with `prelude`, which chooses what it takes from Lean and can have its own declarations with the names of Lean's;
+* if the file has errors with them, for example because it declares a name that they import. Then it is read again as it is. -/
 def elabFile (a : Args) (path : String) : IO Environment := do
   let src ← try IO.FS.readFile path catch _ => die 2 s!"cannot read the file {path}"
   let ictx := Parser.mkInputContext src path
   let (header, st, msgs) ← Parser.parseHeader ictx
-  allowInitializers
-  let (env, msgs) ← Elab.processHeader header {} msgs ictx
-  if msgs.hasErrors then
-    for m in msgs.toList do IO.eprint (← m.toString)
-    die 1 s!"{path} has errors"
-  let r ← Elab.IO.processCommands ictx st (Elab.Command.mkState env msgs {})
-  for m in r.commandState.messages.toList do
+  let header : Elab.HeaderSyntax := header
+  let read (imports : Array Import) : IO (MessageLog × Environment) := do
+    allowInitializers -- for each import, as in `importAll`
+    let (env, msgs) ← Elab.processHeaderCore header.startPos imports header.isModule {} msgs ictx
+    if msgs.hasErrors then return (msgs, env)
+    let r ← Elab.IO.processCommands ictx st (Elab.Command.mkState env msgs {})
+    return (r.commandState.messages, r.commandState.env)
+  -- without `prelude` the imports have `Init`
+  let noInit := header.imports.size == (header.imports (includeInit := false)).size
+  let first? ← if header.isModule || noInit then pure none else some <$> read (header.imports.push { module := equationsModule })
+  let (msgs, env) ← match first? with
+    | some r => if r.1.hasErrors then read header.imports else pure r
+    | none => read header.imports
+  for m in msgs.toList do
     if m.severity == .error || a.debug || (m.severity == .warning && !a.quiet) then IO.eprint (← m.toString)
-  if r.commandState.messages.hasErrors then die 1 s!"{path} has errors"
-  return r.commandState.env
+  if msgs.hasErrors then die 1 s!"{path} has errors"
+  return env
 
 /-- The kind of an input: a λ□ or λpure file (the compiler tells them apart by the text), a Lean file, or a module. -/
 def kindOf (a : Args) (i : String) : IO String := do
@@ -263,6 +320,8 @@ def kindOf (a : Args) (i : String) : IO String := do
 /-- The environment and the entry of a Lean input. -/
 def leanInput (a : Args) (kind i : String) : IO Environment := do
   if kind == "lean" then elabFile a i else
+  try importAll #[{ module := i.toName }, { module := equationsModule }] catch _ =>
+  -- a module that declares a name of the equations is read without them, as in `elabFile`
   try importAll #[{ module := i.toName }]
   catch ex => die 2 s!"cannot import the module {i}: {ex}\nBuild it with `lake build {i}`."
 
@@ -276,34 +335,50 @@ def report (a : Args) (r : Answer) : IO UInt32 := do
   return 0
 
 def run (a : Args) : IO UInt32 := do
+  let options : IO Config := do
+    let c0 ← match a.config with
+      | some t => configOf t
+      | none => pure {}
+    let c := a.sets.foldl (fun c f => f c) c0
+    return if a.verbose then { c with passStats := true } else c
+  if a.passes then
+    unless a.words.isEmpty do die 2 "`--passes` prints the list of the passes, and takes no command and no input"
+    return ← report a (← runMeta (← mkEmptyEnvironment) (native (← options) (.file "") .passes))
   let (act, i) ← match action a with
     | .ok r => pure r
     | .error m => die 2 s!"{m}\n\n{usage}"
   let kind ← kindOf a i
-  let c0 ← match a.config with
-    | some t => configOf t
-    | none => pure {}
-  let c := a.sets.foldl (fun c f => f c) c0
+  let c ← options
   if kind == "lambdabox" || kind == "lambdapure" then
-    let b ← backend
+    if act matches .lib _ then die 2 "`lib` needs a Lean program"
     let env ← mkEmptyEnvironment
     if let some f := a.keepAst then
-      let r ← runMeta env (b c (.file i) (.erase (some f)))
+      let r ← runMeta env (native c (.file i) (.erase (some f)))
       if r.error?.isSome then return ← report a r
-    return ← report a (← runMeta env (b c (.file i) act))
+    return ← report a (← runMeta env (native c (.file i) act))
   let env ← leanInput a kind i
-  let n := a.entry.toName
-  unless env.contains n do die 1 s!"there is no definition `{n}` in {i} (option --entry)"
-  let b ← backend
+  let ns := if act matches .lib _ then (a.entry.splitOn ",").map (·.trimAscii.toString.toName) else List.cons a.entry.toName List.nil
+  for n in ns do unless env.contains n do die 1 s!"there is no definition `{n}` in {i} (option --entry)"
+  let n := ns.headD .anonymous
   let go : MetaM UInt32 := do
-    let e ← Meta.mkConstWithFreshMVarLevels n
-    let input ← try inputOf c e catch ex =>
+    let input ← try
+        if act matches .lib _ then libraryInput c ns else
+        -- a program with input and output may be written for every monad with the operations, and is elaborated at `Prog`
+        let e ← if c.io == .program then
+            -- an error of the elaborator is thrown, and does not leave `sorry` in the term
+            (Elab.Term.withoutErrToSorry do
+              let e ← Elab.Term.elabTermEnsuringType (mkIdent n) (some (← inputType c))
+              Elab.Term.synthesizeSyntheticMVarsNoPostponing
+              instantiateMVars e : Elab.TermElabM Expr).run'
+          else Meta.mkConstWithFreshMVarLevels n
+        inputOf c e
+      catch ex =>
       IO.eprintln s!"hydropus: `{n}`: {← ex.toMessageData.toString}"
       return 1
     if let some f := a.keepAst then
-      let r ← b c input (.erase (some f))
+      let r ← native c input (.erase (some f))
       if r.error?.isSome then return ← report a r
-    report a (← b c input act)
+    report a (← native c input act)
   runMeta env go
 
 end Hydropus.Cli
@@ -317,5 +392,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   | .ok a =>
     try
       let sysroot ← Hydropus.Cli.setup
-      Hydropus.Cli.run { a with sets := a.sets.push fun c => if c.leanRoot.isNone then { c with leanRoot := sysroot.toString } else c }
+      let code ← Hydropus.Cli.run { a with sets := a.sets.push fun c => if c.leanRoot.isNone then { c with leanRoot := sysroot.toString } else c }
+      -- a check that has passed its time limit may still run in its thread, and the end of `main` would wait for it
+      (← IO.getStdout).flush
+      (← IO.getStderr).flush
+      IO.Process.exit code.toUInt8
     catch ex => Hydropus.Cli.die 4 (toString ex)

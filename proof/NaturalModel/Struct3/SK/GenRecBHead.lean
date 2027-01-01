@@ -37,7 +37,7 @@ theorem ev_caseB_G {N : Nat} {r : Fin N → Nat} {d : LBTerm} {c : Nat} (hc : c 
     (hb : ms[c]? = some b) (res : LBTerm) :
     Ev (ρG N r) (.case (iidB, 0) d (brs0 ms)) res ↔ Ev (ρG N r) b res := by
   have hbr : (brs0 ms)[c]? = some ([], b) := by simp [brs0, hb]
-  unfold Ev at hd hdet ⊢
+  rw [show Ev (ρG N r) = LBEval (ρG N r).fl (ρG N r).lenv from rfl] at hd hdet ⊢
   constructor
   · intro h
     cases h with

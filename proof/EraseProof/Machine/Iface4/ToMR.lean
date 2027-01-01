@@ -134,8 +134,8 @@ theorem ErasesDeclM.toMR
   split at h <;> rename_i heq <;> simp only [heq]
   · exact h
   · exact h.imp id (Or.imp (fun ⟨h1, h2, b', h3, h4⟩ => ⟨h1, h2, b', h3, ErasesM.toMR hNR h4⟩)
-      (fun ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
-        ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, ErasesM.toMR hNR h7, h8, h9⟩))
+      (fun ⟨h1, pre, ms, i, m, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
+        ⟨h1, pre, ms, i, m, h2, h3, h4, h5, h6, fun m' hm' => ErasesM.toMR hNR (h7 m' hm'), h8, h9⟩))
 
 /-- **The dependency relations agree** on closures without the recursor of `Nat` whose
 declarations do not have the kername of `Nat.rec`. Counterpart: none. -/

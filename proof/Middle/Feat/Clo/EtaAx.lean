@@ -25,16 +25,6 @@ open LcnfProof.LBEnv.G0 (ReprG)
 
 /-! ## Saturation after η-expansion -/
 
-/-- The realised axioms have arity `1` or `2`. -/
-theorem natOps_ar : (AsmNat.natOps.all fun op => op.ar == 1 || op.ar == 2) = true := by
-  decide +kernel
-
-theorem natOpOf_ar {c : Kername} {op : AsmNat.NatOp} (h : natOpOf c = some op) :
-    op.ar = 1 ∨ op.ar = 2 := by
-  have hm : op ∈ AsmNat.natOps := List.mem_of_find?_eq_some h
-  have := List.all_eq_true.mp natOps_ar op hm
-  simpa using this
-
 theorem axAr_of {c : Kername} {op : AsmNat.NatOp} (h : natOpOf c = some op) : axAr c = op.ar := by
   simp [axAr, h]
 
@@ -43,11 +33,30 @@ theorem etaAr_of {lenv : GlobalDeclarations} {c : Kername} {op : AsmNat.NatOp}
     etaAr lenv c = op.ar := by
   simp [etaAr, h, hl]
 
-/-- The η-expansion of a realised axiom of arity `1` or `2` satisfies `satT`. -/
+theorem satT_lams (b : LBTerm) : ∀ k : Nat, satT (lams k b) = satT b
+  | 0 => rfl
+  | k + 1 => by simp [lams, satT, limbsOK, satT_lams b k]
+
+theorem length_bvs : ∀ k : Nat, (bvs k).length = k
+  | 0 => rfl
+  | k + 1 => by simp [bvs, length_bvs k]
+
+theorem satT_bvs : ∀ (k : Nat), ∀ a ∈ bvs k, satT a = true
+  | 0, _, h => by cases h
+  | k + 1, a, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · rfl
+    · exact satT_bvs k a h
+
+/-- The η-expansion of a realised axiom satisfies `satT`. -/
 theorem satT_etaP {c : Kername} {op : AsmNat.NatOp} (h : natOpOf c = some op) :
     satT (etaP c List.nil op.ar) = true := by
-  rcases natOpOf_ar h with ha | ha <;> rw [ha] <;>
-    simp [etaP, lams, bvs, EraseProof.mkApps, satT, satH, limbsOK, axAr_of h, ha]
+  have hl := length_bvs op.ar
+  rw [etaP, satT_lams, List.nil_append]
+  refine satT_mkApps (fun e => ?_) ?_ (satT_bvs _)
+  · have := natOpOf_pos h
+    rw [e] at hl; simp at hl; omega
+  · simp [satS, hl, axAr_of h]
 
 /-- The arity of η-expansion at a constant allowed by `etaOK`: `0` exactly for a constant that
 is not realised. -/
@@ -139,19 +148,13 @@ theorem limbsOK_etaA {lenv : GlobalDeclarations} (na : BinderName) (b : LBTerm) 
     simp only [Bool.not_eq_true] at hn
     cases na <;> simp [limbsOK, hn, hn']
 
-/-- At a node that is neither a constant nor an application, η-expansion ignores the number of
+/-- At a node that is no constant and no application, η-expansion ignores the number of
 arguments. -/
 theorem etaA_other {lenv : GlobalDeclarations} {x : LBTerm} (hc : ∀ c, x ≠ .const c)
     (ha : ∀ f a, x ≠ .app f a) (n : Nat) : etaA lenv n x = etaA lenv 0 x := by
   cases x with
   | const c => exact absurd rfl (hc c)
   | app f a => exact absurd rfl (ha f a)
-  | _ => rfl
-
-/-- `satH` at an application whose head is not a constant. -/
-theorem satH_app_of {F A : LBTerm} (hF : ∀ c, F ≠ .const c) : satH (.app F A) = (satH F && satT A) := by
-  cases F with
-  | const c => exact absurd rfl (hF c)
   | _ => rfl
 
 theorem etaP_ne_const {c : Kername} {ws : List LBTerm} {k : Nat} (hk : 0 < k) (d : Kername) :
@@ -170,8 +173,7 @@ theorem satT_etaA {lenv : GlobalDeclarations} :
     rcases etaOK_const h with ⟨hn, he⟩ | ⟨op, hop, he, -⟩
     · rw [he]; simp [satT, hn]
     · rw [he]
-      have : 0 < op.ar := by rcases natOpOf_ar hop with h | h <;> omega
-      simp only [this, ↓reduceIte]
+      simp only [natOpOf_pos hop, ↓reduceIte]
       exact satT_etaP hop
   | .lambda na b, h => by
     simp only [etaOK, Bool.and_eq_true] at h
@@ -191,159 +193,43 @@ theorem satT_etaA {lenv : GlobalDeclarations} :
   | .fix defs _, h => by
     simp only [etaOK] at h
     simp only [etaA, satT, satD_etaAD defs h]
-  | .app (.const c) a, h => by
+  | .app f a, h => by
     simp only [etaOK, Bool.and_eq_true] at h
-    obtain ⟨hc, ha⟩ := h
-    simp only [etaA, satT, satT_etaA a ha, Bool.and_true]
-    rcases etaOK_const hc with ⟨hn', he⟩ | ⟨op, hop, he, hax⟩
-    · rw [he]; simp [satH, hn']
-    · rw [he]
-      split
-      · exact satH_of_satT (satT_etaP hop)
-      · rename_i hlt
-        have : op.ar = 1 := by rcases natOpOf_ar hop with h | h <;> omega
-        simp [satH, hax, this]
-  | .app (.app f1 a1) a, h => by
-    simp only [etaOK, Bool.and_eq_true] at h
-    have ih := satH_appT (.app f1 a1) 1 (by simp only [etaOK, Bool.and_eq_true]; exact h.1) ⟨_, _, rfl⟩
-    simp only [etaA] at ih ⊢
-    simp only [satT, ih, satT_etaA a h.2, Bool.and_self]
-  | .app (.lambda na b) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.lambda na b)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.letIn na b b') a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.letIn na b b')) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.construct i k args) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.construct i k args)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.case ip d brs) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.case ip d brs)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.proj p d) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.proj p d)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.fix defs i) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.fix defs i)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.box) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.box)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.bvar j) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.bvar j)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.fvar x) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.fvar x)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-  | .app (.prim q) a, h => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.prim q)) (etaOK lenv a)).mp h
-    simp only [etaA, satT, satT_etaA a h.2, Bool.and_true]
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf
-    exact satH_of_satT hf
-/-- `satH` of an application applied to `n` further arguments. -/
-theorem satH_appT {lenv : GlobalDeclarations} :
-    ∀ (t : LBTerm) (n : Nat), etaOK lenv t = true → (∃ f a, t = .app f a) →
-      satH (etaA lenv n t) = true
-  | .app (.const c) a, n, h, _ => by
-    simp only [etaOK, Bool.and_eq_true] at h
-    obtain ⟨hf, ha⟩ := h
+    simp only [etaA, satT, satS_etaA f 1 h.1, satT_etaA a h.2, Bool.and_self]
+/-- `satS` after η-expansion at a position with `n` further arguments. -/
+theorem satS_etaA {lenv : GlobalDeclarations} :
+    ∀ (t : LBTerm) (n : Nat), etaOK lenv t = true → satS n (etaA lenv n t) = true
+  | .box, _, _ | .bvar _, _, _ | .fvar _, _, _ | .prim _, _, _ => rfl
+  | .const c, n, h => by
+    simp only [etaOK] at h
     simp only [etaA]
-    rcases etaOK_const hf with ⟨hn', he⟩ | ⟨op, hop, he, hax⟩
-    · rw [he]; simp [satH, hn', satT_etaA a ha]
+    rcases etaOK_const h with ⟨hn, he⟩ | ⟨op, hop, he, hax⟩
+    · rw [he]; simp [satS, axAr_none hn]
     · rw [he]
       split
-      · rename_i hlt
-        rw [satH_app_of (etaP_ne_const (by omega)), satH_of_satT (satT_etaP hop), satT_etaA a ha,
-          Bool.and_self]
-      · rcases natOpOf_ar hop with h1 | h1 <;> simp [satH, hax, h1, satT_etaA a ha]
-  | .app (.app f1 a1) a, n, h, _ => by
+      · exact satS_of_satT (satT_etaP hop)
+      · simp only [satS, hax, decide_eq_true_eq]; omega
+  | .lambda na b, _, h => by
     simp only [etaOK, Bool.and_eq_true] at h
-    have ih := satH_appT (.app f1 a1) (n + 1) (by simp only [etaOK, Bool.and_eq_true]; exact h.1)
-      ⟨_, _, rfl⟩
-    simp only [etaA] at ih ⊢
-    simp only [satH, ih, satT_etaA a h.2, Bool.and_self]
-  | .app (.lambda na b) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.lambda na b)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.letIn na b b') a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.letIn na b b')) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.construct i k args) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.construct i k args)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.case ip d brs) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.case ip d brs)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.proj p d) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.proj p d)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.fix defs i) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.fix defs i)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.box) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.box)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.bvar j) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.bvar j)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.fvar x) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.fvar x)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .app (.prim q) a, n, h, _ => by
-    replace h := (Bool.and_eq_true (etaOK lenv (.prim q)) (etaOK lenv a)).mp h
-    have hf := satT_etaA _ h.1
-    simp only [etaA] at hf ⊢
-    rw [satH_app_of (by intro c h; cases h), satH_of_satT hf, satT_etaA a h.2, Bool.and_self]
-  | .box, _, _, ⟨_, _, h⟩ | .bvar _, _, _, ⟨_, _, h⟩ | .fvar _, _, _, ⟨_, _, h⟩
-  | .prim _, _, _, ⟨_, _, h⟩ | .const _, _, _, ⟨_, _, h⟩ | .lambda _ _, _, _, ⟨_, _, h⟩
-  | .letIn _ _ _, _, _, ⟨_, _, h⟩ | .construct _ _ _, _, _, ⟨_, _, h⟩ | .case _ _ _, _, _, ⟨_, _, h⟩
-  | .proj _ _, _, _, ⟨_, _, h⟩ | .fix _ _, _, _, ⟨_, _, h⟩ => by cases h
+    simp only [etaA, satS, limbsOK_etaA, h.1, satT_etaA b h.2, Bool.and_self]
+  | .letIn _ b b', _, h => by
+    simp only [etaOK, Bool.and_eq_true] at h
+    simp only [etaA, satS, satT_etaA b h.1, satT_etaA b' h.2, Bool.and_self]
+  | .construct _ _ args, _, h => by
+    simp only [etaOK] at h
+    simp only [etaA, satS, satL_etaAL args h]
+  | .case _ d brs, _, h => by
+    simp only [etaOK, Bool.and_eq_true] at h
+    simp only [etaA, satS, satT_etaA d h.1, satB_etaAB brs h.2, Bool.and_self]
+  | .proj _ d, _, h => by
+    simp only [etaOK] at h
+    simp only [etaA, satS, satT_etaA d h]
+  | .fix defs _, _, h => by
+    simp only [etaOK] at h
+    simp only [etaA, satS, satD_etaAD defs h]
+  | .app f a, n, h => by
+    simp only [etaOK, Bool.and_eq_true] at h
+    simp only [etaA, satS, satS_etaA f (n + 1) h.1, satT_etaA a h.2, Bool.and_self]
 theorem satL_etaAL {lenv : GlobalDeclarations} :
     ∀ ts : List LBTerm, etaOKL lenv ts = true → satL (etaAL lenv ts) = true
   | [], _ => rfl

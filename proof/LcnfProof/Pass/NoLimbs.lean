@@ -168,7 +168,8 @@ theorem nlRet_knOf (fix : Std.HashMap Name FVarId) (n : Name) : NLRet tc pc (knO
 theorem nlRet_primInt (n : Nat) : NLRet tc pc (primInt n) := by
   intro s t s' hr
   obtain ⟨-, -, rfl⟩ := primInt_spec hr
-  rfl
+  unfold natTerm
+  split <;> rfl
 
 theorem nlRet_natLitM (fix : Std.HashMap Name FVarId) : ∀ n, NLRet tc pc (natLitM fix n) := by
   intro n

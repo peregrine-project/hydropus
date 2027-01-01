@@ -153,7 +153,7 @@ theorem OCB_gen (law : FlatLaw ns Ns N fl) (flN : Nat → Nat → Nat)
       ⟨(fun η => nomatch η), fun η _ _ _ => rfl, fun η _ _ _ => rfl⟩ ?_
     cases θ with
     | here =>
-      exact headOC_BX hm hi ⟨rfl, rfl⟩ (WB1 hm hi e I) (E₀ := Env.nil) (H₀ := HeadSem.trivial .nil _)
+      exact headOC_BX hm hi ⟨rfl, rfl, by exact rfl⟩ (WB1 hm hi e I) (E₀ := Env.nil) (H₀ := HeadSem.trivial .nil _)
         (hWB1B hm hi e I hne _ _) (fun _ _ => rfl) (fun _ _ _ => rfl)
     | there θ => exact nomatch θ
 

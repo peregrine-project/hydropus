@@ -102,7 +102,7 @@ theorem lokX : LOK (List.nil : List (GBlk ρX)) where
   pw := List.Pairwise.nil
   neB := fun _ h => nomatch h
 
-theorem bEnvX : NaturalModel.Struct3.SK.GP.BEnv ρX := ⟨rfl, rfl⟩
+theorem bEnvX : NaturalModel.Struct3.SK.GP.BEnv ρX := ⟨rfl, rfl, rfl⟩
 
 /-- The erasure `erS` of `tX`: `case (case B.t [B.t, B.f]) [B.t, B.f]`. -/
 def tXL : LBTerm :=

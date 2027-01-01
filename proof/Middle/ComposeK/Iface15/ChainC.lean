@@ -12,9 +12,10 @@ The premise bundle `NRPremisesTI` (`Iface12/ChainTI.lean`) at the fragment `QC`
 declared type of `Nat.casesOn` (`casesOnTyB`, a check).
 
 * `checksCB`: the checks `checksWUB` at the wider test of recursors and of motives of `Nat.rec`
-  (`recFlagAny`), the hook `hookSB` (`EraseProof/Machine/Iface17/HookS.lean`), the check `casesReadB` on the terms of the closure, `casesB`
+  (`recFlagTyped`), the check `casesReadB` on the terms of the closure, `casesB`
   on the main term, `casesOnTyB` on the program; `frontChecksCB` at a front source. A constructor
-  may have a recursive field before an ordinary one if the block passes `route6SB`, which asks that
+  may have a recursive field before an ordinary one if a term names its recursor only when the block
+  passes `route6SB` (`EraseProof/Machine/Iface17/HookS.lean`), which asks that
   the types of the ordinary fields are in a class of inhabited types. The motive of `Nat.rec` may have any
   Π-type as its body, as in `WellFounded.Nat.fix`. `checksCB_of_flag`, `checksCB_of_simple`: a closure that
   passes the checks at a narrower fragment test passes `checksCB`;
@@ -50,51 +51,41 @@ open Middle.ComposeK.Iface5 Middle.ComposeK.Iface6 Middle.ComposeK.Iface7 Middle
 set_option linter.concreteInstances false
 
 /-- **The checks of a closure without the hook at the recursors**, at any instance of the
-parameter `RecFlag` of the fragment: `checksCB` is this at `recFlagAny` with `hookSB`. -/
+parameter `RecFlag` of the fragment: `checksCB` is this at `recFlagTyped`. -/
 def checksGB [RecFlag] (P decls : List ConstantInfo) (view : EnvView) (cfg : ErasureConfig)
     (e : Lean.Expr) : Bool :=
   checksWUB P decls view cfg e && casesReadB view cfg decls && casesB decls e && casesOnTyB P
 
 /-- **The checks of a closure**: the checks `checksWUB` at the wider test of recursors and of motives
-of `Nat.rec` (`recFlagAny`), the hook (`hookSB`), the check of every `Nat.casesOn` spine of
-the closure and of the main term, and the declared type of `Nat.casesOn`. -/
+of `Nat.rec` (`recFlagTyped`), the check of every `Nat.casesOn` spine of the closure and of the main term,
+and the declared type of `Nat.casesOn`. A recursor is checked where a term names it. -/
 def checksCB (P decls : List ConstantInfo) (view : EnvView) (cfg : ErasureConfig) (e : Lean.Expr) :
     Bool :=
-  @checksWUB recFlagAny P decls view cfg e && EraseProof.Machine.Iface17.hookSB view cfg decls &&
+  @checksWUB recFlagTyped P decls view cfg e &&
     casesReadB view cfg decls && casesB decls e && casesOnTyB P
 
 theorem checksGB_of_CB {P decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConfig}
     {e : Lean.Expr} (h : checksCB P decls view cfg e = true) :
-    @checksGB recFlagAny P decls view cfg e = true ∧
-      EraseProof.Machine.Iface17.hookSB view cfg decls = true := by
-  simp only [checksCB, checksGB, Bool.and_eq_true] at h ⊢
-  exact ⟨⟨⟨⟨h.1.1.1.1, h.1.1.2⟩, h.1.2⟩, h.2⟩, h.1.1.1.2⟩
+    @checksGB recFlagTyped P decls view cfg e = true := h
 
 section
 variable {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
-
-/-- A constant that passes the test at any parameter passes it at `recFlagAny`. -/
-theorem constQWB_any {fl : RecFlag} {c : Name} (h : @constQWB fl view cfg decls c = true) :
-    @constQWB recFlagAny view cfg decls c = true := by
-  unfold constQWB at h ⊢
-  split at h
-  · simp only [Bool.or_eq_true, Bool.and_eq_true] at h ⊢
-    exact h.imp_right (.imp_right fun h => ⟨rfl, h.2⟩)
-  · exact h
-  · exact h
-  · exact h
+  (hS : EraseProof.Machine.Iface17.hookSB view cfg decls = true)
 
 theorem motRecB_any {fl : RecFlag} {m : Lean.Expr} (h : @motRecB fl decls m = true) :
-    @motRecB recFlagAny decls m = true := by
+    @motRecB recFlagTyped decls m = true := by
   simp only [motRecB, Bool.or_eq_true, Bool.and_eq_true] at h ⊢
   exact h.imp_right fun h => ⟨rfl, h.2⟩
 
-/-- **A term that passes the fragment test at any parameter passes the wider test.** -/
+include hS
+
+/-- **A term that passes the fragment test at any parameter passes the test of the front**, if the
+recursors of the closure pass `hookSB`. -/
 theorem fragQWB_any {fl : RecFlag} {e : Lean.Expr} (h : @fragQWB fl view cfg decls e = true) :
-    @fragQWB recFlagAny view cfg decls e = true := by
+    @fragQWB recFlagTyped view cfg decls e = true := by
   induction e with
   | bvar | fvar | mvar | sort => exact h
-  | const c us => exact constQWB_any h
+  | const c us => exact EraseProof.Machine.Iface17.constQWB_typed hS h
   | app f a ihf iha =>
     simp only [fragQWB, Bool.and_eq_true, Bool.or_eq_true] at h ⊢
     exact ⟨⟨ihf h.1.1, iha h.1.2⟩, h.2.1, h.2.2.1.imp_right motRecB_any, h.2.2.2⟩
@@ -112,7 +103,7 @@ theorem fragQWB_any {fl : RecFlag} {e : Lean.Expr} (h : @fragQWB fl view cfg dec
   | proj _ _ b ih => exact ih h
 
 theorem mutEnvWB_any {fl : RecFlag} (h : @mutEnvWB fl view cfg decls = true) :
-    @mutEnvWB recFlagAny view cfg decls = true := by
+    @mutEnvWB recFlagTyped view cfg decls = true := by
   simp only [mutEnvWB, Bool.and_eq_true] at h ⊢
   refine ⟨⟨h.1.1, List.all_eq_true.2 fun ci hci => ?_⟩, List.all_eq_true.2 fun ci hci => ?_⟩
   · have h1 := List.all_eq_true.1 h.1.2 ci hci
@@ -120,35 +111,40 @@ theorem mutEnvWB_any {fl : RecFlag} (h : @mutEnvWB fl view cfg decls = true) :
     refine h1.imp id fun h2 => ?_
     split at h2
     · simp only [Bool.or_eq_true, Bool.and_eq_true] at h2 ⊢
-      exact h2.imp id fun h3 => ⟨⟨h3.1.1, fragQWB_any h3.1.2⟩, h3.2⟩
+      exact h2.imp id fun h3 => ⟨⟨h3.1.1, fragQWB_any hS h3.1.2⟩, h3.2⟩
     · rfl
   · have h1 := List.all_eq_true.1 h.2 ci hci
     simp only [Bool.or_eq_true, Bool.and_eq_true] at h1 ⊢
     exact h1.imp id fun h2 =>
-      ⟨fragQWB_any h2.1, List.all_eq_true.2 fun x hx => fragQWB_any (List.all_eq_true.1 h2.2 x hx)⟩
+      ⟨fragQWB_any hS h2.1,
+        List.all_eq_true.2 fun x hx => fragQWB_any hS (List.all_eq_true.1 h2.2 x hx)⟩
 
 /-- **`checksCB` holds of every closure that passes the checks at some parameter of the fragment test**, with
-the hook. At `recFlagOrder` these are the checks without the motives over any Π-type
-(`Iface14.motForallB`): a program that they accept is still accepted. -/
+the hook `hookSB`. At `recFlagAny` these are the checks that ask `route6SB` of every recursor of the
+closure, also of those that no term names: a program that they accept is still accepted. -/
 theorem checksCB_of_flag {fl : RecFlag} {P : List ConstantInfo} {e : Lean.Expr}
-    (h : @checksGB fl P decls view cfg e = true)
-    (hS : EraseProof.Machine.Iface17.hookSB view cfg decls = true) :
-    checksCB P decls view cfg e = true := by
+    (h : @checksGB fl P decls view cfg e = true) : checksCB P decls view cfg e = true := by
   simp only [checksCB, checksGB, checksWUB, checksWB, Bool.and_eq_true] at h ⊢
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩ := h
-  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨mutEnvWB_any h1, fragQWB_any h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, hS⟩, h8⟩, h9⟩, h10⟩
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨mutEnvWB_any hS h1, fragQWB_any hS h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩
+
+omit hS
 
 /-- **`checksCB` holds of every closure that passes the checks with the condition `thmOrderedB`**, by which every
-theorem of the program follows the declarations that its value mentions. The left side is `checksCB` with that
-condition written into `slotsB`: a program that it accepts is still accepted. -/
+theorem of the program follows the declarations that its value mentions, and with `hookSB` on every
+recursor of the closure: a program that they accept is still accepted. -/
 theorem checksCB_of_ordered {P : List ConstantInfo} {e : Lean.Expr}
     (h : ((@mutEnvWB recFlagAny view cfg decls && @fragQWB recFlagAny view cfg decls e && shadowFactsB decls &&
         phaseB view cfg decls &&
-        (axBranchB decls view cfg ``Int.neg && thmOrderedB P && dummyNoneB decls && kdB decls) &&
+        (cfg.intCtors && thmOrderedB P && dummyNoneB decls && kdB decls) &&
         declsOKB decls view cfg && EraseProof.Machine.Iface7.decTestB view cfg decls) &&
       EraseProof.Machine.Iface17.hookSB view cfg decls && casesReadB view cfg decls && casesB decls e &&
       casesOnTyB P) = true) : checksCB P decls view cfg e = true := by
-  simp only [checksCB, checksWUB, checksWB, slotsB, Bool.and_eq_true] at h ⊢
+  have hS : EraseProof.Machine.Iface17.hookSB view cfg decls = true := by
+    simp only [Bool.and_eq_true] at h
+    exact h.1.1.1.2
+  refine checksCB_of_flag hS (fl := recFlagAny) ?_
+  simp only [checksGB, checksWUB, checksWB, slotsB, Bool.and_eq_true] at h ⊢
   tauto
 
 /-- **`checksCB` holds of every closure that passes the checks for recursors in the simple shape only**: the
@@ -157,7 +153,7 @@ theorem checksCB_of_simple {P : List ConstantInfo} {e : Lean.Expr}
     (h : @checksGB recFlagSimple P decls view cfg e = true)
     (hT : EraseProof.Machine.Iface12.hookTB view cfg decls = true) :
     checksCB P decls view cfg e = true :=
-  checksCB_of_flag h (EraseProof.Machine.Iface17.hookSB_of_hookTB hT)
+  checksCB_of_flag (EraseProof.Machine.Iface17.hookSB_of_hookTB hT) h
 
 end
 
@@ -182,7 +178,7 @@ Counterpart: MetaRocq's `erases_erase` (`MR E/ErasureFunction.v:1228`). -/
 theorem travMRStatementFNAt_of_checksG [RecFlag] (p : FrontProg) (hOp : OpTypes p.E p.B)
     (hT : ∀ decls, collectDepsMachine p.view p.cfg p.e = .ok decls →
       CoreEnvM p.E p.B p.P decls p.view p.cfg →
-      EraseProof.Machine.Iface12.HookT p.view p.cfg p.E p.B decls)
+      EraseProof.Machine.Iface12.HookT p.view p.cfg p.E p.B decls (QC p.view p.cfg decls))
     (h : ∀ decls, collectDepsMachine p.view p.cfg p.e = .ok decls →
       checksGB p.P decls p.view p.cfg p.e = true) : TravMRStatementFNAt p :=
   travMRStatementFNAt_of_premisesTI p fun hF hnat hext hMs hC hS decls hcd hrb hsub hinj hbn har hin => by
@@ -232,10 +228,10 @@ oracle. Counterpart: MetaRocq's `erases_erase` (`MR E/ErasureFunction.v:1228`). 
 theorem travMRStatementFNAt_of_checksC (p : FrontProg) (hOp : OpTypes p.E p.B)
     (h : ∀ decls, collectDepsMachine p.view p.cfg p.e = .ok decls →
       checksCB p.P decls p.view p.cfg p.e = true) : TravMRStatementFNAt p :=
-  fun hF => @travMRStatementFNAt_of_checksG recFlagAny p hOp
-    (fun decls hcd hG =>
-      EraseProof.Machine.Iface17.hookT_of_SB hG hF.hview (checksGB_of_CB (h decls hcd)).2)
-    (fun decls hcd => (checksGB_of_CB (h decls hcd)).1) hF
+  fun hF => @travMRStatementFNAt_of_checksG recFlagTyped p hOp
+    (fun _ _ hG => @EraseProof.Machine.Iface17.hookT_of_typed _ _ _ _ _ _ _ recFlagTyped rfl _
+      (fun _ hq => hq.1) hG hF.hview)
+    (fun decls hcd => checksGB_of_CB (h decls hcd)) hF
 
 /-- **Lean to VeIR at every program with `OpTypes` whose closures pass `checksCB`**. Counterpart:
 `CertiRocq_pipeline_correct` (`Compiler/pipeline_correctness.v:417`). -/
@@ -280,7 +276,7 @@ theorem leanVeir_atG [RecFlag] {s : FrontSrc} {p : FrontProg} (hcfg : s.cfg = cf
     (hM : EraseProof.Machine.MachineSrc p.E p.B p.lps p.σ) (hOp : OpTypes p.E p.B)
     (hT : ∀ D, collectDepsMachine s.view s.cfg s.e = .ok D →
       CoreEnvM p.E p.B p.P D p.view p.cfg →
-      EraseProof.Machine.Iface12.HookT p.view p.cfg p.E p.B D)
+      EraseProof.Machine.Iface12.HookT p.view p.cfg p.E p.B D (QC p.view p.cfg D))
     (hf : frontEndB s = true) (hc : frontChecksGB s = true) :
     ∀ (n₀ l : Nat) (ds : Array (Decl .impure)) (q : VProgN),
       compileK4E n₀ p = .ok ds → emitCompileN ds = .ok q → EmitRes l q → ParsedOK q →
@@ -308,16 +304,13 @@ theorem leanVeir_at {s : FrontSrc} {p : FrontProg} (hcfg : s.cfg = cfgK) (hP : p
     ∀ (n₀ l : Nat) (ds : Array (Decl .impure)) (q : VProgN),
       compileK4E n₀ p = .ok ds → emitCompileN ds = .ok q → EmitRes l q → ParsedOK q →
       ∀ n, LeanMN.Eval p n → ∀ rt, VeirNum rt l ds q n := by
-  refine @leanVeir_atG recFlagAny s p hcfg hP hv hcf he hF hM hOp (fun D hD hG => ?_) hf ?_
-  · unfold frontChecksCB at hc
-    rw [hD] at hc
-    refine EraseProof.Machine.Iface17.hookT_of_SB hG hF.hview ?_
-    rw [hv, hcf]
-    exact (checksGB_of_CB hc).2
+  refine @leanVeir_atG recFlagTyped s p hcfg hP hv hcf he hF hM hOp (fun _ _ hG => ?_) hf ?_
+  · exact @EraseProof.Machine.Iface17.hookT_of_typed _ _ _ _ _ _ _ recFlagTyped rfl _
+      (fun _ hq => hq.1) hG hF.hview
   · unfold frontChecksCB at hc
     unfold frontChecksGB
     split at hc
-    · exact (checksGB_of_CB hc).1
+    · exact checksGB_of_CB hc
     · cases hc
 
 /-- **The compiler theorem at a generated front program**: `r` is any front program of the source `s` with

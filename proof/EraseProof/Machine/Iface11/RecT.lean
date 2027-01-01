@@ -1,5 +1,6 @@
 import EraseProof.Machine.Iface10.RecStep
 import EraseProof.Core.MinorTyped
+import LeanToLambdaBox.Erasure.Route6Test
 
 /-!
 # Recursors with induction hypotheses at any field position
@@ -52,6 +53,15 @@ def recSimpleT1B (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantIn
       | none => false
     | _ => false
   | _ => false
+
+/-- **The conditions of route 6 at a recursor, on the declarations**: the shape of the block, a
+constructor without recursive fields, and the field types, which are read on the closure with the
+recursors of its inductive types (`viewRecsE`). Counterpart: none. -/
+def route6SB (view : EnvView) (decls : List ConstantInfo) (rv : RecursorVal) : Bool :=
+  match recBlockE decls rv with
+  | some (ivs, cvs) => recShapeGenE rv ivs cvs && noRecCtorE rv ivs cvs &&
+      ctorSortFieldsE (decls ++ viewRecsE view decls) rv ivs cvs
+  | none => false
 
 /-- **`recSimpleT1B` is sound.** Counterpart: none. -/
 theorem recSimpleT1B_sound {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}

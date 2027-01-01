@@ -34,12 +34,13 @@ open NaturalModel.AdeqUni.Eval (IsNatVal natDeclB natDeclB_sound erasedAdequacyE
 namespace Middle.AllProg
 
 /-- **The adequacy of the erased program in MetaRocq's form** for the programs of the fragment
-`frag`: the hypotheses of `ErasedAdequacy`, and for every source value of the main term that is a
+`frag`: the hypotheses of `ErasedAdequacy`, with `PreDefsB` in the place of `PreDefsOK` (the program may have blocks of several
+functions), and for every source value of the main term that is a
 number `n`, the erased program evaluates to the numeral of `n` and `⟦t⟧` reads back to `n`. -/
 def ErasedAdequacyE.{u} (frag : AdeqProg → Prop) : Prop :=
   ∀ p : AdeqProg, frag p →
     ProgEnv p.P p.ζ p.E p.B → Metalean.EnvWF p.E → ViewAgrees p.view p.P →
-    PreDefsOK p.E p.B p.view p.cfg p.P → TrM p.E p.B List.nil .nil List.nil p.e p.t →
+    PreDefsB p.E p.B p.view p.cfg p.P → TrM p.E p.B List.nil .nil List.nil p.e p.t →
     p.B ``Nat = some (.ind p.ηN 0) →
     p.E[.nil] ⊢ p.t : LM.Init.natTyM p.ηN →
     ∀ (lenv : GlobalDeclarations) (tb : LBTerm) (inl : List Kername),
@@ -87,7 +88,7 @@ theorem erasedAdequacy_of_E.{u} {frag : AdeqProg → Prop} (hA : ErasedAdequacyE
     (hN : SrcNormNat frag) : ErasedAdequacy.{u} frag := by
   intro p hp henv hwf hview hpre he hB hty lenv tb inl hrun
   obtain ⟨v, n, hev, hv⟩ := hN p hp ⟨henv, hwf, hview, hpre, he, hB, hty⟩
-  exact ⟨n, hA p hp henv hwf hview hpre he hB hty lenv tb inl hrun v n hev hv⟩
+  exact ⟨n, hA p hp henv hwf hview (hpre.toB henv) he hB hty lenv tb inl hrun v n hev hv⟩
 
 end Middle.AllProg
 

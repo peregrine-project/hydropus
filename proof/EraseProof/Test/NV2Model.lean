@@ -851,7 +851,7 @@ theorem tr_casesOnValW : TrM EW BW [`u] .nil [] casesOnValW (casesOnValWM ηBW �
   exprEq
 
 theorem henvC : ProgEnv P ζC EC BC :=
-  ProgEnv.defn henvW (by decide) (by decide) rfl rfl tr_casesOnTyW tr_casesOnValW
+  ProgEnv.defn1 henvW (by decide) (by decide) rfl rfl tr_casesOnTyW tr_casesOnValW
 
 /-! ## The erased term in `EC`/`BC` -/
 

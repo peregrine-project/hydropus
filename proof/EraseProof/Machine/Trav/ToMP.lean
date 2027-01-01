@@ -41,9 +41,9 @@ structure ToMHyp (σ : EvalEnv) (P : Lean.Expr → Prop) : Prop where
     rv.all ≠ [``Nat]
   eta : ∀ {c : Name} {us : List Level} {as : List Lean.Expr} {e' : Lean.Expr},
     P (mkAppN (.const c us) as.toArray) → σ.etaSpine? c us as = some e' → P e'
-  constFix : ∀ {c : Name} {us : List Level} {ci : ConstantInfo} {pre : Lean.Expr},
-    P (.const c us) → findDecl σ.decls c = some ci → σ.recPre? ci = some pre →
-    P (Pure.instLevels ci.levelParams us pre)
+  constFix : ∀ {c : Name} {ps : List Name} {us : List Level} {ci : ConstantInfo} {pre : Lean.Expr},
+    findDecl σ.decls c = some ci → σ.recPre? ci = some pre → P (Pure.instLevels ps us pre)
+  noSplit : NoSplitPre σ
   proj : ∀ {S : Name} {i : Nat} {e : Lean.Expr}, P (.proj S i e) → P e
   mdata : ∀ {d : MData} {e : Lean.Expr}, P (.mdata d e) → P e
   lit : ∀ k, ¬ P (.lit (.natVal k))
@@ -75,8 +75,10 @@ theorem Erases.toMR_of_and (H : ToMHyp σ P) :
       exact .const h1 h2 h3
     · rename_i h1 h2 h3 _
       exact .fixVar h1 h2 h3
-    · rename_i hc hdef hco hat hax hpre hCA hex htr _ hcl hfv ih hp
-      exact .constFix hc hdef hco hat hax hpre hCA hex htr (ih (H.constFix hp hc hpre)) hcl hfv
+    · rename_i hc hdef hco hat hax hpre hB hi hn _ hcl hfv ih hp
+      refine .constFix hc hdef hco hat hax hpre (hB.toBlock H.noSplit) hi hn (fun m' hm' => ?_) hcl hfv
+      obtain ⟨ci', h1, h2, -⟩ := hB.decl m' hm'
+      exact ih m' hm' (H.constFix h1 h2)
     · rename_i hc hprop hiid hle hlen _ ih hp
       exact .ctor hc (H.ctor hp hc) hprop hiid hle hlen
         (fun i a a' h1 h2 => ih i a a' h1 h2 (H.args hp a (List.mem_of_getElem? h1)))
@@ -142,8 +144,10 @@ theorem Erases.toMR_of_and (H : ToMHyp σ P) :
       exact .const h1 h2 h3
     · rename_i h1 h2 h3 _
       exact .fixVar h1 h2 h3
-    · rename_i hc hdef hco hat hax hpre hCA hex htr _ hcl hfv ih hp
-      exact .constFix hc hdef hco hat hax hpre hCA hex htr (ih (H.constFix hp hc hpre)) hcl hfv
+    · rename_i hc hdef hco hat hax hpre hB hi hn _ hcl hfv ih hp
+      refine .constFix hc hdef hco hat hax hpre (hB.toBlock H.noSplit) hi hn (fun m' hm' => ?_) hcl hfv
+      obtain ⟨ci', h1, h2, -⟩ := hB.decl m' hm'
+      exact ih m' hm' (H.constFix h1 h2)
     · rename_i hc hprop hiid hle hlen _ ih hp
       exact .ctor hc (H.ctor hp hc) hprop hiid hle hlen
         (fun i a a' h1 h2 => ih i a a' h1 h2 (H.args hp a (List.mem_of_getElem? h1)))
@@ -246,6 +250,7 @@ structure NatPlainHyp (σ : EvalEnv) (cfg : ErasureConfig) : Prop where
   pre : ∀ c ci pre, findDecl σ.decls c = some ci → σ.recPre? ci = some pre → NatPlainM cfg pre
   eta : ∀ c us as e', NatPlainM cfg (mkAppN (.const c us) as.toArray) →
     σ.etaSpine? c us as = some e' → NatPlainM cfg e'
+  noSplit : NoSplitPre σ
 
 /-- `NatPlainHyp` gives the closure conditions `ToMHyp` for `NatPlainM`. -/
 theorem NatPlainHyp.toMHyp {cfg : ErasureConfig} (H : NatPlainHyp σ cfg) :
@@ -265,7 +270,8 @@ theorem NatPlainHyp.toMHyp {cfg : ErasureConfig} (H : NatPlainHyp σ cfg) :
     exact (hh.1 H.machine).2 rfl
   natRec {c us as rv} _ hc := H.noNatRec c rv hc
   eta {c us as e'} h he := H.eta c us as e' h he
-  constFix {c us ci pre} _ hc hp := natPlainM_instLevels (H.pre c ci pre hc hp)
+  constFix {c ps us ci pre} hc hp := natPlainM_instLevels (H.pre c ci pre hc hp)
+  noSplit := H.noSplit
   proj h := h
   mdata h := h
   lit k h := by

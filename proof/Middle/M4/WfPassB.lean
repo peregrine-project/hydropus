@@ -213,7 +213,7 @@ theorem constObj_chain_passB {p : LProg} {out : LcnfProof.PassB.PassBOut} (hp : 
 /-- The conjuncts of `PureChainConds3` other than the stores and `constObjDs`: decidable checks
 on the source and the intermediate programs. -/
 def PureChainChecks3 (ds : Array (Decl .impure)) : Prop :=
-  noSelfCallDs3 ds = true ∧ noBadCallDs (d1 ds) = true ∧ p3CondB (d2 ds) = true ∧
+  noSelfCallDs3 ds = true ∧ noBadCallDs3 (d1 ds) = true ∧ p3CondB (d2 ds) = true ∧
     deadOKDs (d3 ds) = true ∧ arityGDs (d4 ds) = true
 
 theorem pureChainConds3_of_checks {ds : Array (Decl .impure)} (hs : noStoreDs ds = true)

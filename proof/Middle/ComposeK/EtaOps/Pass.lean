@@ -6,7 +6,7 @@ import Pipeline.Spec.StatementsLE
 
 `etaOps : LProg → LProg` runs after the erasure, on λ□. Every occurrence of a realised operation
 `c` (`natOpOf c = some op`, an axiom of the program's environment without body, arity
-`op.ar = axAr c`, one or two) applied to `k < op.ar` arguments is rewritten; saturated and
+`op.ar = axAr c`) applied to `k < op.ar` arguments is rewritten; saturated and
 over-applied occurrences, and everything else, are unchanged. The pass is
 `Middle.SatLBInst.etaProg` (`Middle/SatLBInst/Eta.lean`): the head constant `c` of
 `c a₁ … a_k` becomes its realiser `etaP c [] op.ar = λ x₁ … x_ar. c x₁ … x_ar` (binders `anon`),

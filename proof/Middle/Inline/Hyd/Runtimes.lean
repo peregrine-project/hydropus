@@ -22,9 +22,9 @@ namespace Middle.Inline.Hyd
 section
 open LcnfProof.Impure
 
-/-- The rounds and the step for self tail calls, with the builtins `pr`. -/
+/-- The passes of the optimiser, and the step for self tail calls, with the builtins `pr`. -/
 def optP (pr : Prims) (root : Name) (o : Opt.Opts) (ds : Array (Decl .impure)) : Array (Decl .impure) :=
-  let ds' := rounds pr fuelG (proposals o root pr) o.rounds { grow := 100 + Opt.progSize (Opt.prune root ds) } ds
+  let ds' := optSteps (optStep pr root) o root ds
   acceptDs pr fuelG (tailProps ds') ds'
 
 /-- The optimiser of the route is the instance for `Nat`. -/
@@ -34,11 +34,11 @@ theorem optP_nat (o : Opt.Opts) (ds : Array (Decl .impure)) :
 /-- **The optimiser keeps the value of every entry `f`**, for every table of builtins. -/
 theorem optP_eval {pr : Prims} {root f : Name} {o : Opt.Opts} {ds : Array (Decl .impure)} {v : IVal}
     (h : ∃ n, evalDecl (progP pr ds) n f = .ok v) : ∃ n, evalDecl (progP pr (optP pr root o ds)) n f = .ok v :=
-  acceptDs_eval (rounds_eval _ _ _ h)
+  acceptDs_eval (optSteps_ind (M := fun ds => ∃ n, evalDecl (progP pr ds) n f = .ok v) (fun _ _ h => acceptDs_eval h) _ _ h)
 
 theorem optP_div {pr : Prims} {root f : Name} {o : Opt.Opts} {ds : Array (Decl .impure)}
     (h : ∀ n, evalDecl (progP pr ds) n f = .timeout) : ∀ n, evalDecl (progP pr (optP pr root o ds)) n f = .timeout :=
-  acceptDs_div (rounds_div _ _ _ h)
+  acceptDs_div (optSteps_ind (M := fun ds => ∀ n, evalDecl (progP pr ds) n f = .timeout) (fun _ _ h => acceptDs_div h) _ _ h)
 
 end
 

@@ -3,7 +3,7 @@ import Middle.ComposeK.Iface7.IrrSlotK
 /-!
 # The premise bundle without `hdeps`
 
-`CoreEnvM` holds `DepClosedA decls (axiomatized view cfg)` (`Trav/M/Spec.lean`), and
+`CoreEnvM` holds `DepClosedA decls (valueUnread view cfg)` (`Trav/M/Spec.lean`), and
 the bundles `NRPremisesC` … `NRPremisesK` ask the same (`hdeps`), which `collectDepsMachine_spec`
 gives from `FrontHyp`, `CollectMHyp` and `MachineSrc` (its second conjunct). `NRPremisesL`:
 `NRPremisesK` without `hdeps`.
@@ -73,7 +73,7 @@ structure NRPremisesL {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
   hC : FragCasesNM cfg Q
   hNv : NatEnvM E B
   hO : CasesNatOracleM decls Q
-  hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg
+  hint : cfg.intCtors = true
   hdum0 : findConst decls `_inhabitedExprDummy = none
   hdd : EraseProof.Machine.Iface7.DecOpIn decls → DecDeclM (evalEnvOf view cfg decls)
   hq : Q e

@@ -24,10 +24,10 @@ open Middle.M4 Middle.EmitWf
 namespace Middle.Inline.Dir
 
 open Middle.Inline.Hyd Middle.Inline.Tag
-open Middle.RouteRR.Rc0 (RcRt eV srcDs)
+open Middle.RouteRR.Rc0 (RcRt eV)
 open Middle.RouteRR.RcM (VBuilt buildC buildC_ok buildModule Built FewFuncs heap_of_few interp_of_levels
-  handlers_of_decls allocDecl callTy_tyFor callTy_decN typed_mem)
-open Middle.RouteRR.RcR (cntR rcCheckR0 rcCheckX BudgetR callDecl_srcB decls_reuse)
+  handlers_of_decls allocDecl callTy_tyFor callTy_decI typed_mem)
+open Middle.RouteRR.RcR (srcDs cntR rcCheckR0 callDecl_srcB counted_runS decls_reuse)
 
 theorem emitBuildD_ok {d on lp : Bool} {K : Kd} {ds : Array (Decl .impure)} {q : VBuilt}
     (h : emitBuildD d on lp K ds = some q) : ∃ C, emitR eV LcnfProof.PassB.mainName (srcDs ds) K = .ok C ∧
@@ -118,10 +118,10 @@ theorem shaped_dir {b : Built} (hb : buildModule (modD d on lp C).module = some 
     rw [natTag_funcs, loopMod_funcs]
     exact List.mem_map.2 ⟨_, List.mem_map.2 ⟨_, hf, rfl⟩, rfl⟩
   have hinc : tagF on (loopFnIf lp incFnLit) = incFnLit := by rw [Hyd.loopFnIf_inc]; exact tagF_other (.inl rfl)
-  have hdec : tagF on (loopFnIf lp decFnNLit) = decFnNLit := by
+  have hdec : tagF on (loopFnIf lp decFnI) = decFnI := by
     rw [Hyd.loopFnIf_dec]; exact tagF_other (.inr (.inl rfl))
   refine ⟨RouteRR.RcM.build_shaped hb hM (hinc ▸ hmem hi) (by decide +kernel) (callTy_tyFor (inc_typed _)),
-    RouteRR.RcM.build_shaped hb hM (hdec ▸ hmem hd) (by decide +kernel) (callTy_decN _), fun q hq => ?_⟩
+    RouteRR.RcM.build_shaped hb hM (fn := decFnI) (hdec ▸ hmem hd) (by decide +kernel) (callTy_decI _), fun q hq => ?_⟩
   have hc := typed_mem hty hq
   obtain ⟨q₀, hq₀, rfl⟩ := List.mem_map.1 hq
   have hbd := List.all_eq_true.1 hne q₀ hq₀
@@ -137,7 +137,6 @@ theorem dirD_freed {T : MTy → TypeAttr} (R : OvfRt) (hT : TOK T) (hX : cntOf e
     (h : cntGate root X = true) (hC : emitR e root ds K = .ok C)
     (hO : ((tableSD d C root X).all fun q => inlOK q.2) = true) {n₀ k : Nat}
     (hrun : callDecl (progR X.dr X.ss) n₀ root List.nil = .ok (.num k))
-    (hcost : costF (progR X.dr X.ss) root List.nil < 2 ^ 32)
     {m : MemoryState} (hinv : HeapInv m) (hgl : GlobalsOK m) (hnla : NLA m) (fi fuel n : Nat) :
     OkOrFail (@knotRCN R T fi (fueled (fuel + 4) (tableID d C root X)) n (sym (mangle (nameStr root))) #[] m)
       (RunFreed k m) := by
@@ -156,14 +155,14 @@ theorem dirD_freed {T : MTy → TypeAttr} (R : OvfRt) (hT : TOK T) (hX : cntOf e
     simp only [hd, ite_true] at hbig ⊢
     have hf := (letI : OvfRt := R
       rcMainD_num_freed_emit (padC_le C) hT8 hT32 hT16 hT64 hTp fi fuel G.frag hcomp hO hbig G.root_decl G.root_ar hrun
-        hcost hinv hgl hnla n)
+        hinv hgl hnla n)
     rw [inlFns_fueled] at hf
     exact hf
   · rename_i hd
     simp only [hd] at hbig ⊢
     have hf := (letI : OvfRt := R
       rcMainR_num_freed_emit hT8 hT32 hT16 hT64 hTp fi fuel G.frag hcomp hO hbig G.root_decl
-        G.root_ar hrun hcost hinv hgl hnla n)
+        G.root_ar hrun hinv hgl hnla n)
     rw [inlFns_fueled] at hf
     exact hf
 
@@ -174,7 +173,6 @@ theorem dir_freed {T : MTy → TypeAttr} {f₁ f₂ : MemFn}
     (hO : ((tableSD d C root X).all fun q => inlOK q.2) = true) (hL : loopOKT lp (tableID d C root X) = true)
     (ht : tagOKT on (loopT lp (tableID d C root X)) = true) {n₀ k : Nat}
     (hrun : callDecl (progR X.dr X.ss) n₀ root List.nil = .ok (.num k))
-    (hcost : costF (progR X.dr X.ss) root List.nil < 2 ^ 32)
     {m : MemoryState} (hinv : HeapInv m) (hgl : GlobalsOK m) (hnla : NLA m) (fi fuel n : Nat) :
     OkOrFail (@knotRCN ⟨f₁⟩ T fi (fueled (fuel + 4) (tagT on (loopT lp (tableID d C root X)))) n
       (sym (mangle (nameStr root))) #[] m) (RunFreed k m) := by
@@ -182,21 +180,21 @@ theorem dir_freed {T : MTy → TypeAttr} {f₁ f₂ : MemFn}
   rcases hf with hf | ⟨rfl, rfl⟩
   · refine loop_freed hf hL hnla (fuel + 4) n fun g n hle => ?_
     obtain ⟨g, rfl⟩ : ∃ j, g = j + 4 := ⟨g - 4, by omega⟩
-    exact dirD_freed ⟨f₂⟩ hT hX h hC hO hrun hcost hinv hgl hnla fi g n
+    exact dirD_freed ⟨f₂⟩ hT hX h hC hO hrun hinv hgl hnla fi g n
   · rw [loopT_false]
-    exact dirD_freed ⟨f₁⟩ hT hX h hC hO hrun hcost hinv hgl hnla fi fuel n
+    exact dirD_freed ⟨f₁⟩ hT hX h hC hO hrun hinv hgl hnla fi fuel n
 
 /-- **One level of the knot of the module**: `tag_levelS`. -/
 theorem dir_levelS {f₁ f₂ : MemFn} {fc : Nat} {b : Built} {M : ModuleEnv b.ctx}
     (hb : buildModule (modD d on lp C).module = some b) (hMf : M.functions = b.functions)
     (hM : RcHandlers M) (hle : ∀ a m, RefR Eq (@ovfRt ⟨f₁⟩ a m) (@ovfRt (ovfOf M) a m))
     (hmul : Resp (@ovfRt ⟨f₁⟩) (@ovfRt ⟨f₂⟩) ∨ (lp = false ∧ f₁ = f₂)) (hX : cntOf e root ds K = X)
-    (h : rcCheckR fc e root ds X = true) (hz : SizesOK e root ds) (hC : emitR e root ds K = .ok C)
+    (h : rcCheckR fc e root ds X = true) (hC : emitR e root ds K = .ok C)
     (hO : ((tableSD d C root X).all fun q => inlOK q.2) = true)
     (hL : loopOKT lp (tableID d C root X) = true) (ht : tagOKT on (loopT lp (tableID d C root X)) = true)
     (hty0 : typedRC (fueled 0 (tagT on (loopT lp (tableID d C root X)))) = true)
     (hne : ((tagT on (loopT lp (tableID d C root X))).all fun q => !q.2.blocks.isEmpty) = true) {n₀ k : Nat}
-    (hrun : callDecl (progFull ds) n₀ root List.nil = .ok (.num k)) (hcost : BudgetS e root ds)
+    (hrun : callDecl (progFull ds) n₀ root List.nil = .ok (.num k))
     {m : MemoryState} (hinv : HeapInv m) (hgl : GlobalsOK m) (hnla : NLA m) (fi fuel n : Nat) :
     OkOrFail (@knotRCN ⟨f₁⟩ E2E.Tm fi (fueled (fuel + 4) (tagT on (loopT lp (tableID d C root X)))) n
         (sym (mangle (nameStr root))) #[] m)
@@ -204,19 +202,11 @@ theorem dir_levelS {f₁ f₂ : MemFn} {fc : Nat} {b : Built} {M : ModuleEnv b.c
   have hT : TOK E2E.Tm := ⟨tm_ptr, tm_int⟩
   have h1 := h
   simp only [rcCheckR, Bool.and_eq_true] at h1
-  obtain ⟨b', hb'⟩ := hz _ _ (callDecl_srcD h1.1.1 hrun)
-  obtain ⟨⟨m₁, h2⟩, h3⟩ := counted_run h hrun hb'
+  obtain ⟨m₁, h2⟩ := counted_runS h hrun
   have hg := h1.1.2
-  have hf := dir_freed (T := E2E.Tm) (on := on) hmul hT hX hg hC hO hL ht h2 (Nat.lt_of_le_of_lt h3 (hcost _ _ hb'))
+  have hf := dir_freed (T := E2E.Tm) (on := on) hmul hT hX hg hC hO hL ht h2
     hinv hgl hnla fi fuel n
   have G := cntGate_sound hg
-  have hbig := noBigSD (d := d) hg C
-  have hno : NoBig (fueled (fuel + 4) (tagT on (loopT lp (tableID d C root X)))) := by
-    refine PureVeir.Proof.RcTag.noBig_tagT fun q hq => ?_
-    obtain ⟨q₁, hq₁, rfl⟩ := List.mem_map.1 hq
-    obtain ⟨q₂, hq₂, rfl⟩ := List.mem_map.1 hq₁
-    obtain ⟨q₃, hq₃, rfl⟩ := List.mem_map.1 hq₂
-    simpa using List.all_eq_true.1 hbig q₃ hq₃
   rcases hf with hf | ⟨r, hr, hq⟩
   · exact .inl hf
   · refine .inr ⟨r, hr, ?_, hq⟩
@@ -230,20 +220,19 @@ theorem dir_levelS {f₁ f₂ : MemFn} {fc : Nat} {b : Built} {M : ModuleEnv b.c
       rw [he] at n1 n2 n3 n4
       simp [sgRt, n1, n2, n3, n4]
     obtain ⟨rt, hrt⟩ := (letI : OvfRt := ovfOf M; knotRCN_nullary hty hs hr')
-    exact (knotRCN_le_interp hT hM hty (shaped_dir hb hMf hX hg hC hty0 hne (fuel + 4)) hno fi n hrt (a := #[])
-      trivial hr').1
+    exact (knotRCN_le_interp hT hM hty (shaped_dir hb hMf hX hg hC hty0 hne (fuel + 4)) fi n hrt (a := #[])
+      trivial hnla hr').1
 
 /-! ## From λpure to VeIR -/
 
-/-- **From the λpure program to VeIR**, for the emitted program `C` and the counted program `X`, if the sizes agree:
+/-- **From the λpure program to VeIR**, for the emitted program `C` and the counted program `X`:
 `veirNumT_of_pureX`. -/
-theorem veirNumK_of_pureX (rt : RcRt) {fc l n : Nat} {ds : Array (Decl .impure)} {q : VBuilt}
+theorem veirNumK_of_pureX {ds : Array (Decl .impure)} {q : VBuilt} (rt : RcRt) {fc n : Nat} {μ : MemoryState} (hμ : FromStart (q.M rt) μ)
     (hm : PureN.Eval ds n) (hw : wcheck ds = true) (hX : cntR K ds = X) (hk : rcCheckR fc eV LcnfProof.PassB.mainName (srcDs ds) X = true)
-    (hz : SizesOK eV LcnfProof.PassB.mainName (srcDs ds))
     (hC : emitR eV LcnfProof.PassB.mainName (srcDs ds) K = .ok C) (hL : dirOutB d on lp C X = true)
-    (hq : emitBuildD d on lp K ds = some q) (hl : FewFuncs q) (hcost : BudgetR ds) :
-    VeirNumK (mulOf (q.M rt)) (tableTD d on lp C X) rt l q n ∧
-      ((lp = true → MulFree rt) → VeirNumK (ovfOf (q.M rt)) (tableTD d on lp C X) rt l q n) := by
+    (hq : emitBuildD d on lp K ds = some q) (hl : FewFuncs q) :
+    VeirNumK (mulOf (q.M rt)) (tableTD d on lp C X) rt μ q n ∧
+      ((lp = true → MulFree rt) → VeirNumK (ovfOf (q.M rt)) (tableTD d on lp C X) rt μ q n) := by
   obtain ⟨k, hk'⟩ := hm
   obtain ⟨k', hr⟩ := evalDecl_wrap_num hw hk'
   obtain ⟨C', hC', hn, hqC, hb⟩ := emitBuildD_ok hq
@@ -251,33 +240,31 @@ theorem veirNumK_of_pureX (rt : RcRt) {fc l n : Nat} {ds : Array (Decl .impure)}
   have h1 := hk
   simp only [rcCheckR, Bool.and_eq_true] at h1
   simp only [dirOutB, Bool.and_eq_true] at hL
+  obtain ⟨N, hN⟩ := callDecl_srcB h1.1.1 hr
   have hb' : buildModule q.C.module = some q.b := by rw [hqC]; exact hb
-  have hheap := ofModule_ok (q.M rt) l (heap_of_few hb' hl rt l)
+  have hheap := hμ.facts (heap_of_few hb' hl rt)
   have hM := handlers_of_decls hb (decls_tag (decls_dir (d := d) hX h1.1.2 hC (decls_reuse hX h1.1.2 hC)))
     (M := q.M rt) rfl rt.alloc rt.free
   have key : ∀ {f₁ f₂ : MemFn}, (∀ a m, RefR Eq (@ovfRt ⟨f₁⟩ a m) (@ovfRt (ovfOf (q.M rt)) a m)) →
       Resp (@ovfRt ⟨f₁⟩) (@ovfRt ⟨f₂⟩) ∨ (lp = false ∧ f₁ = f₂) →
-      VeirNumK ⟨f₁⟩ (tableTD d on lp C X) rt l q n := fun h₁ h₂ =>
-    interp_of_levels fun fi fuel lv => dir_levelS hb rfl hM h₁ h₂ hX hk hz hC hL.1.1.2 hL.1.1.1.1 hL.1.1.1.2 hL.1.2 hL.2
-      (callDecl_srcB h1.1.1 hr) hcost hheap.1 hheap.2 (nla_ofModule (q.M rt) l) fi fuel lv
+      VeirNumK ⟨f₁⟩ (tableTD d on lp C X) rt μ q n := fun h₁ h₂ =>
+    interp_of_levels fun fi fuel lv => dir_levelS hb rfl hM h₁ h₂ hX hk hC hL.1.1.2 hL.1.1.1.1 hL.1.1.1.2 hL.1.2 hL.2
+      hN hheap.1 hheap.2.1 hheap.2.2 fi fuel lv
   refine ⟨key (pureMul_ref _) (.inl (pureMul_resp _)), fun hmul => ?_⟩
   cases lp with
   | true => exact key (fun _ _ => RefR.refl _) (.inl (frameFree_of_rtT (hmul rfl) hb' hqC (noMulB_dir hn)))
   | false => exact key (fun _ _ => RefR.refl _) (.inr ⟨rfl, rfl⟩)
 
 /-- **From the λpure program to VeIR, with direct calls of closures**, with the gate `rcCheckDir`. -/
-theorem veirNumK_of_pure {cx : Bool} (rt : RcRt) {l n : Nat} {ds : Array (Decl .impure)} {q : VBuilt} (hm : PureN.Eval ds n)
-    (hw : wcheck ds = true) (hk : rcCheckDir cx on lp K ds = true)
+theorem veirNumK_of_pure {ds : Array (Decl .impure)} {q : VBuilt} (rt : RcRt) {n : Nat} {μ : MemoryState} (hμ : FromStart (q.M rt) μ) (hm : PureN.Eval ds n)
+    (hw : wcheck ds = true) (hk : rcCheckDir on lp K ds = true)
     (hC : emitR eV LcnfProof.PassB.mainName (srcDs ds) K = .ok C) (hq : emitBuildD true on lp K ds = some q)
-    (hl : FewFuncs q) (hcost : BudgetR ds) :
-    VeirNumK (mulOf (q.M rt)) (tableTD true on lp C (cntR K ds)) rt l q n ∧
-      ((lp = true → MulFree rt) → VeirNumK (ovfOf (q.M rt)) (tableTD true on lp C (cntR K ds)) rt l q n) := by
+    (hl : FewFuncs q) :
+    VeirNumK (mulOf (q.M rt)) (tableTD true on lp C (cntR K ds)) rt μ q n ∧
+      ((lp = true → MulFree rt) → VeirNumK (ovfOf (q.M rt)) (tableTD true on lp C (cntR K ds)) rt μ q n) := by
   obtain ⟨h0, hL⟩ := Bool.and_eq_true_iff.1 hk
   obtain ⟨h1, -⟩ := Bool.and_eq_true_iff.1 h0
-  obtain ⟨h1, h3⟩ := Bool.and_eq_true_iff.1 h1
-  have h4 := h1
-  simp only [rcCheckR, Bool.and_eq_true] at h4
   rw [hC] at hL
-  exact veirNumK_of_pureX rt hm hw rfl h1 (sizesB_ok h3 (srcB_sound h4.1.1).2.2.2.1) hC hL hq hl hcost
+  exact veirNumK_of_pureX rt hμ hm hw rfl h1 hC hL hq hl
 
 end Middle.Inline.Dir

@@ -427,26 +427,26 @@ end ZR3
 
 section None
 
-variable (ρ : RParams) (hb : ρ.fl.with_constructor_as_block = false)
-include hb
+variable (ρ : RParams) (hb : ρ.fl.with_constructor_as_block = false) (hpl : NaturalModel.SetModel.Real.Plain ρ)
+include hb hpl
 
 theorem compFR_none (T z : ZFSet.{u}) (t : LBTerm) :
     CompFR ρ (fun _ => none) T z t ↔ CompF ρ T z t := by
-  simp only [CompFR, CompF, evR_none ρ hb, finalR_none ρ hb]
+  simp only [CompFR, CompF, evR_none ρ hb hpl, finalR_none ρ hb hpl]
 
 theorem zpiR_none (A : ZFSet.{u}) (F : ZFSet.{u} → ZFSet.{u}) :
     zpiR ρ (fun _ => none) A F = zpi ρ A F := by
   unfold zpiR zpi
   congr 1
   funext f v
-  simp only [piRelR, NaturalModel.Asm.piRel, finalR_none ρ hb, compFR_none ρ hb]
+  simp only [piRelR, NaturalModel.Asm.piRel, finalR_none ρ hb hpl, compFR_none ρ hb hpl]
 
 /-- With no realised axiom, `asmZR` is `asmZ`. -/
 theorem asmZR_none : asmZR.{u} ρ (fun _ => none) = asmZ ρ := by
   unfold asmZR asmZ
   congr 1
   funext A F
-  exact zpiR_none ρ hb A F
+  exact zpiR_none ρ hb hpl A F
 
 end None
 

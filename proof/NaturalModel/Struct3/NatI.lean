@@ -500,7 +500,8 @@ theorem ev_fnN_zero (hzf : Final ρN zv) :
     Ev ρN (.app (fnN zv sv) (.construct iidN 0 List.nil)) zv := by
   refine LBEval.beta (.atom rfl) ev_c0 ?_
   refine LBEval.iota (args := List.nil) rfl ev_c0 rfl rfl rfl rfl ?_
-  convert (show LBEval ρN.fl ρN.lenv zv zv from hzf.1) using 1
+  show Ev ρN _ _
+  convert hzf.1 using 1
   simp [iotaRed, substl, csubst_cl hz]
 
 theorem ev_fnN_succ {pv r : LBTerm} (hpf : Final ρN pv) (hpc : closedn 0 pv = true)
@@ -511,7 +512,8 @@ theorem ev_fnN_succ {pv r : LBTerm} (hpf : Final ρN pv) (hpc : closedn 0 pv = t
   have hF : closedn 0 (fixN zv sv) = true := by
     simp [fixN, closedn, closednD, closednB, defsN, brsN, TargetLift.closedn_mono _ 0 _ hz,
       TargetLift.closedn_mono _ 0 _ hs]
-  convert (show LBEval ρN.fl ρN.lenv _ r from h) using 1
+  show Ev ρN _ _
+  convert h using 1
   simp [iotaRed, substl, csubst, csubst_cl hs, csubst_cl hF]
 
 end EvN

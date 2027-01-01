@@ -93,7 +93,7 @@ theorem fragZ_conditions_nil {view : EnvView} {cfg : ErasureConfig} :
       MutEnvM (ζ := .nil) .nil (fun _ => none) List.nil List.nil view cfg PureLam ∧
       FrameM.DeclsOK ⟨List.nil, view⟩ cfg ∧ FragZM List.nil PureLam ∧ FragCasesM PureLam ∧
       FragLetM List.nil cfg PureLam :=
-  ⟨coreEnvM_nil, ⟨fun _ _ h => (by simp [findDecl] at h), fun P₁ _ _ _ h => (by cases P₁ <;> simp at h),
+  ⟨coreEnvM_nil, ⟨fun _ _ h => (by simp [findDecl] at h), ⟨fun _ h => (nomatch h), fun P₁ _ _ _ h => (by cases P₁ <;> simp at h)⟩,
     fun _ h => (nomatch h), fun _ h => (nomatch h)⟩, declsOKM_nil, fragZM_pureLam, fragCasesM_pureLam,
     fragLetM_pureLam⟩
 

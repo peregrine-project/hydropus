@@ -1,15 +1,12 @@
 import Middle.ComposeK.Iface7.PremisesG
 
 /-!
-# Four special names of the closure have no value or are axiomatized
+# Three special names of the closure have no value or are axiomatized
 
-`hnx_of_src`: a declaration of the closure named `Int.neg`, `Nat.ble`, `_inhabitedExprDummy` or
+`hnx_of_src`: a declaration of the closure named `Nat.ble`, `_inhabitedExprDummy` or
 `Nat.rec` that emits a constant or is the quotient type is no `Nat.rec` and has no value or is
 axiomatized. Case by case:
 
-* `Int.neg`: the premise `hint` (`AxBranch`: the declaration `declInfo?` returns has a block of
-  one member and no value, or `Int.neg` is `@[extern]` under `preferAxiom`), with
-  `declInfoOf_value_none'` (a declaration whose `declInfoOf` has no value has none);
 * `Nat.ble`: an operation of the kernel table, axiomatized by `MachineSrc.table` (`TablePlain`);
 * `_inhabitedExprDummy`: the premise `hdum0` (no such declaration);
 * `Nat.rec`: a recursor (`MachineSrc.natRecKn`), which emits no constant and is no quotient.
@@ -39,16 +36,15 @@ theorem declInfoOf_value_none' {view : EnvView} {cfg : ErasureConfig} {ci : Cons
   · cases h
   · exact h
 
-/-- **A declaration of the closure with one of the four names that emits a constant or is the quotient
+/-- **A declaration of the closure with one of the three names that emits a constant or is the quotient
 type is no `Nat.rec`, and has no value or is axiomatized.** From `SubEnv`, two facts of `MachineSrc`
-(`htab`, `hnrk`), `hint` and `hdum0`. Counterpart: none. -/
+(`htab`, `hnrk`) and `hdum0`. Counterpart: none. -/
 theorem hnx_of_src {view : EnvView} {cfg : ErasureConfig} {P decls : List ConstantInfo}
     (hsub : SubEnv decls P) (htab : TablePlain (evalEnvOf view cfg P))
     (hnrk : ∀ c ci, findDecl (evalEnvOf view cfg P).decls c = some ci →
       toKername c = toKername ``Nat.rec → ∃ rv, ci = .recInfo rv)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) :
-    ∀ c, (c = ``Int.neg ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨ c = ``Nat.rec) →
+    ∀ c, (c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨ c = ``Nat.rec) →
       ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -56,25 +52,24 @@ theorem hnx_of_src {view : EnvView} {cfg : ErasureConfig} {P decls : List Consta
   intro c hc ci hci hem
   have hP : findDecl P c = some ci := by
     rw [← Extend.findDecl_agree hsub (by rw [hci]; rfl)]; exact hci
-  have hname : ci.name = c := (findDecl_eq_some hci).2
-  rcases hc with rfl | rfl | rfl | rfl
-  · refine ⟨by decide, ?_⟩
-    obtain ⟨hall, hv⟩ := hint (declInfoOf view cfg ci) ({} : PureState) ({} : PureState)
-      (by rw [declInfo?_run]; show Except.ok ((findDecl decls ``Int.neg).map _, _) = _; rw [hci]; rfl)
-    rw [declInfoOf_all] at hall
-    rcases hv with hv | ⟨hext, hpa⟩
-    · exact .inl (declInfoOf_value_none' hv)
-    · refine .inr ?_
-      unfold axiomatized
-      rw [hname]
-      simp only [Bool.and_eq_true, beq_iff_eq]
-      exact ⟨⟨hall, hext⟩, by rw [hpa]; rfl⟩
+  rcases hc with rfl | rfl | rfl
   · exact ⟨by decide, .inr ((htab ``Nat.ble opBle rfl).ax ci hP)⟩
   · exact absurd (show findConst decls `_inhabitedExprDummy = some ci from hci) (by rw [hdum0]; simp)
   · obtain ⟨rv, rfl⟩ := hnrk ``Nat.rec _ hP rfl
     rcases hem with hem | ⟨q, hq, -⟩
     · cases hem
     · cases hq
+
+/-- `Nat.rec` is no definition of the closure (`MachineSrc.natRecKn`). Counterpart: none. -/
+theorem natRec_ne_defn {view : EnvView} {cfg : ErasureConfig} {P decls : List ConstantInfo} (hsub : SubEnv decls P)
+    (hnrk : ∀ c ci, findDecl (evalEnvOf view cfg P).decls c = some ci →
+      toKername c = toKername ``Nat.rec → ∃ rv, ci = .recInfo rv) :
+    ∀ d, findDecl decls ``Nat.rec ≠ some (.defnInfo d) := by
+  intro d hd
+  have hP : findDecl P ``Nat.rec = some (.defnInfo d) := by
+    rw [← Extend.findDecl_agree hsub (by rw [hd]; rfl)]; exact hd
+  obtain ⟨rv, h⟩ := hnrk ``Nat.rec _ hP rfl
+  cases h
 
 /-- **The premise bundle without `hax` and `hnx`**. Counterpart: none. -/
 structure NRPremisesH {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (P decls : List ConstantInfo)
@@ -127,7 +122,7 @@ structure NRPremisesH {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
   hNv : NatEnvM E B
   hO : CasesNatOracleM decls Q
   hirr : cfg.remove_irrel_constr_args = false
-  hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg
+  hint : cfg.intCtors = true
   hdum0 : findConst decls `_inhabitedExprDummy = none
   hdd : EraseProof.Machine.Iface7.DecOpIn decls → DecDeclM (evalEnvOf view cfg decls)
   hq : Q e
@@ -139,7 +134,7 @@ structure NRPremisesH {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
     st.constants[c]? = none →
     (visitMutual (m := PureM) i c).runPure st tc ⟨decls, view⟩ ps = .ok (((), st'), ps') →
     KnI (evalEnvOf view cfg decls) st'
-  hdeps : EraseProof.Machine.DepClosedA decls (axiomatized view cfg)
+  hdeps : EraseProof.Machine.DepClosedA decls (valueUnread view cfg)
   hphase : ∀ ci ∈ decls, PhaseIDecl view cfg decls ci
 
 /-- **`TravMRStatementFN` from `NRPremisesH`** (`travMRStatementFN_of_premisesG` with `hnx` from
@@ -189,7 +184,7 @@ theorem travMRStatementFN_of_premisesH
       hmut := h.hmut
       hdeps := h.hdeps
       hphase := h.hphase
-      hnx := hnx_of_src hsub hM.table hM.natRecKn h.hint h.hdum0
+      hnx := hnx_of_src hsub hM.table hM.natRecKn h.hdum0
     }
 
 /-- **Lean to VeIR from `NRPremisesH`**. Counterpart: `CertiRocq_pipeline_correct`

@@ -40,7 +40,6 @@ structure EnvView where
   isExtern : Name → Bool
   inlineAttr? : Name → Option Compiler.InlineAttributeKind
   implementedBy? : Name → Option Name
-
 /-- The view that `#erase` builds from the elaboration environment; it is trusted.
 Reference: none (MetaRocq's quoting is likewise trusted, Sozeau et al., J. ACM 2025, p. 8:5). -/
 def EnvView.ofEnvironment (env : Environment) : EnvView where

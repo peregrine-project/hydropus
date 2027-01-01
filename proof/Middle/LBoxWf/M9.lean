@@ -30,24 +30,18 @@ theorem wfix_mkApps : ∀ (as : List LBTerm) (F : LBTerm),
   | a :: as, F => by
     simp only [mkApps, wfix_mkApps as, G0.wfix, G0.wfixL, Bool.and_assoc]
 
-theorem satU_mkApps : ∀ (as : List LBTerm) (F : LBTerm), (∀ c, F ≠ .const c) →
-    satU F = satHU F →
-    satU (mkApps F as) = (satU F && satUL as) ∧ satHU (mkApps F as) = (satU F && satUL as)
-  | [], F, _, e => by simp [mkApps, satUL, e]
-  | a :: as, F, hF, e => by
-    have hF' : ∀ c, LBTerm.app F a ≠ .const c := fun c h => by cases h
-    have e' : satU (.app F a) = satHU (.app F a) := by rw [satHU_app_ne hF]; rfl
-    obtain ⟨h1, h2⟩ := satU_mkApps as (.app F a) hF' e'
-    simp only [mkApps, h1, h2, satUL]
-    have : satU (.app F a) = (satU F && satU a) := by
-      show (satHU F && satU a) = _; rw [e]
-    rw [this, Bool.and_assoc]
-    exact ⟨rfl, rfl⟩
+theorem satU_mkApps : ∀ (as : List LBTerm) (F : LBTerm), (∀ k, satSU k F = satU F) →
+    satU (mkApps F as) = (satU F && satUL as) ∧ ∀ k, satSU k (mkApps F as) = (satU F && satUL as)
+  | [], F, e => by simp [mkApps, satUL, e]
+  | a :: as, F, e => by
+    have h0 : satU (.app F a) = (satU F && satU a) := by simp only [satU, e]
+    obtain ⟨h1, h2⟩ := satU_mkApps as (.app F a) fun k => by rw [h0]; simp only [satSU, e]
+    simp only [mkApps, h1, h2, satUL, h0, Bool.and_assoc, implies_true, and_self]
 
 theorem satU_ctorSpine (i : InductiveId) (c : Nat) (as : List LBTerm) :
     satU (mkApps (.construct i c List.nil) as) = satUL as ∧
-      satHU (mkApps (.construct i c List.nil) as) = satUL as := by
-  have := satU_mkApps as (.construct i c List.nil) (fun _ h => by cases h) rfl
+      ∀ k, satSU k (mkApps (.construct i c List.nil) as) = satUL as := by
+  have := satU_mkApps as (.construct i c List.nil) fun _ => rfl
   simpa [satU, satUL] using this
 
 theorem satUL_append : ∀ (ps as : List LBTerm), satUL (ps ++ as) = (satUL ps && satUL as)
@@ -119,7 +113,7 @@ theorem DPK.satU {t t' : LBTerm} : DPK K lenv lenv' t t' → satU t = true → s
   | .letIn hb hc, h => by
     simp only [LBoxWf.satU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satU hb h.1, DPK.satU hc h.2⟩
   | .app hf ha, h => by
-    simp only [LBoxWf.satU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satHU hf h.1, DPK.satU ha h.2⟩
+    simp only [LBoxWf.satU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satSU hf h.1, DPK.satU ha h.2⟩
   | .ctorApp (i := i) (c := c) (ps := ps) (as := as) _ has, h => by
     rw [(satU_ctorSpine i c _).1, satUL_append, Bool.and_eq_true] at h
     rw [(satU_ctorSpine i c _).1]
@@ -128,30 +122,22 @@ theorem DPK.satU {t t' : LBTerm} : DPK K lenv lenv' t t' → satU t = true → s
     simp only [LBoxWf.satU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satU hd h.1, DPKB.satU hbs h.2⟩
   | .projP _ hd, h => by simp only [LBoxWf.satU] at h ⊢; exact DPK.satU hd h
   | .fix hds, h => by simp only [LBoxWf.satU] at h ⊢; exact DPKD.satU hds h
-theorem DPK.satHU {t t' : LBTerm} : DPK K lenv lenv' t t' → satHU t = true → satHU t' = true
+theorem DPK.satSU {t t' : LBTerm} {k : Nat} :
+    DPK K lenv lenv' t t' → satSU k t = true → satSU k t' = true
   | .box, h | .bvar _, h | .fvar _, h | .const _, h | .prim _, h => h
-  | .lambda hb, h => by simp only [LBoxWf.satHU] at h ⊢; exact DPK.satU hb h
+  | .lambda hb, h => by simp only [LBoxWf.satSU] at h ⊢; exact DPK.satU hb h
   | .letIn hb hc, h => by
-    simp only [LBoxWf.satHU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satU hb h.1, DPK.satU hc h.2⟩
-  | @DPK.app _ _ _ f f' a a' hf ha, h => by
-    by_cases hc : ∃ c, f = .const c
-    · obtain ⟨c, hfc⟩ := hc
-      have h' : LBoxWf.satHU (.app (.const c) a) = true := by rw [← hfc]; exact h
-      have hf0 : DPK K lenv lenv' (.const c) f' := by rw [← hfc]; exact hf
-      rw [dp_const_inv hf0]
-      simp only [LBoxWf.satHU, Bool.and_eq_true] at h' ⊢
-      exact ⟨h'.1, DPK.satU ha h'.2⟩
-    · have hf' : ∀ c, f ≠ .const c := fun c e => hc ⟨c, e⟩
-      rw [satHU_app_ne hf', Bool.and_eq_true] at h
-      exact satHU_app (DPK.satHU hf h.1) (DPK.satU ha h.2)
+    simp only [LBoxWf.satSU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satU hb h.1, DPK.satU hc h.2⟩
+  | .app hf ha, h => by
+    simp only [LBoxWf.satSU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satSU hf h.1, DPK.satU ha h.2⟩
   | .ctorApp (i := i) (c := c) (ps := ps) (as := as) _ has, h => by
     rw [(satU_ctorSpine i c _).2, satUL_append, Bool.and_eq_true] at h
     rw [(satU_ctorSpine i c _).2]
     exact DPKL.satU has h.2
   | .caseP _ hd hbs, h => by
-    simp only [LBoxWf.satHU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satU hd h.1, DPKB.satU hbs h.2⟩
-  | .projP _ hd, h => by simp only [LBoxWf.satHU] at h ⊢; exact DPK.satU hd h
-  | .fix hds, h => by simp only [LBoxWf.satHU] at h ⊢; exact DPKD.satU hds h
+    simp only [LBoxWf.satSU, Bool.and_eq_true] at h ⊢; exact ⟨DPK.satU hd h.1, DPKB.satU hbs h.2⟩
+  | .projP _ hd, h => by simp only [LBoxWf.satSU] at h ⊢; exact DPK.satU hd h
+  | .fix hds, h => by simp only [LBoxWf.satSU] at h ⊢; exact DPKD.satU hds h
 theorem DPKL.satU {as as' : List LBTerm} : DPKL K lenv lenv' as as' → satUL as = true →
     satUL as' = true
   | .nil, h => h

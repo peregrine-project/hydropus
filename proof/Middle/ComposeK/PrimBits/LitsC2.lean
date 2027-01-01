@@ -1,4 +1,4 @@
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptGen
 import Middle.ComposeK.PrimBits.Prog
 
 /-! # The environment of `bitsMain`: the literal 0, the whole environment

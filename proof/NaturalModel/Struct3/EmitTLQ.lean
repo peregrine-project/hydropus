@@ -204,7 +204,7 @@ theorem hlenvQ : lenvPQ = ParBox.mapLenv npQ lenvQ := rfl
 /-- The evaluation parameters (no parameters in the declarations). -/
 def ρQ : RParams := ⟨defaultFlags, lenvQ, fun _ _ => .box, fun _ _ => .box⟩
 /-- The evaluation parameters of the emitted program. -/
-def ρEQ : RParams := { ρQ with lenv := lenvPQ }
+def ρEQ : RParams := { ρQ with lenv := lenvPQ, sys := .lb _ _ }
 
 theorem gDQ : GEnvC ρQ iidDecE 2 (fun c => (fun _ => 1) c + (fun _ => 0) c) :=
   ⟨⟨rfl, Erasure.nameToString `Dec, ![Erasure.nameToString `Dec.isFalse, Erasure.nameToString `Dec.isTrue], rfl⟩⟩
@@ -212,7 +212,7 @@ theorem gNQ : GEnvC ρQ iidNatE 2 (fun c => (fun _ => 0) c + c.val) :=
   ⟨⟨rfl, Erasure.nameToString `Nat, ![Erasure.nameToString `Nat.zero, Erasure.nameToString `Nat.succ], rfl⟩⟩
 theorem gLQ : GEnvC ρQ iidListE 2 (fun c => c.val + c.val) :=
   ⟨⟨rfl, Erasure.nameToString `List, ![Erasure.nameToString `List.nil, Erasure.nameToString `List.cons], rfl⟩⟩
-theorem bEnvQ : BEnv ρQ := ⟨rfl, rfl⟩
+theorem bEnvQ : BEnv ρQ := ⟨rfl, rfl, rfl⟩
 
 def bDQ : GBlk ρQ where
   ζ := Sigs.nil.snoc (.inductive bSig)

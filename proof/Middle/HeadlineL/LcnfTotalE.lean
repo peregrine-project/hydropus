@@ -9,7 +9,7 @@ the root by `chk` over kernel terms (KEQ's `VCode`, through `frontKFT`); the rou
 front and the LCNF program by `ECode` (`klSimBA`) and has the adequacy premise proved on
 `FragE`, but its check `routeAllLS` contains the typed run `typedRunOkD` (`lcnfCheck`). Here the
 two are combined: the route of `routeAllLS` with `lcnfCheckT` (`checkAll` and `Typed.typeCheck`) in
-place of `lcnfCheck`, and the conclusion of the LCNF headline (the VeIR result or the overflow).
+place of `lcnfCheck`, and the VeIR result as the conclusion.
 
 * `routeAllLXT chk lbl x`: `routeAllLX chk lbl x` with `lcnfCheckT` in place of
   `lcnfCheck`; no step runs a program (the checks of `chk` evaluate closed instance terms only,
@@ -26,8 +26,7 @@ Counterpart: MetaRocq's `verified_erasure_pipeline_theorem` (`erasure/theories/E
 ErasureCorrectness.v`, line 2373): for a well-typed program whose source evaluates to a value of a
 first-order inductive type, the erased program evaluates to the erasure of that value; here the
 source evaluation (`SrcEval`) to a value of `Nat` (`IsNatVal`) is the premise, the static checks
-replace the typing, and the conclusion is VeIR's result modulo `2 ^ 63` or the overflow
-(CertiRocq's `LambdaANF_to_LLVM_correct`: the result or out of memory).
+replace the typing, and the conclusion is VeIR's result.
 -/
 
 open Lean Lean.Compiler.LCNF Erasure EraseProof AsmNat Metalean

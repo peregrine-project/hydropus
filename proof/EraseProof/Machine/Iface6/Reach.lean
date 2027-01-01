@@ -107,7 +107,7 @@ theorem mutualSpecN_of_noReach {σ : EvalEnv} (hG : CoreEnvM E B P decls view cf
     (hem : EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind)
     (hnt : ∀ v, findDecl decls c ≠ some (.thmInfo v)) (hcr : c ≠ ``Nat.rec)
     (hcs : casesInfo? decls c = none) (hcX : ¬ NatIntX c)
-    (hnat : cfg.nat = .machine)
+    (hnat : cfg.nat = .machine) (hint : cfg.intCtors = true)
     (hdecls : decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       view.isExtern cn = false)
@@ -116,17 +116,17 @@ theorem mutualSpecN_of_noReach {σ : EvalEnv} (hG : CoreEnvM E B P decls view cf
     (hnoidx : ∀ n ci, Erasure.casesInfo? decls n = some ci → ∀ iv,
       findConst decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hax : ∀ d, NatIntX d → AxBranch ⟨decls, view⟩ cfg d)
     (hv : ∀ v, ci.value? (allowOpaque := true) = some v →
       ∀ d, nameOccurs d v = true → ¬ Reaches ⟨decls, view⟩ cfg d c)
-    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', ScopeOK view cfg decls S' →
+    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', Trav.M.ScopeOK view cfg decls S' →
       (∀ d, nameOccurs d p = true → d = c ∨ S' d) →
       RegScopeN E B view cfg decls (fun tc => FixBound tc c ∧ tc.config = cfg) fuel p
         (fun d => S' d ∨ NatRegX d)) :
     MutualSpecN E B view cfg decls (fuel + 1) c :=
-  mutualSpecN_of_scopeT hG hdc hM hD ih hci hem hnt hcr hcs (not_natRegX_of hcX hcr) hnat hdecls hirr
-    hext hnd hbool hnoidx (fun v hvv => hT_of_noReach (not_reaches_natIntX hcX hax) (hv v hvv))
+  mutualSpecN_of_scopeT hG hdc hM hD ih hci hem hnt hcr hcs (not_natRegX_of hcX hcr) hnat hint hdecls
+    hirr hext hnd hbool hnoidx (fun v hvv => hT_of_noReach (not_reaches_natIntX hcX hax) (hv v hvv))
     hRp
 
 end
@@ -199,31 +199,28 @@ theorem natOpOf_natIntX :
   decide +kernel
 
 /-- **Every built constant takes the axiom branch** under `RealisedAxV`, when the realised
-operations' declarations have blocks of one member, and `Int.neg` and the constant of
-`default : Expr` take it (both are premises: `Int.neg` is no realised operation; the latter is
-declared by no Lean program). -/
+operations' declarations have blocks of one member, and the constant of `default : Expr` takes it
+(a premise: it is declared by no Lean program). -/
 theorem axBranch_natIntX {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
     (hax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
     (hdum : AxBranch ⟨decls, view⟩ cfg `_inhabitedExprDummy) :
     ∀ d, NatIntX d → AxBranch ⟨decls, view⟩ cfg d := by
   have hop := natOpOf_natIntX
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hop
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hop
   intro d hd
-  rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact axBranch_of_realisedAxV hax h1 (hall _ (.inl rfl) (by decide) (by decide))
   · exact axBranch_of_realisedAxV hax h2 (hall _ (.inr (.inl rfl)) (by decide) (by decide))
   · exact axBranch_of_realisedAxV hax h3 (hall _ (.inr (.inr (.inl rfl))) (by decide) (by decide))
   · exact axBranch_of_realisedAxV hax h4
       (hall _ (.inr (.inr (.inr (.inl rfl)))) (by decide) (by decide))
-  · exact hint
   · exact axBranch_of_realisedAxV hax h5
-      (hall _ (.inr (.inr (.inr (.inr (.inr (.inl rfl)))))) (by decide) (by decide))
+      (hall _ (.inr (.inr (.inr (.inr (.inl rfl))))) (by decide) (by decide))
   · exact axBranch_of_realisedAxV hax h6
-      (hall _ (.inr (.inr (.inr (.inr (.inr (.inr (.inl rfl))))))) (by decide) (by decide))
+      (hall _ (.inr (.inr (.inr (.inr (.inr (.inl rfl)))))) (by decide) (by decide))
   · exact hdum
 
 section
@@ -232,8 +229,8 @@ variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P decls : Li
 
 /-- **`MutualSpecN` under `RealisedAxV`**: `mutualSpecN_of_noReach` with the axiom branch of the
 built constants from `RealisedAxV` (a premise of the end-to-end statement, in `SatSideFR`), the
-one-member blocks of the realised operations, and the axiom branch of `Int.neg` and of the
-constant of `default : Expr`. Open premises: the acyclicity `hv`, the pre-definition scope
+one-member blocks of the realised operations, and the axiom branch of the constant of
+`default : Expr`, where a case on `Int` is a case on its constructors (`hint`). Open premises: the acyclicity `hv`, the pre-definition scope
 `hRp`, `hnoidx`. Counterpart: `erase_global_deps` (`MR E/ErasureFunction.v:1602`) with
 `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem mutualSpecN_of_noReachV {σ : EvalEnv} (hG : CoreEnvM E B P decls view cfg) (hdc : DepClosed decls)
@@ -244,7 +241,7 @@ theorem mutualSpecN_of_noReachV {σ : EvalEnv} (hG : CoreEnvM E B P decls view c
     (hem : EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind)
     (hnt : ∀ v, findDecl decls c ≠ some (.thmInfo v)) (hcr : c ≠ ``Nat.rec)
     (hcs : casesInfo? decls c = none) (hcX : ¬ NatIntX c)
-    (hnat : cfg.nat = .machine)
+    (hnat : cfg.nat = .machine) (hint : cfg.intCtors = true)
     (hdecls : decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       view.isExtern cn = false)
@@ -253,21 +250,20 @@ theorem mutualSpecN_of_noReachV {σ : EvalEnv} (hG : CoreEnvM E B P decls view c
     (hnoidx : ∀ n ci, Erasure.casesInfo? decls n = some ci → ∀ iv,
       findConst decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
     (hdum : AxBranch ⟨decls, view⟩ cfg `_inhabitedExprDummy)
     (hv : ∀ v, ci.value? (allowOpaque := true) = some v →
       ∀ d, nameOccurs d v = true → ¬ Reaches ⟨decls, view⟩ cfg d c)
-    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', ScopeOK view cfg decls S' →
+    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', Trav.M.ScopeOK view cfg decls S' →
       (∀ d, nameOccurs d p = true → d = c ∨ S' d) →
       RegScopeN E B view cfg decls (fun tc => FixBound tc c ∧ tc.config = cfg) fuel p
         (fun d => S' d ∨ NatRegX d)) :
     MutualSpecN E B view cfg decls (fuel + 1) c :=
-  mutualSpecN_of_noReach hG hdc hM hD ih hci hem hnt hcr hcs hcX hnat hdecls hirr hext hnd hbool hnoidx
-    (axBranch_natIntX hrax hall hint hdum) hv hRp
+  mutualSpecN_of_noReach hG hdc hM hD ih hci hem hnt hcr hcs hcX hnat hint hdecls hirr hext hnd hbool
+    hnoidx (axBranch_natIntX hrax hall hdum) hv hRp
 
 end
 

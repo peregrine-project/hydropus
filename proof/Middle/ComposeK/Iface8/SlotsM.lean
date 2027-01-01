@@ -7,7 +7,7 @@ import EraseProof.Machine.Iface8.DepCheck
 The erasure theorem needs three facts of the closure that `FrontHyp`, `CollectMHyp` and `MachineSrc`
 do not give:
 
-* `AxBranch` at `Int.neg`;
+* a case on `Int` is a case on its constructors (`ErasureConfig.intCtors`);
 * the closure has no declaration `_inhabitedExprDummy`;
 * no declaration of the closure other than `Nat.rec` has `Nat.rec`'s kername.
 
@@ -32,21 +32,21 @@ open Middle.ComposeK.Iface5 Middle.ComposeK.Iface6 Middle.ComposeK.Iface7 EraseP
   EraseProof.Machine.Trav EraseProof.Machine.Trav.M EraseProof.Machine.Iface7
   EraseProof.Machine.Iface8
 
-/-- **The check of the three facts of the closure**: `AxBranch` at `Int.neg`, no declaration
+/-- **The check of the three facts of the closure**: `intCtors`, no declaration
 `_inhabitedExprDummy`, and no other declaration with the kername of `Nat.rec`. The whole program is
-an argument for the callers; the check does not read it. Counterpart: none. -/
-def slotsB (_P decls : List ConstantInfo) (view : EnvView) (cfg : ErasureConfig) : Bool :=
-  axBranchB decls view cfg ``Int.neg && dummyNoneB decls && kdB decls
+an argument for the callers, as is the view; the check does not read them. Counterpart: none. -/
+def slotsB (_P decls : List ConstantInfo) (_view : EnvView) (cfg : ErasureConfig) : Bool :=
+  cfg.intCtors && dummyNoneB decls && kdB decls
 
 /-- **Soundness of `slotsB`.** Counterpart: none. -/
 theorem slotsB_sound {P decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConfig}
     (h : slotsB P decls view cfg = true) :
-    AxBranch ⟨decls, view⟩ cfg ``Int.neg ∧
+    cfg.intCtors = true ∧
       findConst decls `_inhabitedExprDummy = none ∧
       (∀ c ci, findDecl decls c = some ci → c ≠ ``Nat.rec → toKername c ≠ toKername ``Nat.rec) := by
   simp only [slotsB, Bool.and_eq_true] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
-  exact ⟨axBranch_of_B h1, hdum0_of_B h2, hkd_of_B h3⟩
+  exact ⟨h1, hdum0_of_B h2, hkd_of_B h3⟩
 
 /-- **The premise bundle with `hint`, `hdum0`, `hkd` as one check** (`NRPremisesL` with
 the three fields replaced by `hchk`). Counterpart: none. -/

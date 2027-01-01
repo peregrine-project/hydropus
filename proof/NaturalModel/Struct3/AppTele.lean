@@ -80,7 +80,7 @@ theorem comp_appWsND (hE : EnvWF E) (HS : HeadSound E M H ν0) {n : Nat} {Γ : C
       rw [den_wkN hE (hA (Fin.last k)) γ _ hΓΔ']
       exact hr (Fin.last k)
     exact compR_app ρ C.1 ⟨_, (hws (Fin.last k)).1.1⟩ fun wf wa hwf hwa => by
-      obtain rfl : wa = ws (Fin.last k) := Test.LBEval.deterministic hwa (hws (Fin.last k)).1.1
+      obtain rfl : wa = ws (Fin.last k) := NaturalModel.SetModel.Real.Ev.det hwa (hws (Fin.last k)).1.1
       exact comp_app_val hE HS hΓΔ' ht he hl hγ' (C.2 wf hwf).2 (hws (Fin.last k)) hrx
 
 end NaturalModel.Struct3

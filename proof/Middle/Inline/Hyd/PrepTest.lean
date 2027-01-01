@@ -11,6 +11,9 @@ A wrong step is refused: another value of a definition, another compiled body of
 another type.
 -/
 
+-- `etaOn` reads the option `hydropus.eta`: the same name and the same default
+#guard hydropus.eta.name == `hydropus.eta && RCBDriver.etaOn {} == hydropus.eta.defValue && !RCBDriver.etaOn (hydropus.eta.set {} false)
+
 namespace Middle.Inline.Hyd.Prep.Test
 
 def firstOr (xs : List Nat) : Nat := match xs with

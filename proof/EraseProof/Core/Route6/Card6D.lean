@@ -24,7 +24,23 @@ theorem route6Step : Steps.Route6Step := by
   have hrfV : RecInFragmentV cfg decls rv :=
     .inr ⟨T, ivs, cvs, hRn, hT, hblk, by rw [← recShapeGenE_eq]; exact hsh.1,
       by rw [← noRecCtorE_eq]; exact hsh.2, hsc'⟩
-  exact visitApp_recV6RV hG ih hfn hci hca hrv hctx hsc hocc hmf hnp hrfV hrfA hG.hview hG.r6 hok
+  -- the head occurs in the term and is no fix variable, so it is in the scope
+  obtain ⟨ι, η, s, os, hB, -⟩ := hG.prog.lookup_recr
+    (SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hrv)
+  have hoc : Steps.OccursAt c us e := by
+    have : ∀ x : Lean.Expr, x.getAppFn = .const c us → Steps.OccursAt c us x := by
+      intro x
+      induction x with
+      | app f a ih _ => exact fun h => .inl (ih h)
+      | const _ _ => intro h; cases h; exact ⟨rfl, rfl⟩
+      | _ => intro h; cases h
+    exact this e hfn
+  have hS : S c := (hocc c us hoc).1 (by
+    cases hy : (tc.fixvars.bind fun m => m[c]?) with
+    | none => rfl
+    | some y => exact nomatch (hctx.fixvars c y hy).1 _ hB)
+  obtain ⟨-, -, -, h6⟩ := hsc c hS
+  exact visitApp_recV6RV hG ih hfn hci hca hrv hctx hsc hocc hmf hnp hrfV hrfA hG.hview (h6 rv hrv) hok
     he ht hrun
 
 end Middle.Feat.BrecOn

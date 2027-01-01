@@ -57,12 +57,14 @@ theorem knI_addNatRecMachine {cfg : ErasureConfig} {σ : EvalEnv}
     (h : RunsP tc pc (Erasure.addNatRecMachine (m := PureM)) st u st') : KnI σ st' := by
   unfold Erasure.addNatRecMachine at h
   obtain ⟨_, s1, h1, g1⟩ := h.bind
-  have k1 := (InvIn.ensureAxiom (pc := pc) (C := fun tc => tc.config = cfg) hinj hbeq hbeqB).runs
+  have k1 := (InvIn.ensureAxiom (pc := pc) (C := fun tc => tc.config = cfg) hinj hbeq hbeqB
+    (.inl beq_mem_natAxNames)).runs
     hC hs h1
   have n1 := regIn_none (C := fun tc => tc.config = cfg)
     (RegIn.ensureAxiom (S := (· ≠ ``Nat.rec)) (by decide)) hC h1 hn
   obtain ⟨_, s2, h2, g2⟩ := g1.bind
-  have k2 := (InvIn.ensureAxiom (pc := pc) (C := fun tc => tc.config = cfg) hinj hsub hsubB).runs
+  have k2 := (InvIn.ensureAxiom (pc := pc) (C := fun tc => tc.config = cfg) hinj hsub hsubB
+    (.inl sub_mem_natAxNames)).runs
     hC k1 h2
   have n2 := regIn_none (C := fun tc => tc.config = cfg)
     (RegIn.ensureAxiom (S := (· ≠ ``Nat.rec)) (by decide)) hC h2 n1
@@ -83,7 +85,7 @@ theorem knI_addNatRecMachine {cfg : ErasureConfig} {σ : EvalEnv}
     obtain ⟨boolId, masks⟩ := p
     have := RunsP.modify g4
     subst this
-    exact k4.pushReg hinj hNRd (knNotBlock_natRec σ) n4 _
+    exact k4.pushReg hinj hNRd (knNotBlock_natRec σ) (.inr (.inl rfl)) n4 _
   · exact (RunsP.fail g3).elim
 
 

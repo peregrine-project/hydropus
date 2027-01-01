@@ -415,7 +415,7 @@ fragment, typed and not erasable (`hsucc`). Counterpart: `erases_erase`
 (`MR E/ErasureFunction.v:1228`). -/
 theorem erasePureD_travMR_natRZ (hG : CoreEnvM E B P decls view cfg)
     (hM : MutEnvMR E B P decls view cfg (fun _ => False) Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -475,7 +475,7 @@ theorem erasePureD_travMR_natRZ (hG : CoreEnvM E B P decls view cfg)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)

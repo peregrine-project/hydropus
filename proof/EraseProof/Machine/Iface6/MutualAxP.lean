@@ -64,11 +64,8 @@ theorem visitMutualN_axiomP (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
     | thmInfo v => exact absurd hci (hnt v)
     | _ => rfl
   have hall : ci.all.length = 1 := by
-    cases hv : ci.value? (allowOpaque := true) with
-    | some v => rw [(NonRec.ProgEnv.scoped hG.prog hmP hv).1]; rfl
-    | none =>
-      rw [hd] at hv
-      cases hv
+    simp only [axiomatized, Bool.and_eq_true, beq_iff_eq] at haxT
+    exact haxT.1.1
   -- an axiom: `addAxiom` registers it
   have haxiom : ∀ {sd : ErasureState}, sd.constants = st.constants →
       sd.inductives = st.inductives → sd.gdecls = st.gdecls →
@@ -78,7 +75,7 @@ theorem visitMutualN_axiomP (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
         ps.next ≤ ps'.next ∧ ∃ kn, st'.constants[c]? = some kn := by
     intro sd hcd hid hgd hax hrun
     obtain ⟨st'', hrun'', hc'', hok'', hext''⟩ :=
-      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hax
+      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hall hax
     rw [hrun''] at hrun
     cases hrun
     exact ⟨hok'', by rw [← hgd]; exact hext'', Nat.le_refl _,

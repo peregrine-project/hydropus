@@ -12,8 +12,8 @@ The `init`-stage instance of `+` on `Nat` stores `Nat.add` itself in a construct
 at run time, the constant `Nat.add` in the kernel. With the unbounded builtins (`Prog.withNat`,
 `Keq/NatExt.lean`) the two are related by `LRel` at `nat ⇒ nat ⇒ nat` (`lrel_natAdd`), when the
 kernel unfolds `Nat.add` by δ to a term with two leading λs and `AddSem` holds (the premise of
-`VConv.natAdd`, decided by `natAddEnvB` or `brecEnvB`). With the 63-bit builtins of the program the
-relation would fail on sums from `2 ^ 63`.
+`VConv.natAdd`, decided by `natAddEnvB` or `brecEnvB`). The program of `#erase_lcnf` has these
+builtins (`progOfComps_withNat`).
 -/
 
 open Lean Lean.Compiler.LCNF EraseProof Erasure Erasure.FromLCNF

@@ -44,7 +44,7 @@ theorem lean_pure_correct_fo_nogaps {P decls : List ConstantInfo}
     {lps : List Name} {e v : Expr} {t : Metalean.Expr ζ lps.length 0} {lenv : GlobalDeclarations}
     {tb : LBTerm} {inl : List Kername} {out : PassBOut}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hfrag : collectDeps view cfg e = .ok decls)
     (hrun : eraseEntry view cfg e = pure (.untyped lenv (some tb), inl))
     (hev : SrcEval (evalEnvOf view cfg P) (SrcConv E B lps) e v)

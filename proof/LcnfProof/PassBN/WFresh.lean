@@ -522,46 +522,36 @@ theorem InvU.appGenK {cf ca : M (Ctx × Atom)} (hf : InvU lenv QT cf) (ha : InvU
     exact (Fr.comp hp (Fr.comp (hr _ (by omega) hq) hu (by omega) (by omega)) (by omega)
       (by omega) : Fr _ _ (c1 ∘ c2 ∘ _))
 
-theorem InvU.appConst (kn : Kername) {ca cf : M (Ctx × Atom)}
-    (ha : InvU lenv QT ca) (hf : InvU lenv QT cf) : InvU lenv QT (N.appConst kn ca cf) := by
-  unfold N.appConst
-  refine InvU.bind InvU.read fun n0 n1 l h01 ⟨hn, hl⟩ => ?_
-  subst hl
-  rw [hn]
-  split
-  · refine InvU.bind ha fun m1 n2 q h12 hq => ?_
-    obtain ⟨c0, a0⟩ := q
-    refine InvU.bind (InvU.mat c0 a0) fun m2 n3 r h23 hr => ?_
-    obtain ⟨c2, xa⟩ := r
-    refine InvU.bind (InvU.natCall _ _) fun m3 n4 u h34 hu => ?_
-    obtain ⟨c3, y⟩ := u
-    refine InvU.pure fun n e4 e3 e2 e1 => ?_
-    subst e1 e2 e3 e4
-    exact (Fr.comp (hr _ (by omega) hq) hu (by omega) (by omega) : Fr _ _ (c2 ∘ c3))
-  · exact InvU.mono (InvU.appGenK hf ha) fun m n2 p _ h e => by subst e; exact h
+/-- One more argument of a spine. -/
+theorem InvU.argSnoc {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)}
+    (hs : InvU lenv (fun n0 n1 p => Fr n0 n1 p.1) cs) (ha : InvU lenv QT ca) :
+    InvU lenv (fun n0 n1 p => Fr n0 n1 p.1) (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  refine InvU.bind hs fun n0 n1 q0 h01 h0 => ?_
+  obtain ⟨c0, xs⟩ := q0
+  refine InvU.bind ha fun m1 n2 q h12 hq => ?_
+  obtain ⟨c1, a1⟩ := q
+  refine InvU.bind (InvU.mat c1 a1) fun m2 n3 r h23 hr => ?_
+  obtain ⟨c2, xa⟩ := r
+  refine InvU.pure fun n e3 e2 e1 => ?_
+  subst e1 e2 e3
+  exact (Fr.comp h0 (hr _ (by omega) hq) (by omega) (by omega) : Fr _ _ (c0 ∘ c2))
 
-theorem InvU.appConst2 (kn : Kername) {c0 ca cf : M (Ctx × Atom)}
-    (h0 : InvU lenv QT c0) (ha : InvU lenv QT ca) (hf : InvU lenv QT cf) :
-    InvU lenv QT (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
+theorem InvU.appNat (f : LBTerm) {cs : M (Ctx × List FVarId)} {ca cf : M (Ctx × Atom)}
+    (hs : InvU lenv (fun n0 n1 p => Fr n0 n1 p.1) cs) (ha : InvU lenv QT ca)
+    (hf : InvU lenv QT cf) : InvU lenv QT (N.appNat f cs ca cf) := by
+  unfold N.appNat
   refine InvU.bind InvU.read fun n0 n1 l h01 ⟨hn, hl⟩ => ?_
   subst hl
   rw [hn]
   split
-  · refine InvU.bind h0 fun m1 n2 q h12 hq => ?_
-    obtain ⟨c0', a0⟩ := q
-    refine InvU.bind (InvU.mat c0' a0) fun m2 n3 r h23 hr => ?_
-    obtain ⟨cx, x0⟩ := r
-    refine InvU.bind ha fun m3 n4 q' h34 hq' => ?_
-    obtain ⟨ca', aa⟩ := q'
-    refine InvU.bind (InvU.mat ca' aa) fun m4 n5 r' h45 hr' => ?_
-    obtain ⟨cy, xa⟩ := r'
-    refine InvU.bind (InvU.natCall _ _) fun m5 n6 u h56 hu => ?_
+  · refine InvU.bind (InvU.argSnoc hs ha) fun m1 n2 r h12 hr => ?_
+    obtain ⟨c2, xs⟩ := r
+    refine InvU.bind (InvU.natCall _ _) fun m2 n3 u h23 hu => ?_
     obtain ⟨c3, y⟩ := u
-    refine InvU.pure fun n e6 e5 e4 e3 e2 e1 => ?_
-    subst e1 e2 e3 e4 e5 e6
-    exact (Fr.comp (hr _ (by omega) hq) (Fr.comp (hr' _ (by omega) hq') hu (by omega)
-      (by omega)) (by omega) (by omega) : Fr _ _ (cx ∘ cy ∘ c3))
+    refine InvU.pure fun n e3 e2 e1 => ?_
+    subst e1 e2 e3
+    exact (Fr.comp hr hu (by omega) (by omega) : Fr _ _ (c2 ∘ c3))
   · exact InvU.mono (InvU.appGenK hf ha) fun m n2 p _ h e => by subst e; exact h
 
 theorem InvU.fixVals (fs : List Name) (qs : List FVarId) :
@@ -736,10 +726,7 @@ theorem compileTerm_fresh (Γ : List FVarId) : ∀ t, InvU lenv QT (compileTerm 
   | .app f a => by
     have ihf := compileTerm_fresh Γ f
     have iha := compileTerm_fresh Γ a
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]; exact InvU.appConst kn iha ihf
-    · rw [compileTerm_app_app_const]; exact InvU.appConst2 kn (compileTerm_fresh Γ a0) iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact InvU.appGenK ihf iha
+    rw [compileTerm_app]; exact InvU.appNat f (compileArgs_fresh Γ f) iha ihf
   | .const kn => by
     refine InvU.of_at fun n0 => ?_
     simp only [compileTerm]
@@ -817,6 +804,15 @@ theorem compileTerm_fresh (Γ : List FVarId) : ∀ t, InvU lenv QT (compileTerm 
     · exact InvUAt.bind (InvU.bindV' _) fun n5 p _ hp => InvUAt.pure (hp.1.mono (by omega)
         (Nat.le_refl _))
     · exact InvUAt.throw' _
+termination_by t => sizeOf t
+
+theorem compileArgs_fresh (Γ : List FVarId) :
+    ∀ t, InvU lenv (fun n0 n1 p => Fr n0 n1 p.1) (compileArgs Γ t)
+  | .app f a => by
+    rw [compileArgs_app]; exact InvU.argSnoc (compileArgs_fresh Γ f) (compileTerm_fresh Γ a)
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => by
+    rw [compileArgs_nil Γ (by simp)]; exact InvU.pure fun n => Fr.id n n
 termination_by t => sizeOf t
 
 theorem compileAlts_fresh (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId) (c : Nat) :

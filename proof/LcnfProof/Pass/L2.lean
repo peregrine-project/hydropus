@@ -11,8 +11,7 @@ The aim of the pass is: for an LCNF program `p` under `LcnfPre p` whose translat
 statement proved (`l2_statement_corr`) has two further premises: `RbOK` of the context and the
 check `l2Chk` of the output.
 
-* `erase_lcnf_nat`: `erase_lcnf_correct` at a numeric result, with the bound `n < 2 ^ 63` that the
-  simulation's value relation carries (`VX.nat`); the readback `natTerm n` is then exact.
+* `erase_lcnf_nat`: `erase_lcnf_correct` at a numeric result, for every number `n`; `natTerm n` determines `n`.
 * `l2_eval`: the correctness half of L2 into `LBEvalS RNatS`, by the bridge of
   `LcnfProof/Init/Bridge.lean` (`bridge`, with the realizers' correspondence at `Nat`), under `RbOK` of the context (`Bool`
   and `Decidable` declared as in Lean's prelude) and the bridge's side conditions on the output
@@ -30,11 +29,10 @@ open LcnfProof.Checked (checkAll ctxOf ctxOf_heads)
 
 namespace LcnfProof.L2
 
-/-! ## A numeric result is below `2 ^ 63` and reads back exactly -/
+/-! ## A numeric result reads back exactly -/
 
 /-- **`erase_lcnf_correct` at a numeric result**: under the hypotheses of
-`erase_lcnf_correct_evalDeclTD`, a run of the typed semantics returning `nat n` has `n < 2 ^ 63`
-(the value relation `VX.nat` carries the bound), and the λ□ program evaluates to `natTerm n`.
+`erase_lcnf_correct_evalDeclTD`, if a run of the typed semantics returns `nat n`, the λ□ program evaluates to `natTerm n`.
 Counterpart: MetaRocq `erases_correct` (`erasure/theories/ErasureCorrectness.v:51`). -/
 theorem erase_lcnf_nat (pc : PureCtx) (comps : List Component) (f : Name) (fuel : Nat) (n : Nat)
     (hfrag : InFragment comps)
@@ -62,7 +60,7 @@ theorem erase_lcnf_nat (pc : PureCtx) (comps : List Component) (f : Name) (fuel 
     (hTyped : evalDeclT Γ.F (progOfComps Γ.F comps) fuel f = .ok (.nat n))
     {lenv : GlobalDeclarations} {main : LBTerm} {ws : Array String}
     (htr : eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws)) :
-    n < natBound ∧ LBEvalPD (natRealizer (findConst pc.decls)) defaultFlags lenv main (natTerm n) := by
+    LBEvalPD (natRealizer (findConst pc.decls)) defaultFlags lenv main (natTerm n) := by
   have heads : HeadOk Γ := fun c h hc => hH.closed hc
   have hCC : Adequacy.CompsC (findConst pc.decls) Γ comps :=
     fun m d body hm hb c ci hc hmt => (hCs c).mpr ⟨ci, hc, m, d, body, hm, hb, hmt⟩
@@ -92,9 +90,9 @@ theorem erase_lcnf_nat (pc : PureCtx) (comps : List Component) (f : Name) (fuel 
           ⟨fun x w h => by simp [Env.find?] at h, fun _ => ⟨rfl, fun _ => rfl⟩⟩
         obtain ⟨t, e, hv⟩ := (hsim fuel).1 List.nil _ body tb (.nat n) hρ htb hTyped
         cases hv with
-        | nat hn =>
+        | nat =>
           rw [← hF]
-          exact ⟨hn, hmain _ e⟩
+          exact hmain _ e
       · cases hTyped
     · cases hTyped
   · cases hTyped
@@ -131,12 +129,12 @@ theorem l2_eval {p : LcnfSrc} {q : LProg} (hp : LcnfPre p) (hrb : RbOK (findCons
   obtain ⟨ws, htr⟩ := lcnfCompileM_inv hq
   have hrun' : evalDecl (progOfComps Γ.F p.comps) fuel p.f = .ok (.nat n) := by
     rw [hF]; exact hrun
-  obtain ⟨hn, hw⟩ := erase_lcnf_nat p.pc p.comps p.f fuel n hfrag Γ hF hE hH hbool hD hAr hCs hdec
+  have hw := erase_lcnf_nat p.pc p.comps p.f fuel n hfrag Γ hF hE hH hbool hD hAr hCs hdec
     hC hNP hlast hnc hinj hblk hBR hProp (Typed.evalDeclT_of_typeCheck hTy hrun') htr
   simp only [l2BridgeB, Bool.and_eq_true] at hb
   obtain ⟨⟨he, hs⟩, hl⟩ := hb
   obtain ⟨e, -⟩ := bridge (realCorr_nat (lenv := q.1) hrb) (envOK_of_B he) hw hl
-  rw [encT_of_small hs, encT_natTerm_mod, Nat.mod_eq_of_lt (show n < 2 ^ 63 from hn)] at e
+  rw [encT_of_small hs, encT_natTerm] at e
   exact e
 
 /-! ## `LcnfPre` decided -/

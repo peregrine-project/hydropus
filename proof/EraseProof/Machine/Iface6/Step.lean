@@ -102,9 +102,9 @@ end
 that the arms of `visitExpr` visit (the function and argument of an application, the structure of
 a projection, the body of metadata, the value of a `let`, the bodies opened at a free variable),
 the free variables, the sort `Prop` (the default of `withApp`'s arguments), `default`, and the
-terms the arms build: the literal `1`, the limb split, `Nat.add` (`Nat.succ` at `.machine`), the
-successor and zero tests of the `Nat` encoding and the constants of the `Int` encoding of
-`visitCasesOn`. No closure under `Expr.replace` is asked: `replace` is `replaceImpl`, an `opaque`
+terms the arms build: the literal `1`, the limb split, `Nat.add` (`Nat.succ` at `.machine`), and the
+successor and zero tests of the `Nat` encoding of `visitCasesOn`. A case on `Int` is a case on its
+constructors (`ErasureConfig.intCtors`, a premise of the step) and builds no constant. No closure under `Expr.replace` is asked: `replace` is `replaceImpl`, an `opaque`
 without equations, and the two sites that call it (the catch-all with a let-bound discriminant,
 the index values of `visitAlt`) are excluded by the premises of `RegInD.visitCasesG`. -/
 structure TermClosed (B : Lean.Expr → Prop) : Prop where
@@ -124,8 +124,6 @@ structure TermClosed (B : Lean.Expr → Prop) : Prop where
   succ : ∀ a y, B a →
     B (.app a (mkAppN (.const ``Nat.sub List.nil) #[.fvar y, .lit (.natVal 1)]))
   beq : ∀ y, B (mkAppN (.const ``Nat.beq List.nil) #[.fvar y, .lit (.natVal 0)])
-  int : B (.const ``Int.neg List.nil) ∧ B (.const ``Nat.succ List.nil) ∧
-    ∀ y, B (mkAppN (.const ``Nat.ble List.nil) #[.lit (.natVal 0), .fvar y])
 
 section
 variable {pc : PureCtx} {S : Name → Prop}
@@ -190,7 +188,7 @@ register only constants of `S`, then so does every run of `visitExpr (n + 1)` on
 Counterpart: the induction step of `erase_global_deps_fresh`
 (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem RegIn.visitExpr_stepB {cfg : ErasureConfig} {σ : EvalEnv} {B : Lean.Expr → Prop}
-    (hB : TermClosed B) (hnat : cfg.nat = .machine)
+    (hB : TermClosed B) (hnat : cfg.nat = .machine) (hint : cfg.intCtors = true)
     (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       pc.view.isExtern cn = false)
@@ -199,7 +197,7 @@ theorem RegIn.visitExpr_stepB {cfg : ErasureConfig} {σ : EvalEnv} {B : Lean.Exp
     (hnoidx : ∀ n ci, Erasure.casesInfo? pc.decls n = some ci → ∀ iv,
       findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst pc.decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hnr : ∀ r, RegIn pc (fun tc => tc.config = cfg) S (Erasure.ensureNatRecMachine (m := PureM) r))
     {n : Nat}
     (hV : ∀ j ≤ n, ∀ x, B x → RegIn pc (fun tc => tc.config = cfg) S (visitExpr (m := PureM) j x))
@@ -234,7 +232,7 @@ theorem RegIn.visitExpr_stepB {cfg : ErasureConfig} {σ : EvalEnv} {B : Lean.Exp
     | zero => exact RegIn.visitCasesOn_zero
     | succ m =>
       exact RegIn.visitCasesOnG hdecls hirr hext hndi hbool hA (fun _ _ h => by cases h) hB.succ
-        hB.beq hB.int (fun _ k am a ha => hAlt m (by omega) k am a ha) (hV m (by omega))
+        hB.beq hint (fun _ k am a ha => hAlt m (by omega) k am a ha) (hV m (by omega))
   have hCases : ∀ j ≤ n, ∀ d ci (args : Array Lean.Expr), Erasure.casesInfo? pc.decls d = some ci →
       (∀ a ∈ args, B a) →
       RegIn pc (fun tc => tc.config = cfg) S (Erasure.visitCases (m := PureM) j ci args) := by
@@ -311,7 +309,7 @@ theorem RegIn.visitExpr_stepB {cfg : ErasureConfig} {σ : EvalEnv} {B : Lean.Exp
 /-- `RegInD.visitExpr_allB` at the contexts of a configuration, without a predicate of the fix
 variables. -/
 theorem RegIn.visitExpr_allB {cfg : ErasureConfig} {σ : EvalEnv} {B : Lean.Expr → Prop}
-    (hB : TermClosed B) (hnat : cfg.nat = .machine)
+    (hB : TermClosed B) (hnat : cfg.nat = .machine) (hint : cfg.intCtors = true)
     (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       pc.view.isExtern cn = false)
@@ -320,7 +318,7 @@ theorem RegIn.visitExpr_allB {cfg : ErasureConfig} {σ : EvalEnv} {B : Lean.Expr
     (hnoidx : ∀ n ci, Erasure.casesInfo? pc.decls n = some ci → ∀ iv,
       findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst pc.decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hnr : ∀ r, RegIn pc (fun tc => tc.config = cfg) S (Erasure.ensureNatRecMachine (m := PureM) r))
     (hCstep : ∀ n, (∀ j < n, ∀ x, B x →
         RegIn pc (fun tc => tc.config = cfg) S (visitExpr (m := PureM) j x)) →
@@ -333,7 +331,7 @@ theorem RegIn.visitExpr_allB {cfg : ErasureConfig} {σ : EvalEnv} {B : Lean.Expr
     cases n with
     | zero => exact fun _ _ => RegIn.visitExpr_zero
     | succ n =>
-      exact RegIn.visitExpr_stepB hB hnat hdecls hirr hext hnd hbool hnoidx hnr
+      exact RegIn.visitExpr_stepB hB hnat hint hdecls hirr hext hnd hbool hnoidx hnr
         (fun j hj => ih j (by omega))
         (fun j hj => hCstep j fun i hi => ih i (by omega))
 

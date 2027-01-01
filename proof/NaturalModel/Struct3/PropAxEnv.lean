@@ -175,7 +175,7 @@ theorem headOC_BD : ∀ {sig : Sig} (θ : Head ζ2 sig),
   | _, .there .here =>
     headOC_there _ (HeadSem.extends_snoc _ _) (Ep := EpB0)
       ⟨(fun η => nomatch η), fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩
-      (headOC_BX hm hi ⟨rfl, rfl⟩ (WB1 hm hi rfl decBlock) (E₀ := Env.nil)
+      (headOC_BX hm hi ⟨rfl, rfl, by exact rfl⟩ (WB1 hm hi rfl decBlock) (E₀ := Env.nil)
         (H₀ := HeadSem.trivial .nil _) (hWB1B hm hi rfl decBlock decSig_ne _ _) (fun _ _ => rfl)
         (fun _ _ _ => rfl))
 

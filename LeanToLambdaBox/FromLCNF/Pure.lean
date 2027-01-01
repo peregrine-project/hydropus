@@ -121,9 +121,14 @@ def eraseLcnfPure (pc : PureCtx) (cfg : ErasureConfig) (phase : Phase) (comps : 
   let ((t, s), st) ← (((x.run {}).run { «config» := cfg }).run pc).run {}
   pure (.untyped s.gdecls (some t), st.warnings)
 
-/-- The components that `#erase_lcnf` computes for a constant, as data. -/
-def componentsOf (phase : Phase) (cfg : ErasureConfig) (name : Name) : CoreM (List Component) := do
-  let g ← gatherGraph phase (cfg.nat matches .machine) name cfg.intCtors
+/-- The components of a constant, as data, where `fetch` gives the LCNF declaration of a constant. -/
+def componentsBy (fetch : Name → CoreM (Option (Decl .pure))) (cfg : ErasureConfig) (name : Name) :
+    CoreM (List Component) := do
+  let g ← gatherGraphBy fetch (cfg.nat matches .machine) name cfg.intCtors
   return (components g name).map (·.map fun n => (n, g[n]?.bind (·.decl)))
+
+/-- The components that `#erase_lcnf` computes for a constant, as data. -/
+def componentsOf (phase : Phase) (cfg : ErasureConfig) (name : Name) : CoreM (List Component) :=
+  componentsBy (fetchDecl phase) cfg name
 
 end Erasure.FromLCNF

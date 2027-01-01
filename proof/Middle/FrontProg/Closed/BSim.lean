@@ -834,12 +834,16 @@ theorem simB_axPartial (E : EnvRB T LP LM) {f a v : LBTerm} {c : Kername} {vs : 
     (h2 : LBEvalS RNatS defaultFlags LM a v)
     (ih1 : SimGB T LP LM f (mkApps (.const c) vs)) (ih2 : SimGB T LP LM a v) :
     SimGB T LP LM (.app f a) (mkApps (.const c) (vs ++ List.cons v List.nil)) := by
-  have har := rnatS_ar hR
-  have hvs : vs = List.nil := List.eq_nil_of_length_eq_zero (by omega)
-  subst hvs
-  have hself : ∀ w, LBEvalS RNatS defaultFlags LM w w →
-      LBEvalS RNatS defaultFlags LM (.app (.const c) w) (.app (.const c) w) := fun w hw =>
-    LBEvalS.axPartial (vs := List.nil) (.axConst hl hR (by omega)) hl hR hlt hw
+  -- an operation with a unary implementation has two arguments: here none is given yet
+  have hvs : T c ≠ none → vs = List.nil := fun t => by
+    obtain ⟨op, -, hR', -⟩ := E.implR c (Option.isSome_iff_ne_none.mpr t)
+    rw [hR] at hR'
+    cases hR'
+    exact List.eq_nil_of_length_eq_zero (by omega)
+  have hself : vs = List.nil → ∀ w, LBEvalS RNatS defaultFlags LM w w →
+      LBEvalS RNatS defaultFlags LM (.app (.const c) w) (.app (.const c) w) := fun e w hw => by
+    subst e
+    exact LBEvalS.axPartial (vs := List.nil) (.axConst hl hR (by omega)) hl hR hlt hw
   refine ⟨liftC1 E (fun _ _ _ h => by cases h) (fun p hp hnr hcp hcm => ?_), fun mm hm => ?_,
     fun mm hm => ?_, fun mm x hm => ?_⟩
   · have hcm' : closedn 0 f = true ∧ closedn 0 a = true := by simpa [closedn] using hcm
@@ -853,27 +857,36 @@ theorem simB_axPartial (E : EnvRB T LP LM) {f a v : LBTerm} {c : Kername} {vs : 
         obtain ⟨va, hva, hNa, hsa⟩ := ih2.1 pa (.inl ha) hcp'.2 hcm'.2
         have hcva := eval_closed E.closedP hva hcp'.2
         have hcv : closedn 0 v = true := evalS_closed E.closedM rNatS_closed h2 hcm'.2
+        rcases hT : T c with _ | t
+        · have := NRB.axSpine_ar hR hT vs hNf
+          omega
+        obtain rfl := hvs (by rw [hT]; simp)
         rcases hNf.inv_const rfl with ⟨rfl, -⟩ | ⟨rfl, -, -⟩ | ⟨na, nb, b, hu, ht, hcb⟩
         · exact absurd rfl ((lbEval_valShape hvf).1 _)
         · exact absurd rfl ((lbEval_valShape hvf).1 _)
-        · refine ⟨_, hu.app_eval hvf hva, ?_, hself v hsa⟩
+        · refine ⟨_, hu.app_eval hvf hva, ?_, hself rfl v hsa⟩
           exact .bval1 ht hcb hNa hcva hcv hsa
       · have hcpm : closedn 0 pm = true := by simpa [closedn, closednL] using hcp
         have hcmm : closedn 0 mm = true := by simpa [closedn] using hcm'.1
         obtain ⟨-, vm, -, -, e⟩ := ih1.2.1 mm rfl pm hpm hcpm hcmm
-        cases e
+        obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := List.cons vm List.nil) e
+        rw [rnatS_add] at hR
+        cases hR
+        simp at hlt
       · have e := E.evS_const ht₀ h1
-        cases e
+        obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := List.nil) e
         have e2 := evS_self hs₀ h2
         subst e2
-        exact ⟨_, .atom rfl, .bval1 ht₀ hcb₀ hN₀ hcp₀ hcm₀ hs₀, hself _ hs₀⟩
+        exact ⟨_, .atom rfl, .bval1 ht₀ hcb₀ hN₀ hcp₀ hcm₀ hs₀, hself rfl _ hs₀⟩
       · exact absurd ⟨⟨_, _, _, by rw [hfe]⟩, ⟨_, _, _, _, _, _, _, _, hpe⟩⟩ hnr
     · simp [casesMid] at hm
     · simp only [LBTerm.app.injEq] at hm
       obtain ⟨rfl, -⟩ := hm
-      cases evS_lam h1
+      have := congrArg headOf (evS_lam h1)
+      rw [headOf_mkApps] at this
+      cases this
   · cases hm
-    obtain ⟨rfl, -⟩ := mkApps_const_inj (vs' := List.nil) (evS_constAx E.addAx h1)
+    obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := List.nil) (evS_constAx E.addAx h1)
     intro pm hpm hcpm hcmm
     obtain ⟨pv, hpv, hNv, -⟩ := ih2.1 pm (.inl hpm) hcpm hcmm
     exact ⟨pv, v, hpv, hNv, rfl⟩
@@ -891,7 +904,6 @@ theorem simB_axFull (E : EnvRB T LP LM) {f a v r : LBTerm} {c : Kername} {vs : L
     (h2 : LBEvalS RNatS defaultFlags LM a v) (hg : g (vs ++ List.cons v List.nil) = some r)
     (ih1 : SimGB T LP LM f (mkApps (.const c) vs)) (ih2 : SimGB T LP LM a v) :
     SimGB T LP LM (.app f a) r := by
-  have har := rnatS_ar hR
   -- a builtin of the table has arity two
   have har2 : ∀ (t : (T c).isSome = true), ar = 2 := fun t => by
     obtain ⟨op, -, hR', -⟩ := E.implR c t
@@ -937,7 +949,13 @@ theorem simB_axFull (E : EnvRB T LP LM) {f a v r : LBTerm} {c : Kername} {vs : L
             obtain ⟨rfl, -⟩ := hNa.inv_dec hz
             obtain ⟨hrun, hself⟩ := hrun na nb b x z ht
             exact ⟨_, .beta hvf hva hrun, NRB.resU _, hself⟩
-        · simp at heq; omega
+        · -- more arguments: no builtin of the table, and no value of the unary side
+          rcases hT : T c with _ | t
+          · have := NRB.axSpine_ar hR hT _ hNf
+            omega
+          · have := har2 (by rw [hT]; rfl)
+            simp at heq
+            omega
       · have hcpm : closedn 0 pm = true := by simpa [closedn, closednL] using hcp
         have hcmm : closedn 0 mm = true := by simpa [closedn] using hcm'.1
         obtain ⟨pv, vm, hpv, hNv, e⟩ := ih1.2.1 mm rfl pm hpm hcpm hcmm

@@ -117,12 +117,12 @@ theorem ev_lams_closed {C r : LBTerm} (hC : closedn 0 C = true) (hr : Ev ρ C r)
       ∀ {f : LBTerm}, Ev ρ f (lams (n + 1) C) → Ev ρ (mkApps f (List.ofFn xs)) r
   | 0, xs, vs, hxs, f, hf => by
     simp only [List.ofFn_succ, List.ofFn_zero, mkApps]
-    refine LBEval.beta hf (hxs 0) ?_
+    refine NaturalModel.SetModel.Real.Ev.beta hf (hxs 0) ?_
     simp only [lams]; rw [csubst_cl hC]; exact hr
   | n + 1, xs, vs, hxs, f, hf => by
     rw [List.ofFn_succ, mkApps]
     refine ev_lams_closed hC hr n (fun i => xs i.succ) (fun i => vs i.succ) (fun i => hxs _) ?_
-    refine LBEval.beta hf (hxs 0) ?_
+    refine NaturalModel.SetModel.Real.Ev.beta hf (hxs 0) ?_
     rw [csubst_cl (closedn_lams _ hC)]
     exact .atom rfl
 
@@ -146,13 +146,13 @@ theorem ev_lams_bvar {ws : List LBTerm} (hws : ∀ a ∈ ws, closedn 0 a = true)
       cases n with
       | zero =>
         simp only [List.ofFn_succ, List.ofFn_zero, mkApps]
-        refine LBEval.beta hf (hxs 0) ?_
+        refine NaturalModel.SetModel.Real.Ev.beta hf (hxs 0) ?_
         rw [hsub, e]; exact hr
       | succ n =>
         rw [List.ofFn_succ, mkApps]
         refine ev_lams_closed (closedn_mkAppsG (hvs 0) hws) hr n (fun i => xs i.succ)
           (fun i => vs i.succ) (fun i => hxs _) ?_
-        refine LBEval.beta hf (hxs 0) ?_
+        refine NaturalModel.SetModel.Real.Ev.beta hf (hxs 0) ?_
         rw [hsub, e]; exact .atom rfl
     · intro c' hr hf
       have e : csubst (vs 0) n (.bvar (n + 1 - 1 - c'.succ)) = .bvar (n - 1 - c') := by
@@ -163,7 +163,7 @@ theorem ev_lams_bvar {ws : List LBTerm} (hws : ∀ a ∈ ws, closedn 0 a = true)
       rw [List.ofFn_succ, mkApps]
       refine ev_lams_bvar hws n (fun i => xs i.succ) (fun i => vs i.succ) (fun i => hxs _)
         (fun i => hvs _) c' hr ?_
-      refine LBEval.beta hf (hxs 0) ?_
+      refine NaturalModel.SetModel.Real.Ev.beta hf (hxs 0) ?_
       rw [hsub, e]
       cases n with
       | zero => exact c'.elim0

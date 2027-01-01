@@ -98,8 +98,8 @@ theorem find?_key_of_nodup {α : Type} (k : α → Kername) :
 /-- The kernel names of the fixed-width operations are distinct. -/
 theorem uintOps_kn_nodup : (uintOps.map fun op => toKername op.name).Nodup := by
   have h := natOps_kn_nodup
-  rw [natOps, List.map_append] at h
-  exact (List.nodup_append.mp h).2.1
+  rw [natOps, List.map_append, List.map_append] at h
+  exact (List.nodup_append.mp (List.nodup_append.mp h).1).2.1
 
 theorem uintTbl_kn_nodup : (uintTbl.map fun e => toKername e.1).Nodup := by
   simpa [uintTbl, List.map_map, Function.comp_def] using uintOps_kn_nodup

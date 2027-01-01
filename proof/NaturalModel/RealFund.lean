@@ -15,8 +15,8 @@ realizability interpretation: a displayed interpretation with the realizers of d
 valuations and their extension relation.
 
 `EvalHyps.appSplit` (the evaluation of an application is the evaluation of the application of the
-values of function and argument) holds (`evalHyps_holds`), by `LBEval.idem` and
-`Test.LBEval.deterministic`.
+values of function and argument) holds (`evalHyps_holds`), for every evaluation system
+(`EvSys.appSplit`).
 -/
 
 namespace NaturalModel.SetModel.Real
@@ -40,23 +40,22 @@ theorem mkApps_eq_of_notApp {t : LBTerm} (ht : ∀ p q, t ≠ .app p q) :
     exact absurd e'.symm (ht h a)
 
 theorem final_box : Final ρ .box := by
-  refine ⟨LBEval.atom (by simp [lbAtom]), fun w h => ?_⟩
-  unfold Ev at h
-  cases h <;> rfl
+  refine ⟨Ev.atom (by simp [lbAtom]), fun w h => ?_⟩
+  cases h.inv <;> rfl
 
 theorem final_lambda (na : BinderName) (b : LBTerm) : Final ρ (.lambda na b) := by
-  refine ⟨LBEval.atom (by simp [lbAtom]), fun w h => ?_⟩
-  unfold Ev at h
-  cases h <;> rfl
+  refine ⟨Ev.atom (by simp [lbAtom]), fun w h => ?_⟩
+  cases h.inv <;> rfl
 
-/-- β with a final argument, both directions. -/
-theorem ev_app_lambda {na : BinderName} {b w r : LBTerm} (hw : Final ρ w) :
+/-- β with a final argument, both directions, for a `λ` that the evaluation applies (`BetaOK`: any
+`λ` for `LBEval`, a `λ` with an anonymous binder for every evaluation). -/
+theorem ev_app_lambda {na : BinderName} {b w r : LBTerm} (hw : Final ρ w)
+    (ho : BetaOK ρ na b := by beta_ok) :
     Ev ρ (.app (.lambda na b) w) r ↔ Ev ρ (csubst w 0 b) r := by
   constructor
   · intro h
-    unfold Ev at h
     have hl := (final_lambda ρ na b).2
-    cases h with
+    cases h.inv with
     | box hf _ => cases hl _ hf
     | beta hf ha hr =>
       cases hl _ hf
@@ -76,8 +75,11 @@ theorem ev_app_lambda {na : BinderName} {b w r : LBTerm} (hw : Final ρ w) :
       cases hl _ hf
       simp [isLambdaT] at hc
     | atom ha => simp [lbAtom] at ha
+    | axApp hf hx _ _ =>
+      rw [hl _ hf] at hx
+      exact absurd rfl ((Ev.ax_ne hx).1 na b)
   · intro h
-    exact LBEval.beta (LBEval.atom (by simp [lbAtom])) hw.1 h
+    exact Ev.beta (Ev.atom (by simp [lbAtom])) hw.1 h ho
 
 /-! ## Closing substitutions -/
 
@@ -337,51 +339,9 @@ structure RLaws (E : Env ζ) : Prop where
     ∀ γ (γd : I.ctx Γ γ) ℓ h h' z r, ε[![]] ⊨ γ : Γ →
       (RlZ (I.rty Γ γ γd A ℓ h) z r ↔ RlZ (I.rty Γ γ γd B ℓ h') z r)
 
-/-- `appSplit` holds: by inversion of the application rules of `LBEval`, `LBEval.idem` (results
-evaluate to themselves) and `Test.LBEval.deterministic` (`eval_deterministic`). -/
-theorem evalHyps_holds : EvalHyps ρ := by
-  refine ⟨fun F A r => ⟨fun h => ?_, fun ⟨wf, wa, hf, ha, hr⟩ => ?_⟩⟩
-  · unfold Ev at h
-    cases h with
-    | box hf ha => exact ⟨_, _, hf, ha, .box hf.idem ha.idem⟩
-    | beta hf ha hr => exact ⟨_, _, hf, ha, .beta hf.idem ha.idem hr⟩
-    | fix hg hf ha hu hr => exact ⟨_, _, hf, ha, .fix hg hf.idem ha.idem hu hr⟩
-    | fixValue hg hf ha hu hlt => exact ⟨_, _, hf, ha, .fixValue hg hf.idem ha.idem hu hlt⟩
-    | fix' hg hf hu ha hr => exact ⟨_, _, hf, ha, .fix' hg hf.idem hu ha.idem hr⟩
-    | construct hb hl hf hlt ha => exact ⟨_, _, hf, ha, .construct hb hl hf.idem hlt ha.idem⟩
-    | appCong hf hc ha => exact ⟨_, _, hf, ha, .appCong hf.idem hc ha.idem⟩
-    | atom h => simp [lbAtom] at h
-  · unfold Ev at hf ha hr ⊢
-    cases hr with
-    | box hf' ha' =>
-      obtain rfl := Test.LBEval.deterministic hf.idem hf'
-      obtain rfl := Test.LBEval.deterministic ha.idem ha'
-      exact .box hf ha
-    | beta hf' ha' hr' =>
-      obtain rfl := Test.LBEval.deterministic hf.idem hf'
-      obtain rfl := Test.LBEval.deterministic ha.idem ha'
-      exact .beta hf ha hr'
-    | fix hg hf' ha' hu hr' =>
-      obtain rfl := Test.LBEval.deterministic hf.idem hf'
-      obtain rfl := Test.LBEval.deterministic ha.idem ha'
-      exact .fix hg hf ha hu hr'
-    | fixValue hg hf' ha' hu hlt =>
-      obtain rfl := Test.LBEval.deterministic hf.idem hf'
-      obtain rfl := Test.LBEval.deterministic ha.idem ha'
-      exact .fixValue hg hf ha hu hlt
-    | fix' hg hf' hu ha' hr' =>
-      obtain rfl := Test.LBEval.deterministic hf.idem hf'
-      obtain rfl := Test.LBEval.deterministic ha.idem ha'
-      exact .fix' hg hf hu ha hr'
-    | construct hb hl hf' hlt ha' =>
-      obtain rfl := Test.LBEval.deterministic hf.idem hf'
-      obtain rfl := Test.LBEval.deterministic ha.idem ha'
-      exact .construct hb hl hf hlt ha
-    | appCong hf' hc ha' =>
-      obtain rfl := Test.LBEval.deterministic hf.idem hf'
-      obtain rfl := Test.LBEval.deterministic ha.idem ha'
-      exact .appCong hf hc ha
-    | atom h => simp [lbAtom] at h
+/-- `appSplit` holds (`EvSys.appSplit`): by inversion of the application rules, idempotence (results
+evaluate to themselves) and determinism. -/
+theorem evalHyps_holds : EvalHyps ρ := ⟨fun _ _ _ => Ev.appSplit⟩
 
 variable (Ep : ErParams ζ)
 

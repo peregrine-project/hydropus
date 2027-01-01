@@ -30,13 +30,13 @@ theorem ev_betaChain : ∀ (n : Nat) (xs vs : Fin (n + 1) → LBTerm) (B : LBTer
     Ev ρ (substAll (n + 1) vs B) r → Ev ρ (mkApps f (List.ofFn xs)) r
   | 0, xs, vs, B, r, f, hxs, hf, hr => by
     simp only [List.ofFn_succ, List.ofFn_zero, mkApps]
-    refine LBEval.beta hf (hxs 0) ?_
+    refine NaturalModel.SetModel.Real.Ev.beta hf (hxs 0) ?_
     exact hr
   | n + 1, xs, vs, B, r, f, hxs, hf, hr => by
     rw [List.ofFn_succ, mkApps]
     refine ev_betaChain n (fun i => xs i.succ) (fun i => vs i.succ) (csubst (vs 0) (n + 1) B)
       (fun i => hxs _) ?_ hr
-    refine LBEval.beta hf (hxs 0) ?_
+    refine NaturalModel.SetModel.Real.Ev.beta hf (hxs 0) ?_
     show Ev ρ (csubst (vs 0) 0 (lams (n + 1) B)) _
     rw [csubst_lams, Nat.zero_add]
     exact .atom rfl

@@ -121,7 +121,7 @@ theorem absT_satU (ha : PG.cseWorth a = true) : ∀ (t : LBTerm) (j : Nat), satU
   | .app f x, j, h => by
     rw [PG.absT]; split
     · rfl
-    · simp only [satU, Bool.and_eq_true] at h ⊢; exact ⟨absT_satHU ha f _ h.1, absT_satU ha x _ h.2⟩
+    · simp only [satU, Bool.and_eq_true] at h ⊢; exact ⟨absT_satSU ha f _ h.1, absT_satU ha x _ h.2⟩
   | .construct _ _ as, j, h => by
     rw [PG.absT]; split
     · rfl
@@ -138,49 +138,39 @@ theorem absT_satU (ha : PG.cseWorth a = true) : ∀ (t : LBTerm) (j : Nat), satU
     rw [PG.absT]; split
     · rfl
     · simp only [satU] at h ⊢; exact absD_satU ha ds _ h
-theorem absT_satHU (ha : PG.cseWorth a = true) : ∀ (t : LBTerm) (j : Nat), satHU t = true →
-    satHU (PG.absT a j t) = true
-  | .box, j, h | .bvar _, j, h | .fvar _, j, h | .prim _, j, h => by
+theorem absT_satSU (ha : PG.cseWorth a = true) : ∀ (t : LBTerm) (j : Nat) {k : Nat},
+    satSU k t = true → satSU k (PG.absT a j t) = true
+  | .box, j, _, h | .bvar _, j, _, h | .fvar _, j, _, h | .prim _, j, _, h => by
     simp only [PG.absT]; split <;> (try split) <;> rfl
-  | .const c, j, h => by rw [absT_const ha]; exact h
-  | .lambda _ b, j, h => by
+  | .const c, j, _, h => by rw [absT_const ha]; exact h
+  | .lambda _ b, j, _, h => by
     rw [PG.absT]; split
     · rfl
-    · simp only [satHU] at h ⊢; exact absT_satU ha b _ h
-  | .letIn _ b c, j, h => by
+    · simp only [satSU] at h ⊢; exact absT_satU ha b _ h
+  | .letIn _ b c, j, _, h => by
     rw [PG.absT]; split
     · rfl
-    · simp only [satHU, Bool.and_eq_true] at h ⊢; exact ⟨absT_satU ha b _ h.1, absT_satU ha c _ h.2⟩
-  | .app f x, j, h => by
+    · simp only [satSU, Bool.and_eq_true] at h ⊢; exact ⟨absT_satU ha b _ h.1, absT_satU ha c _ h.2⟩
+  | .app f x, j, _, h => by
     rw [PG.absT]; split
     · rfl
-    · by_cases hc : ∃ c, f = .const c
-      · obtain ⟨c, hfc⟩ := hc
-        have h' : satHU (.app (.const c) x) = true := by rw [← hfc]; exact h
-        simp only [satHU, Bool.and_eq_true] at h'
-        have e : PG.absT a j f = .const c := by rw [hfc, absT_const ha]
-        rw [e]
-        simp only [satHU, Bool.and_eq_true]
-        exact ⟨h'.1, absT_satU ha x _ h'.2⟩
-      · have hf' : ∀ c, f ≠ .const c := fun c e => hc ⟨c, e⟩
-        rw [satHU_app_ne hf', Bool.and_eq_true] at h
-        exact satHU_app (absT_satHU ha f _ h.1) (absT_satU ha x _ h.2)
-  | .construct _ _ as, j, h => by
+    · simp only [satSU, Bool.and_eq_true] at h ⊢; exact ⟨absT_satSU ha f _ h.1, absT_satU ha x _ h.2⟩
+  | .construct _ _ as, j, _, h => by
     rw [PG.absT]; split
     · rfl
-    · simp only [satHU] at h ⊢; exact absL_satU ha as _ h
-  | .case _ d bs, j, h => by
+    · simp only [satSU] at h ⊢; exact absL_satU ha as _ h
+  | .case _ d bs, j, _, h => by
     rw [PG.absT]; split
     · rfl
-    · simp only [satHU, Bool.and_eq_true] at h ⊢; exact ⟨absT_satU ha d _ h.1, absB_satU ha bs _ h.2⟩
-  | .proj _ d, j, h => by
+    · simp only [satSU, Bool.and_eq_true] at h ⊢; exact ⟨absT_satU ha d _ h.1, absB_satU ha bs _ h.2⟩
+  | .proj _ d, j, _, h => by
     rw [PG.absT]; split
     · rfl
-    · simp only [satHU] at h ⊢; exact absT_satU ha d _ h
-  | .fix ds _, j, h => by
+    · simp only [satSU] at h ⊢; exact absT_satU ha d _ h
+  | .fix ds _, j, _, h => by
     rw [PG.absT]; split
     · rfl
-    · simp only [satHU] at h ⊢; exact absD_satU ha ds _ h
+    · simp only [satSU] at h ⊢; exact absD_satU ha ds _ h
 theorem absL_satU (ha : PG.cseWorth a = true) : ∀ (as : List LBTerm) (j : Nat), satUL as = true →
     satUL (PG.absL a j as) = true
   | [], _, _ => rfl
@@ -208,21 +198,30 @@ theorem cseAbs?_inv {f a F : LBTerm} (h : PG.cseAbs? f a = some F) :
     simp only [Bool.and_eq_true] at hw
     simp only at h
     split at h
-    · cases h; exact ⟨hw.1, rfl⟩
+    · cases h; exact ⟨hw.1.1, rfl⟩
     · cases h
   · cases h
 
-theorem cseAbs?_const {c : Kername} {a : LBTerm} : PG.cseAbs? (.const c) a = none := by
-  unfold PG.cseAbs?
-  split
+/-- The pass shares only at a spine that waits for no argument beyond this one. -/
+theorem cseAbs?_need {f a F : LBTerm} (h : PG.cseAbs? f a = some F) : PG.spineNeed f ≤ 1 := by
+  unfold PG.cseAbs? at h
+  split at h
   · rename_i hw
-    simp only [Bool.and_eq_true] at hw
-    have : PG.occursIn a (.const c) = false := by
-      unfold PG.occursIn
-      rw [absT_const hw.1]
-      simp [lbLift, LcnfProof.PassB.tEq]
-    rw [this] at hw; cases hw.2
-  · rfl
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+    exact hw.2
+  · cases h
+
+/-- `satSU` needs no more further arguments than the head of the spine takes. -/
+theorem satSU_of_need : ∀ {f : LBTerm} {j k : Nat}, satSU j f = true → PG.spineNeed f ≤ k →
+    satSU k f = true
+  | .const _, _, _, _, hn => by simpa [satSU, PG.spineNeed] using hn
+  | .app f a, j, k, h, hn => by
+    simp only [satSU, Bool.and_eq_true] at h ⊢
+    simp only [PG.spineNeed] at hn
+    exact ⟨satSU_of_need h.1 (by omega), h.2⟩
+  | .box, _, _, _, _ | .bvar _, _, _, _, _ | .fvar _, _, _, _, _ | .prim _, _, _, _, _ => rfl
+  | .lambda _ _, _, _, h, _ | .letIn _ _ _, _, _, h, _ | .construct _ _ _, _, _, h, _
+  | .case _ _ _, _, _, h, _ | .proj _ _, _, _, h, _ | .fix _ _, _, _, h, _ => h
 
 /-! ## `cseT` -/
 
@@ -284,42 +283,33 @@ theorem cseT_satU : ∀ t : LBTerm, satU t = true → satU (PG.cseT t) = true
     · rename_i F e
       obtain ⟨hw, rfl⟩ := cseAbs?_inv e
       simp only [satU, Bool.and_eq_true]
-      exact ⟨cseT_satU a h.2, absT_satHU hw f 0 h.1, trivial⟩
-    · simp only [satU, Bool.and_eq_true]; exact ⟨cseT_satHU f h.1, cseT_satU a h.2⟩
+      exact ⟨cseT_satU a h.2, absT_satSU hw f 0 h.1, trivial⟩
+    · simp only [satU, Bool.and_eq_true]; exact ⟨cseT_satSU f h.1, cseT_satU a h.2⟩
   | .construct _ _ as, h => by simp only [satU, PG.cseT] at h ⊢; exact cseL_satU as h
   | .case _ d bs, h => by
     simp only [satU, PG.cseT, Bool.and_eq_true] at h ⊢; exact ⟨cseT_satU d h.1, cseB_satU bs h.2⟩
   | .proj _ d, h => by simp only [satU, PG.cseT] at h ⊢; exact cseT_satU d h
   | .fix ds _, h => by simp only [satU, PG.cseT] at h ⊢; exact cseD_satU ds h
-theorem cseT_satHU : ∀ t : LBTerm, satHU t = true → satHU (PG.cseT t) = true
-  | .box, h | .bvar _, h | .fvar _, h | .prim _, h | .const _, h => h
-  | .lambda _ b, h => by simp only [satHU, PG.cseT] at h ⊢; exact cseT_satU b h
-  | .letIn _ b c, h => by
-    simp only [satHU, PG.cseT, Bool.and_eq_true] at h ⊢; exact ⟨cseT_satU b h.1, cseT_satU c h.2⟩
-  | .app f a, h => by
-    by_cases hc : ∃ c, f = .const c
-    · obtain ⟨c, hfc⟩ := hc
-      have h' : satHU (.app (.const c) a) = true := by rw [← hfc]; exact h
-      simp only [satHU, Bool.and_eq_true] at h'
-      have e : PG.cseT (.app f a) = .app (.const c) (PG.cseT a) := by
-        rw [hfc]; simp only [PG.cseT, cseAbs?_const]
-      rw [e]
-      simp only [satHU, Bool.and_eq_true]
-      exact ⟨h'.1, cseT_satU a h'.2⟩
-    · have hf' : ∀ c, f ≠ .const c := fun c e => hc ⟨c, e⟩
-      rw [satHU_app_ne hf', Bool.and_eq_true] at h
-      simp only [PG.cseT]
-      split
-      · rename_i F e
-        obtain ⟨hw, rfl⟩ := cseAbs?_inv e
-        simp only [satHU, satU, Bool.and_eq_true]
-        exact ⟨cseT_satU a h.2, absT_satHU hw f 0 h.1, trivial⟩
-      · exact satHU_app (cseT_satHU f h.1) (cseT_satU a h.2)
-  | .construct _ _ as, h => by simp only [satHU, PG.cseT] at h ⊢; exact cseL_satU as h
-  | .case _ d bs, h => by
-    simp only [satHU, PG.cseT, Bool.and_eq_true] at h ⊢; exact ⟨cseT_satU d h.1, cseB_satU bs h.2⟩
-  | .proj _ d, h => by simp only [satHU, PG.cseT] at h ⊢; exact cseT_satU d h
-  | .fix ds _, h => by simp only [satHU, PG.cseT] at h ⊢; exact cseD_satU ds h
+theorem cseT_satSU : ∀ (t : LBTerm) {k : Nat}, satSU k t = true → satSU k (PG.cseT t) = true
+  | .box, _, h | .bvar _, _, h | .fvar _, _, h | .prim _, _, h | .const _, _, h => h
+  | .lambda _ b, _, h => by simp only [satSU, PG.cseT] at h ⊢; exact cseT_satU b h
+  | .letIn _ b c, _, h => by
+    simp only [satSU, PG.cseT, Bool.and_eq_true] at h ⊢; exact ⟨cseT_satU b h.1, cseT_satU c h.2⟩
+  | .app f a, k, h => by
+    simp only [satSU, Bool.and_eq_true] at h
+    simp only [PG.cseT]
+    split
+    · rename_i F e
+      obtain ⟨hw, rfl⟩ := cseAbs?_inv e
+      have hf := satSU_of_need h.1 (cseAbs?_need e)
+      simp only [satSU, satU, Bool.and_eq_true]
+      exact ⟨cseT_satU a h.2, absT_satSU hw f 0 hf, trivial⟩
+    · exact satSU_app (cseT_satSU f h.1) (cseT_satU a h.2)
+  | .construct _ _ as, _, h => by simp only [satSU, PG.cseT] at h ⊢; exact cseL_satU as h
+  | .case _ d bs, _, h => by
+    simp only [satSU, PG.cseT, Bool.and_eq_true] at h ⊢; exact ⟨cseT_satU d h.1, cseB_satU bs h.2⟩
+  | .proj _ d, _, h => by simp only [satSU, PG.cseT] at h ⊢; exact cseT_satU d h
+  | .fix ds _, _, h => by simp only [satSU, PG.cseT] at h ⊢; exact cseD_satU ds h
 theorem cseL_satU : ∀ as : List LBTerm, satUL as = true → satUL (PG.cseL as) = true
   | [], _ => rfl
   | a :: as, h => by

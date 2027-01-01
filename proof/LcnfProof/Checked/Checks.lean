@@ -740,9 +740,9 @@ theorem check_bool_sound {pc : PureCtx} {comps : List Component} (h : checkBool 
   | none => rw [hb] at h; cases h
   | some b => rfl
 
-/-- All the checks. -/
-def checkAll (pc : PureCtx) (comps : List Component) (f : Name) : Bool :=
-  checkFrag comps && checkEnv pc && checkComps pc comps && checkNoPure comps && checkBool pc &&
+/-- All the checks. `ic` is `ErasureConfig.intCtors` of the translation. -/
+def checkAll (pc : PureCtx) (comps : List Component) (f : Name) (ic : Bool := false) : Bool :=
+  checkFrag comps && checkEnv pc && checkComps pc comps ic && checkNoPure comps && checkBool pc &&
   checkDec pc && checkLast comps f && checkNc pc f && checkInj pc comps && checkBlk pc comps &&
   checkBR pc comps && checkProp pc comps
 

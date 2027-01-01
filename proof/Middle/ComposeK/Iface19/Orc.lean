@@ -1,5 +1,5 @@
 import ConLeche.OleanInput
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptRun
 
 /-!
 # The run of the source evaluator with its conversion checks proved apart
@@ -18,7 +18,7 @@ looks the answers up in a table.
 Counterpart: none.
 -/
 
-open Lean Elab Command Erasure EraseProof Middle.FrontProg.Inst Middle.FrontProg.Closed
+open Lean Elab Command Erasure EraseProof Middle.FrontProg.Closed
 open Middle.FrontProg.EnvLit EraseProof.Machine EraseProof.ProgModel.Gen
 open Metalean (EnvWF Env Sigs)
 

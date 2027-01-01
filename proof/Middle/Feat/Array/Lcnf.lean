@@ -6,7 +6,7 @@ import LcnfProof.Sim.Fragment
 
 The LCNF front evaluates a declaration without LCNF code as a builtin of its program
 (`LcnfProof.Prog.prim?`: an arity and a function on LCNF values `Val`); its builtins are the `Nat`
-operations (`natPrims63`), so every `Array` operation is refused (`hfrag (InFragment)`: "no LCNF
+operations (`natPrimsS`), so every `Array` operation is refused (`hfrag (InFragment)`: "no LCNF
 code (not a builtin)"). This file gives every operation of the realiser
 table `aiOps` a body on LCNF values, read off the table (one definition for every entry, the
 appended ones included):
@@ -23,7 +23,7 @@ appended ones included):
   (`arrVal`: `Array.mk ◾ (List.cons ◾ x₀ (… List.nil ◾))`, the LCNF value of a Lean array).
 
 Not done here: appending these builtins to the LCNF front's program (`progOfComps`,
-`natPrims63`, `builtinNames`) and proving the front's simulation for them.
+`natPrimsS`, `builtinNames`) and proving the front's simulation for them.
 -/
 
 open Lean EraseProof

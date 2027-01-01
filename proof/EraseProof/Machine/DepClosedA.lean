@@ -1,4 +1,5 @@
-import EraseProof.Machine.RestrictM
+import EraseProof.Source.Restrict
+import Pipeline.Spec.Machine
 
 /-!
 # Dependency closure up to axiomatized values
@@ -32,6 +33,25 @@ def DepClosedA (D : List ConstantInfo) (ax : ConstantInfo → Bool) : Prop :=
     (∀ iv, ci = .inductInfo iv → ∀ n ∈ iv.ctors, (findDecl D n).isSome) ∧
     (∀ cv, ci = .ctorInfo cv → (findDecl D cv.induct).isSome) ∧
     (∀ r, ci = .recInfo r → ∀ n ∈ r.all, (findDecl D n).isSome)
+
+/-- **Neither the evaluation nor the eraser reads the value**: the declaration is axiomatized, or it has a compiled body, which is read in place of
+the value (`EvalEnv.unfold?` is `none` at it), and is not one of the definitions whose values the comparisons of the kernel table read. -/
+def valueUnread (view : EnvView) (cfg : ErasureConfig) (ci : ConstantInfo) : Bool :=
+  axiomatized view cfg ci || ((preDef? view cfg ci).isSome && !comparisonPath.contains ci.name)
+
+theorem valueUnread_of_none {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo}
+    (ha : axiomatized view cfg ci = false) (hp : preDef? view cfg ci = none) : valueUnread view cfg ci = false := by
+  simp [valueUnread, ha, hp]
+
+theorem valueUnread_of_path {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo}
+    (ha : axiomatized view cfg ci = false) (hp : ci.name ∈ comparisonPath) : valueUnread view cfg ci = false := by
+  simp [valueUnread, ha, hp]
+
+theorem valueUnread_false {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo} (h : valueUnread view cfg ci = false) :
+    axiomatized view cfg ci = false ∧ (preDef? view cfg ci = none ∨ ci.name ∈ comparisonPath) := by
+  simp only [valueUnread, Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false', Option.isSome_eq_false_iff,
+    Option.isNone_iff_eq_none, List.contains_iff_mem] at h
+  exact h
 
 /-- `DepClosed` gives `DepClosedA`. -/
 theorem DepClosed.depClosedA {D : List ConstantInfo} (h : DepClosed D) (ax : ConstantInfo → Bool) :
@@ -271,7 +291,7 @@ theorem BlocksCong_subA (hsub : SubEnv D P) (hcl : DepClosedA D ax) {x : Lean.Ex
   | bvar | fvar | mvar | const | app | letE | mdata | proj => exact key h
 
 /-- The constants of a δ-unfolding in the sub-environment lie in it. -/
-theorem unfold?_constsA (hcl : DepClosedA D a) {c : Name} {ci : ConstantInfo} {body : Lean.Expr}
+theorem unfold?_constsA (hcl : DepClosedA D ax) (hax : ∀ ci, a ci = false → rp ci = none → ax ci = false) {c : Name} {ci : ConstantInfo} {body : Lean.Expr}
     (h : EvalEnv.unfold? ⟨D, a, rp⟩ c = some (ci, body)) :
     ConstsIn (fun c => (findDecl D c).isSome) body := by
   unfold EvalEnv.unfold? at h
@@ -282,7 +302,8 @@ theorem unfold?_constsA (hcl : DepClosedA D a) {c : Name} {ci : ConstantInfo} {b
     next hno =>
       cases h
       simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Option.isSome_eq_false_iff] at hno
-      refine (hcl _ (findDecl_eq_some hd).1).1 _ (.inr (.inl ⟨d, rfl, rfl, ?_⟩)) (.inl hno.1.1)
+      refine (hcl _ (findDecl_eq_some hd).1).1 _ (.inr (.inl ⟨d, rfl, rfl, ?_⟩))
+        (.inl (hax _ hno.1.1 (Option.isNone_iff_eq_none.1 hno.2)))
       have hn : d.name = c := (findDecl_eq_some hd).2
       rw [hn]
       exact hno.1.2
@@ -313,9 +334,9 @@ theorem natLitCtor_restrictSA (hsub : SubEnv D P) (hcl : DepClosedA D ax)
   · rw [h]; exact hmj
 
 /-- The body that a constant of `D` unfolds to satisfies `ConstsIn (SibIn D)`, if the types of the
-declarations of `D` do, and the other expressions read from those that `a` does not axiomatize. -/
-theorem unfold?_constsSA
-    (hscl : ∀ ci ∈ D, ∀ x, ReadExpr D ci x → (a ci = false ∨ x = ci.type) → ConstsIn (SibIn D) x)
+declarations of `D` do, and the other expressions read from those that `ax` does not exempt; the evaluation unfolds none of the exempt ones. -/
+theorem unfold?_constsSA (hax : ∀ ci, a ci = false → rp ci = none → ax ci = false)
+    (hscl : ∀ ci ∈ D, ∀ x, ReadExpr D ci x → (ax ci = false ∨ x = ci.type) → ConstsIn (SibIn D) x)
     {c : Name} {ci : ConstantInfo} {body : Lean.Expr}
     (h : EvalEnv.unfold? ⟨D, a, rp⟩ c = some (ci, body)) :
     ConstsIn (SibIn D) body := by
@@ -327,7 +348,8 @@ theorem unfold?_constsSA
     next hno =>
       cases h
       simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Option.isSome_eq_false_iff] at hno
-      refine hscl _ (findDecl_eq_some hd).1 _ (.inr (.inl ⟨d, rfl, rfl, ?_⟩)) (.inl hno.1.1)
+      refine hscl _ (findDecl_eq_some hd).1 _ (.inr (.inl ⟨d, rfl, rfl, ?_⟩))
+        (.inl (hax _ hno.1.1 (Option.isNone_iff_eq_none.1 hno.2)))
       have hn : d.name = c := (findDecl_eq_some hd).2
       rw [hn]
       exact hno.1.2
@@ -413,11 +435,11 @@ environment for evaluation (`MR E/EWcbvEval.v`, `eval_weakening`), read in the r
 direction. -/
 theorem SrcEvalM.restrictA {decls P : List ConstantInfo} {e v : Lean.Expr} {view : EnvView}
     {cfg : ErasureConfig} (hsub : SubEnv decls P)
-    (hcl : DepClosedA decls (axiomatized view cfg))
+    (hcl : DepClosedA decls (valueUnread view cfg))
     (hpcl : ∀ ci ∈ decls, ∀ pre, preDef? view cfg ci = some pre →
       (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
       axiomatized view cfg ci = false → ConstsIn (SibIn decls) pre)
-    (hscl : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (axiomatized view cfg ci = false ∨ x = ci.type) →
+    (hscl : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (valueUnread view cfg ci = false ∨ x = ci.type) →
       ConstsIn (SibIn decls) x)
     (hctors : ∀ C cv, findDecl P C = some (.ctorInfo cv) →
       ∃ iv, findDecl P cv.induct = some (.inductInfo iv) ∧ C ∈ iv.ctors)
@@ -447,7 +469,7 @@ theorem SrcEvalM.restrictA {decls P : List ConstantInfo} {e v : Lean.Expr} {view
   | delta hk hu _ ih =>
     intro hc
     have hu' := (ExtA.unfold?_agreeA (a := axiomatized view cfg) hsub hcl hc.1).trans hu
-    obtain ⟨eb, hv⟩ := ih (ConstsIn_instLevels (ExtA.unfold?_constsSA hscl hu'))
+    obtain ⟨eb, hv⟩ := ih (ConstsIn_instLevels (ExtA.unfold?_constsSA (fun _ => valueUnread_of_none) hscl hu'))
     exact ⟨.delta hk hu' eb, hv⟩
   | deltaRec hk hfd hdef hcas hat hax hpre hlam hlen hlv _ hC _ iha ihp =>
     intro hc

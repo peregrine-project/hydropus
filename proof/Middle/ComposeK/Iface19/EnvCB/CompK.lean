@@ -1,5 +1,6 @@
 import Middle.ComposeK.Iface19.K1Split
 import Middle.ComposeK.Iface19.ProgsCF
+import Middle.Feat.TypOnce.NamesCode
 import Middle.Feat.TypOnce.Units
 
 /-! # The benchmark `const_fold`: the front pass K1, the closure

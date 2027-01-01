@@ -741,8 +741,8 @@ theorem casesSatN_case (hG : CoreEnvM E B P decls view cfg) (hF : FragLAM Q)
       hctx.nobv hmt hmty (hu m hm)
   have hnr := not_casesReduced (σ := evalEnvOf view cfg decls) (us := us) hG.prog hG.wf hG.sub
     hctx.wf hcs hd hsat' he hT hlev hC3
-  have hss := subsingleton_largeA (σ := evalEnvOf view cfg decls) hG.prog hG.wf hG.sub hG.deps
-    hG.idx hctx.wf hci hcs hd hlp hsat' he hT
+  have hss := subsingleton_large (σ := evalEnvOf view cfg decls) hG.prog hG.wf hG.sub
+    hctx.wf hcs hd hlp hsat' he hT
   have has : as = as.take (casesMajor iv) ++ [as[casesMajor iv]'hmlt] ++ altsL ++
       as.drop ci.arity := by
     rw [← halts', har, casesArity]

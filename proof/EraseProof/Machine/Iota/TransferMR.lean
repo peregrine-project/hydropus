@@ -97,8 +97,9 @@ theorem erasesM_toMR_and (hEnv : NoSNREnv σ) (hT : TableOK σ) (hNR : NoNatRecN
     exact .fixVar h1 h2 h3
   -- constFix
   · rename_i h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 ih hn
-    exact .constFix h1 h2 h3 h4 h5 h6 h7 h8 h9
-      (ih (noSNR_instLevels (hEnv.recPre (findDecl_eq_some h1).1 h6))) h11 h12
+    refine .constFix h1 h2 h3 h4 h5 h6 h7 h8 h9 (fun m' hm' => ih m' hm' ?_) h11 h12
+    obtain ⟨ci', hci', hpre', -⟩ := h7.decl m' hm'
+    exact noSNR_instLevels (hEnv.recPre (findDecl_eq_some hci').1 hpre')
   -- ctor
   · rename_i h1 h2 h3 h4 h5 h6 h7 ih hn
     have has := noSNR_args hn.1

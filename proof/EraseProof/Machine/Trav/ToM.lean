@@ -24,11 +24,13 @@ open Pipeline.Spec
 namespace EraseProof.Machine.Trav
 
 /-- **A closure without `Nat`** (as far as the erasure relations distinguish it): the inductive
-`Nat` is not declared (so neither its constructors nor its `casesOn` have an inductive id), and no
-recursor has the block `[Nat]`. Decidable for a concrete closure. -/
+`Nat` is not declared (so neither its constructors nor its `casesOn` have an inductive id), no
+recursor has the block `[Nat]`, and `Nat.add` and `Nat.shiftLeft` have no compiled pre-definition (a block of several functions with
+one of them has no fixpoint in `ErasesMR`). Decidable for a concrete closure. -/
 structure NatFreeEnv (σ : EvalEnv) : Prop where
   ind : IndIdOf σ ``Nat = none
   natRec : ∀ c rv, findDecl σ.decls c = some (.recInfo rv) → rv.all ≠ [``Nat]
+  noSplit : NoSplitPre σ
 
 variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {lps : List Name} {σ : EvalEnv}
 
@@ -56,7 +58,7 @@ theorem Erases.toMR_and (hN : NatFreeEnv σ) :
     · apply ErasesMR.app <;> assumption
     · apply ErasesMR.const <;> assumption
     · apply ErasesMR.fixVar <;> assumption
-    · apply ErasesMR.constFix <;> assumption
+    · apply ErasesMR.constFix <;> first | assumption | exact FixBlockC.toBlock ‹_› hN.noSplit
     · apply ErasesMR.ctor <;> first | assumption | exact hN.ne_nat ‹IndIdOf σ _ = some _›
     · apply ErasesMR.cases <;> first | assumption | exact hN.ne_nat ‹IndIdOf σ _ = some _›
     · apply ErasesMR.casesReduced <;> assumption
@@ -84,7 +86,7 @@ theorem Erases.toMR_and (hN : NatFreeEnv σ) :
     · apply ErasesMR.app <;> assumption
     · apply ErasesMR.const <;> assumption
     · apply ErasesMR.fixVar <;> assumption
-    · apply ErasesMR.constFix <;> assumption
+    · apply ErasesMR.constFix <;> first | assumption | exact FixBlockC.toBlock ‹_› hN.noSplit
     · apply ErasesMR.ctor <;> first | assumption | exact hN.ne_nat ‹IndIdOf σ _ = some _›
     · apply ErasesMR.cases <;> first | assumption | exact hN.ne_nat ‹IndIdOf σ _ = some _›
     · apply ErasesMR.casesReduced <;> assumption
@@ -136,10 +138,10 @@ theorem ErasesDecl.toM (hN : NatFreeEnv σ) {ci : ConstantInfo} {cb : ConstantBo
     exact h
   · rename_i v hv
     simp only [hv]
-    rcases h with h | ⟨h1, h2, b', h3, h4⟩ | ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, h7, h8, h9⟩
+    rcases h with h | ⟨h1, h2, b', h3, h4⟩ | ⟨h1, pre, ms, i, m, h2, h3, h4, h5, h6, h7, h8⟩
     · exact .inl h
     · exact .inr (.inl ⟨h1, h2, b', h3, Erases.toM hN h4⟩)
-    · exact .inr (.inr ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, Erases.toM hN h7, h8, h9⟩)
+    · exact .inr (.inr ⟨h1, pre, ms, i, m, h2, h3, h4.toBlock hN.noSplit, h5, h6, fun m' hm' => Erases.toM hN (h7 m' hm'), h8⟩)
 
 /-- **The erasure relation on the dependencies gives `ErasesDepsM`** on a closure without `Nat` (its
 rules are rules of `ErasesDepsM`, the declarations erased as above). -/

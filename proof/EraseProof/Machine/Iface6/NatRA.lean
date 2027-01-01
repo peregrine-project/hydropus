@@ -157,6 +157,23 @@ theorem natRA_fix : ∀ (c : Name) st st' fv (y : FVarId), ¬ NatIntX c → c �
       obtain ⟨rfl, -⟩ := ofList_one h'
       exact absurd (.inr (.inl rfl)) hcX
 
+/-- `NatRA` with fix variables for constants outside `NatIntX ∪ {Nat.rec}` (the members of a block). Counterpart: none. -/
+theorem natRA_fixM : ∀ (m : Erasure.AssocMap Name FVarId) st st' fv,
+    (∀ c, (m[c]?).isSome = true → ¬ NatIntX c ∧ c ≠ ``Nat.rec) →
+    st'.constants = st.constants → st'.inductives = st.inductives → st'.gdecls = st.gdecls →
+    NatRA st fv → NatRA st' (some m) := by
+  intro m st st' fv hm hc _ _ h
+  obtain ⟨⟨⟨hI, -, -⟩, -⟩, -, -⟩ := h
+  have key : ∀ c, NatIntX c ∨ c = ``Nat.rec → m[c]? = none := by
+    intro c hX
+    cases h' : m[c]? with
+    | none => rfl
+    | some z =>
+      obtain ⟨h1, h2⟩ := hm c (by rw [h']; rfl)
+      exact hX.elim (fun h => absurd h h1) (fun h => absurd h h2)
+  exact ⟨⟨⟨fun n hn => by rw [hc]; exact hI n hn, key _ (.inl (.inr (.inr (.inr (.inl rfl))))),
+    key _ (.inl (.inr (.inr (.inl rfl))))⟩, key _ (.inr rfl)⟩, key _ (.inl (.inl rfl)), key _ (.inl (.inr (.inl rfl)))⟩
+
 /-- `declareNatMachineDeps` gives `NatRA`. Counterpart: none. -/
 theorem natRA_declare (hG : CoreEnvM E B P decls view cfg) (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)
@@ -175,7 +192,7 @@ theorem natRA_ops : ∀ st fv, NatRA st fv → (fv.bind fun m => m[``Nat.add]?) 
 `erases_erase` (`MR E/ErasureFunction.v:1228`). -/
 theorem erasePureD_travMR_natRA (hG : CoreEnvM E B P decls view cfg)
     (hM : MutEnvMR E B P decls view cfg (fun _ => False) Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -228,7 +245,7 @@ theorem erasePureD_travMR_natRA (hG : CoreEnvM E B P decls view cfg)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)

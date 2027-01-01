@@ -1,3 +1,4 @@
+import Middle.ComposeK.Iface18.CkptOps
 import Middle.ComposeK.Iface18.Env.Gen6
 
 /-! # The environment of the small programs that compare: `Nat.decEq` and `Nat.decLe`

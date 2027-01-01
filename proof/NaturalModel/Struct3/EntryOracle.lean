@@ -103,8 +103,7 @@ theorem vdecide_entryC {ρ : RParams} {L : List (GBlk ρ)} (hL : LOK L) (hB : BE
         hfr hu hfo n ha (LenvTransfer.eval_transfer (equiv_noProjs lenvE) hvE)
     · have hw' : Ev ρ (erS Ep (pfL E) Ctx.nil t) (.construct i c List.nil) := by
         rw [hs]
-        show LBEval ρ.fl ρ.lenv _ _
-        rw [hB.fl]
+        rw [hB.plain.ev, hB.fl]
         exact NaturalModel.LBEvalFuel.lbEvalEnv_sound (eq_of_isCtorVal hw)
       have h := hA.inv hm hi hL hB
       exact vdecide_asm hm hi hL hB hA A (pfL_ok h.1) hty hfr hu hfo hw'

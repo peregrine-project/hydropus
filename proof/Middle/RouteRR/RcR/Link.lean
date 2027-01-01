@@ -21,7 +21,7 @@ open PureVeir.Proof.RcRlink PureVeir.Proof.Ren PureVeir.Proof.RcMain.Live.Bor Pu
 
 namespace Middle.RouteRR.RcR
 
-open Middle.RouteRR.RcM (Built buildModule allocDecl allocDecl_mem_prog handlers_of_decls callTy_tyFor callTy_decN typed_mem)
+open Middle.RouteRR.RcM (Built buildModule allocDecl allocDecl_mem_prog handlers_of_decls callTy_tyFor callTy_decI typed_mem)
 
 /-! ## The declarations without a body -/
 
@@ -75,7 +75,7 @@ theorem shaped_reuse {b : Built} (hb : buildModule C.module = some b) {M : Modul
   simp only [rcOutR, Bool.and_eq_true] at hO
   have hty : typedRC (fueled fuel (tableIR root X)) = true := by rw [typedRC_fueled]; exact hO.1.2
   refine ⟨RcM.build_shaped hb hM hi (by decide +kernel) (callTy_tyFor (inc_typed _)),
-    RcM.build_shaped hb hM hd (by decide +kernel) (callTy_decN _), fun q hq => ?_⟩
+    RcM.build_shaped hb hM hd (by decide +kernel) (callTy_decI _), fun q hq => ?_⟩
   have hc := typed_mem hty hq
   obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
   have hbd := List.all_eq_true.1 hO.2 q' hq'
@@ -91,7 +91,6 @@ theorem knotR_levelS (hT : TOK T) (hM : RcHandlers M) (hX : cntOf e root ds K = 
     (h : cntGate root X = true) (hC : emitR e root ds K = .ok C) (hO : rcOutR root X = true)
     (hsh : ∀ fuel, RcShapedN M T (fueled fuel (tableIR root X))) {n₀ k : Nat}
     (hrun : callDecl (progR X.dr X.ss) n₀ root List.nil = .ok (.num k))
-    (hcost : costF (progR X.dr X.ss) root List.nil < 2 ^ 32)
     {m : MemoryState} (hinv : HeapInv m) (hgl : GlobalsOK m) (hnla : NLA m) (fi fuel n : Nat) :
     OkOrFail (@knotRCN (ovfOf M) T fi (fueled (fuel + 4) (tableIR root X)) n (sym (mangle (nameStr root))) #[] m)
       fun r => interpretSym M (sym (mangle (nameStr root))) #[] m = .ok r ∧ RunFreed k m r := by
@@ -106,13 +105,8 @@ theorem knotR_levelS (hT : TOK T) (hM : RcHandlers M) (hX : cntOf e root ds K = 
   obtain ⟨_, hT64⟩ := hT.int 64
   have hf := (letI : OvfRt := ovfOf M
     rcMainR_num_freed_emit hT8 hT32 hT16 hT64 hTp fi fuel G.frag hcomp hO.1.1 hbig G.root_decl
-      G.root_ar hrun hcost hinv hgl hnla n)
+      G.root_ar hrun hinv hgl hnla n)
   rw [inlFns_fueled] at hf
-  have hno : NoBig (fueled (fuel + 4) (tableIR root X)) := by
-    intro q hq
-    obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
-    obtain ⟨q'', hq'', rfl⟩ := List.mem_map.1 hq'
-    simpa using List.all_eq_true.1 hbig q'' hq''
   rcases hf with hf | ⟨r, hr, hq⟩
   · exact .inl hf
   · refine .inr ⟨r, hr, ?_, hq⟩
@@ -125,21 +119,28 @@ theorem knotR_levelS (hT : TOK T) (hM : RcHandlers M) (hX : cntOf e root ds K = 
       rw [he] at n1 n2 n3 n4
       simp [sgRt, n1, n2, n3, n4]
     obtain ⟨rt, hrt⟩ := (letI : OvfRt := ovfOf M; knotRCN_nullary hty hs hr)
-    exact (knotRCN_le_interp hT hM hty (hsh (fuel + 4)) hno fi n hrt (a := #[]) trivial hr).1
+    exact (knotRCN_le_interp hT hM hty (hsh (fuel + 4)) fi n hrt (a := #[]) trivial hnla hr).1
+
+/-- **The counted program returns the number of the source**: `counted_run` with the budget that the gate gives. -/
+theorem counted_runS {fc : Nat} (h : rcCheckR fc e root ds X = true) {n₀ k : Nat}
+    (hrun : callDecl (progFull ds) n₀ root List.nil = .ok (.num k)) :
+    ∃ m, callDecl (progR X.dr X.ss) m root List.nil = .ok (.num k) := by
+  have h1 := h
+  simp only [rcCheckR, Bool.and_eq_true] at h1
+  obtain ⟨b, hb⟩ := budget_of_check h (callDecl_srcD h1.1.1 hrun)
+  exact (counted_run h hrun hb).1
 
 /-- `rcFrontS_interp` at one level, with the shapes as a proposition. -/
-theorem rcFrontS_levelS {fc fs : Nat} {A : Tab} (hT : TOK T) (hM : RcHandlers M) (hX : cntOf e root ds K = X)
-    (h : rcCheckT fc fs A e root ds X = true) (hC : emitR e root ds K = .ok C) (hO : rcOutR root X = true)
+theorem rcFrontS_levelS {fc : Nat} (hT : TOK T) (hM : RcHandlers M) (hX : cntOf e root ds K = X)
+    (h : rcCheckR fc e root ds X = true) (hC : emitR e root ds K = .ok C) (hO : rcOutR root X = true)
     (hsh : ∀ fuel, RcShapedN M T (fueled fuel (tableIR root X))) {n₀ k : Nat}
-    (hrun : callDecl (progFull ds) n₀ root List.nil = .ok (.num k)) (hcost : BudgetS e root ds)
+    (hrun : callDecl (progFull ds) n₀ root List.nil = .ok (.num k))
     {m : MemoryState} (hinv : HeapInv m) (hgl : GlobalsOK m) (hnla : NLA m) (fi fuel n : Nat) :
     OkOrFail (@knotRCN (ovfOf M) T fi (fueled (fuel + 4) (tableIR root X)) n (sym (mangle (nameStr root))) #[] m)
       fun r => interpretSym M (sym (mangle (nameStr root))) #[] m = .ok r ∧ RunFreed k m r := by
-  simp only [rcCheckT, Bool.and_eq_true] at h
-  have h1 := h.1
+  obtain ⟨m₁, h2⟩ := counted_runS h hrun
+  have h1 := h
   simp only [rcCheckR, Bool.and_eq_true] at h1
-  obtain ⟨b, hb⟩ := sizes_of_flow h.2 (srcB_sound h1.1.1).2.2.2.1 (callDecl_srcD h1.1.1 hrun)
-  obtain ⟨⟨m₁, h2⟩, h3⟩ := counted_run h.1 hrun hb
-  exact knotR_levelS hT hM hX h1.1.2 hC hO hsh h2 (Nat.lt_of_le_of_lt h3 (hcost _ _ hb)) hinv hgl hnla fi fuel n
+  exact knotR_levelS hT hM hX h1.1.2 hC hO hsh h2 hinv hgl hnla fi fuel n
 
 end Middle.RouteRR.RcR

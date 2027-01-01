@@ -58,7 +58,8 @@ theorem ev_fnN_zero (hzf : Final (ρNX X) zv) :
     Ev (ρNX X) (.app (fnN zv sv) (.construct iidN 0 List.nil)) zv := by
   refine LBEval.beta (.atom rfl) ev_c0 ?_
   refine LBEval.iota (args := List.nil) rfl ev_c0 rfl rfl rfl rfl ?_
-  convert (show LBEval (ρNX X).fl (ρNX X).lenv zv zv from hzf.1) using 1
+  show Ev (ρNX X) _ _
+  convert hzf.1 using 1
   simp [iotaRed, substl, csubst_cl hz]
 
 theorem ev_fnN_succ {pv r : LBTerm} (hpf : Final (ρNX X) pv) (hpc : closedn 0 pv = true)
@@ -69,7 +70,8 @@ theorem ev_fnN_succ {pv r : LBTerm} (hpf : Final (ρNX X) pv) (hpc : closedn 0 p
   have hF : closedn 0 (fixN zv sv) = true := by
     simp [fixN, closedn, closednD, closednB, defsN, brsN, TargetLift.closedn_mono _ 0 _ hz,
       TargetLift.closedn_mono _ 0 _ hs]
-  convert (show LBEval (ρNX X).fl (ρNX X).lenv _ r from h) using 1
+  show Ev (ρNX X) _ _
+  convert h using 1
   simp [iotaRed, substl, csubst, csubst_cl hs, csubst_cl hF]
 
 end EvN
@@ -89,7 +91,7 @@ theorem hcaseBX : ∀ {d : LBTerm} {c : Nat}, (c = 0 ∨ c = 1) →
     ms[c]? = some b → ∀ r, (Ev (ρNX X) (.case (iidB, 0) d (brs0 ms)) r ↔ Ev (ρNX X) b r) := by
   intro d c hc hd hdet ms b hb r
   have hbr : (brs0 ms)[c]? = some ([], b) := by simp [brs0, hb]
-  unfold Ev at hd hdet ⊢
+  rw [show Ev (ρNX X) = LBEval (ρNX X).fl (ρNX X).lenv from rfl] at hd hdet ⊢
   constructor
   · intro h
     cases h with

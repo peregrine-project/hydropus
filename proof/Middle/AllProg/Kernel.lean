@@ -61,9 +61,24 @@ structure AdeqHyp (p : AdeqProg) : Prop where
   hB : p.B ``Nat = some (.ind p.ηN 0)
   hty : p.E[.nil] ⊢ p.t : LM.Init.natTyM p.ηN
 
-/-- `AdeqHyp` gives `Pipeline.FrontHyp` of the front program. -/
-theorem AdeqHyp.frontHyp {p : AdeqProg} (H : AdeqHyp p) : Pipeline.FrontHyp p.front :=
+/-- `AdeqHyp` gives `Pipeline.FrontHypS` of the front program. -/
+theorem AdeqHyp.frontHyp {p : AdeqProg} (H : AdeqHyp p) : Pipeline.FrontHypS p.front :=
   ⟨H.henv, H.hwf, H.hview, H.hpre, H.he, ⟨_, H.hty⟩⟩
+
+/-- **`AdeqHyp` for programs with blocks of several functions** (`PreDefsB` in the place of `PreDefsOK`): the hypotheses of
+`ErasedAdequacyE` and of the compiler front. -/
+structure AdeqHypB (p : AdeqProg) : Prop where
+  henv : ProgEnv p.P p.ζ p.E p.B
+  hwf : Metalean.EnvWF p.E
+  hview : ViewAgrees p.view p.P
+  hpre : PreDefsB p.E p.B p.view p.cfg p.P
+  he : TrM p.E p.B List.nil .nil List.nil p.e p.t
+  hB : p.B ``Nat = some (.ind p.ηN 0)
+  hty : p.E[.nil] ⊢ p.t : LM.Init.natTyM p.ηN
+
+/-- **No program is lost**: a program with `AdeqHyp` has `AdeqHypB`. -/
+theorem AdeqHyp.toB {p : AdeqProg} (H : AdeqHyp p) : AdeqHypB p :=
+  ⟨H.henv, H.hwf, H.hview, H.hpre.toB H.henv, H.he, H.hB, H.hty⟩
 
 /-- The reading of `⟦t⟧` as the number `n` in Metalean's set model (the conclusion of
 `ErasedAdequacy`). -/

@@ -34,7 +34,9 @@ theorem chk_wrapper {R : RtCtx} {Pg : PureVeir.Impure.IProg} {g : Name} (hg : g 
       (wbody g) = true := by
   revert h
   revert g
-  simp only [goodW, good6, boolOps, List.cons_append, List.nil_append, List.forall_mem_cons,
+  simp only [goodW, good6, boolOps, PureVeir.natKernels, PureVeir.natCalls, List.drop_succ_cons,
+    List.drop_zero, List.map_cons, List.map_nil, List.cons_append, List.nil_append,
+    List.forall_mem_cons,
     List.not_mem_nil, false_implies, implies_true, and_true]
   and_intros
   all_goals

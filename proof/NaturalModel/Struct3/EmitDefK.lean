@@ -56,7 +56,8 @@ theorem vdecide_alpha_parA {ρ : RParams} {L : List (GBlk ρ)} (hL : LOK L) (hB 
     (hfo : ∀ o, (SR hm hi ρ).RelO ((MR hm hi ρ).decode (den E (MR hm hi ρ) H ν0 Ctx.nil tB Fin.elim0))
       o (.construct i c List.nil) → o = den E (MR hm hi ρ) H ν0 Ctx.nil ttrue Fin.elim0)
     (halpha : Anon.an tb = Anon.an (ParBox.ap np (erS Ep (pfL E) Ctx.nil t)))
-    (hev : Ev ρE tb (.construct i c List.nil)) :
+    (hev : Ev ρE tb (.construct i c List.nil))
+    (hplE : NaturalModel.SetModel.Real.Plain ρE := by plain) :
     den E (MR hm hi ρ) H ν0 Ctx.nil t Fin.elim0 = den E (MR hm hi ρ) H ν0 Ctx.nil ttrue Fin.elim0 := by
   have h := hA.inv hm hi hL hB
   have hE := h.1
@@ -70,11 +71,10 @@ theorem vdecide_alpha_parA {ρ : RParams} {L : List (GBlk ρ)} (hL : LOK L) (hB 
     rw [erS_agree hE (pfL_ok hE) (canonPf_ok hE) Ep t .nil hty hfr]
     exact hw
   have hfb : ρ.fl.with_constructor_as_block = false := by rw [hB.fl]; rfl
-  have a1 := Anon.an_eval hfb (ParBox.ap_eval (np := np) hfb hw')
+  have a1 := Anon.an_eval hfb (ParBox.ap_eval (np := np) hfb (hB.plain.ev ▸ hw'))
   have hev' : LBEval ρ.fl ρE.lenv tb (.construct i c List.nil) := by
     have := hev
-    unfold Ev at this
-    rw [hfl] at this
+    rw [hplE.ev, hfl] at this
     exact this
   have a2 := Anon.an_eval hfb hev'
   rw [halpha, hlenv] at a2
@@ -167,7 +167,7 @@ theorem gNT8 : GEnvC ρT8 iidNatE 2 (fun c => (fun _ => 0) c + c.val) :=
   ⟨⟨rfl, "Nat", ![ "Nat.zero", "Nat.succ"], rfl⟩⟩
 theorem gLT8 : GEnvC ρT8 iidListE 2 (fun c => c.val + c.val) :=
   ⟨⟨rfl, "List", ![ "List.nil", "List.cons"], rfl⟩⟩
-theorem bEnvT8 : BEnv ρT8 := ⟨rfl, rfl⟩
+theorem bEnvT8 : BEnv ρT8 := ⟨rfl, rfl, rfl⟩
 
 def bDT8 : GBlk ρT8 where
   ζ := Sigs.nil.snoc (.inductive bSig)

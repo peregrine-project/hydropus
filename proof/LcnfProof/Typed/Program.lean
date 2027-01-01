@@ -83,11 +83,8 @@ theorem decV_vt (h : primEnvOk S = true) (b : Bool) : VT S (decV b) decTy := by
     · cases h5
   · cases h2
 
-theorem resultBounded_boolV (b : Bool) : resultBounded (boolV b) = true := by cases b <;> rfl
-theorem resultBounded_decV (b : Bool) : resultBounded (decV b) = true := rfl
-
-theorem natPrims63_result {c : Name} {ar : Nat} {f : List Val → Option Val} {As : List Ty}
-    {R : Ty} {vs : List Val} {r : Val} (hp : natPrims63 c = some (ar, f))
+theorem natPrimsS_result {c : Name} {ar : Nat} {f : List Val → Option Val} {As : List Ty}
+    {R : Ty} {vs : List Val} {r : Val} (hp : natPrimsS c = some (ar, f))
     (hs : primSig c = some (As, R)) (hf : f vs = some r) :
     ((∃ m, r = .nat m) ∧ R = natTy) ∨ ((∃ b, r = boolV b) ∧ R = boolTy) ∨
       ((∃ b, r = decV b) ∧ R = decTy) := by
@@ -98,48 +95,47 @@ theorem natPrims63_result {c : Name} {ar : Nat} {f : List Val → Option Val} {A
     left; refine ⟨?_, rfl⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    · simp [natPrims63, natPrims, nat2] at hp
+    · simp [natPrimsS, natPrims, nat2] at hp
       obtain ⟨rfl, rfl⟩ := hp
-      dsimp only at hf; split at hf <;> simp_all [Option.bind, resultBounded] <;> first | exact ⟨_, hf.2.symm⟩ | exact ⟨_, hf.symm⟩ | (obtain ⟨-, rfl⟩ := hf; exact ⟨_, rfl⟩) | (subst hf; exact ⟨_, rfl⟩)
+      dsimp only at hf; split at hf <;> cases hf <;> exact ⟨_, rfl⟩
   · split at hs
     · rename_i _ hc
       cases hs
       left; refine ⟨?_, rfl⟩
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl | rfl <;>
-      · simp [natPrims63, natPrims, nat1] at hp
+      · simp [natPrimsS, natPrims, nat1] at hp
         obtain ⟨rfl, rfl⟩ := hp
-        dsimp only at hf; split at hf <;> simp_all [Option.bind, resultBounded] <;> first | exact ⟨_, hf.2.symm⟩ | exact ⟨_, hf.symm⟩ | (obtain ⟨-, rfl⟩ := hf; exact ⟨_, rfl⟩) | (subst hf; exact ⟨_, rfl⟩)
+        first | dsimp only at hf | unfold succInf at hf
+        split at hf <;> cases hf <;> exact ⟨_, rfl⟩
     · split at hs
       · rename_i _ _ hc
         cases hs
         right; left; refine ⟨?_, rfl⟩
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
         rcases hc with rfl | rfl | rfl <;>
-        · simp [natPrims63, natPrims, nat2] at hp
+        · simp [natPrimsS, natPrims, nat2] at hp
           obtain ⟨rfl, rfl⟩ := hp
           dsimp only at hf; split at hf
-          · simp only [Option.bind, resultBounded_boolV, ↓reduceIte, Option.some.injEq] at hf
-            exact ⟨_, hf.symm⟩
-          · simp [Option.bind] at hf
+          · exact ⟨_, (Option.some.inj hf).symm⟩
+          · cases hf
       · split at hs
         · rename_i _ _ _ hc
           cases hs
           right; right; refine ⟨?_, rfl⟩
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
           rcases hc with rfl | rfl | rfl <;>
-          · simp [natPrims63, natPrims, nat2] at hp
+          · simp [natPrimsS, natPrims, nat2] at hp
             obtain ⟨rfl, rfl⟩ := hp
             dsimp only at hf; split at hf
-            · simp only [Option.bind, resultBounded_decV, ↓reduceIte, Option.some.injEq] at hf
-              exact ⟨_, hf.symm⟩
-            · simp [Option.bind] at hf
+            · exact ⟨_, (Option.some.inj hf).symm⟩
+            · cases hf
         · cases hs
 
-theorem primTy_of (h : primEnvOk S = true) (hP : S.P.prim? = natPrims63) : PrimTy S := by
+theorem primTy_of (h : primEnvOk S = true) (hP : S.P.prim? = natPrimsS) : PrimTy S := by
   intro c ar f As R hp hs vs r _ hf
   rw [hP] at hp
-  rcases natPrims63_result hp hs hf with ⟨⟨m, rfl⟩, rfl⟩ | ⟨⟨b, rfl⟩, rfl⟩ | ⟨⟨b, rfl⟩, rfl⟩
+  rcases natPrimsS_result hp hs hf with ⟨⟨m, rfl⟩, rfl⟩ | ⟨⟨b, rfl⟩, rfl⟩ | ⟨⟨b, rfl⟩, rfl⟩
   · exact .nat rfl
   · exact boolV_vt h b
   · exact decV_vt h b

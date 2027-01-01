@@ -125,7 +125,7 @@ def ρPB : RParams := ⟨defaultFlags, lenvPB, fun _ _ => .box, fun _ _ => .box�
 theorem gPB : GEnvC ρPB iidPB 1 (fun c => (fun _ => 2) c + (fun _ => 0) c) :=
   ⟨⟨rfl, Erasure.nameToString `PB, fun _ => Erasure.nameToString `PB.mk, rfl⟩⟩
 
-theorem bEnvPB : BEnv ρPB := ⟨rfl, rfl⟩
+theorem bEnvPB : BEnv ρPB := ⟨rfl, rfl, rfl⟩
 
 theorem lenvClosedPB : LenvClosed ρPB.lenv := by
   intro kn cb b h hb

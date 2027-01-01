@@ -40,7 +40,15 @@ it because its kername is not a root kername, which block names are (`mutualBloc
 def KnNotBlock (σ : EvalEnv) (c : Name) : Prop :=
   ∀ iv, (∃ ci ∈ σ.decls, ci = .inductInfo iv) → toKername c ≠ blockKername iv
 
-/-- The traversal's state invariant over the Metalean environment `E` (table `B`) and the
+/-- **The members of a block of functions are registered together**: with a registered definition that is not axiomatized and whose block
+does not have exactly one member, every member of the block is registered. Reference: none (a block is one declaration of MetaRocq's
+global environment). -/
+def BlocksWhole (σ : EvalEnv) (st : ErasureState) : Prop :=
+  ∀ c d, (st.constants[c]?).isSome = true → findDecl σ.decls c = some (.defnInfo d) → σ.axiomatized (.defnInfo d) = false →
+    d.all.length ≠ 1 → ∀ g ∈ d.all, (st.constants[g]?).isSome = true
+
+/-- The state invariant `StateOK` without its clause on blocks of functions: it holds while the members of a block are registered one
+after the other. Over the Metalean environment `E` (table `B`) and the
 evaluation environment `σ`: every registered constant `c` has the kername `toKername c`, is a
 declaration of `σ`, and its entry erases its declaration (`ErasesDecl`) with erased dependencies;
 every registered inductive type `T` has its λ□ inductive, its block erased in the λ□ environment
@@ -49,7 +57,7 @@ registered constant or is the block of a registered inductive type; every stored
 Reference: `includes_deps` with `global_erased_with_deps`
 (`MR E/ErasureFunctionProperties.v:41,30`), the invariant of `erase_global_deps`
 (`MR E/ErasureFunction.v:1602`); `closed_env` (`MR E/EGlobalEnv.v:181`). -/
-structure StateOK {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv)
+structure StateOKOpen {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv)
     (st : ErasureState) : Prop where
   /-- A registered constant: its kername, its declaration (held by the λ□ environment as a
   constant), its erased entry and dependencies. -/
@@ -69,6 +77,11 @@ structure StateOK {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ 
     ∀ iv, findDecl σ.decls T = some (.inductInfo iv) → ∀ n ∈ iv.all, ∃ r', st.inductives[n]? = some r'
   /-- Every stored body is closed. -/
   closed : LenvClosed st.gdecls
+
+/-- The traversal's state invariant: `StateOKOpen`, and the members of a block of functions are registered together. -/
+structure StateOK {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv)
+    (st : ErasureState) : Prop extends StateOKOpen E B σ st where
+  blocks : BlocksWhole σ st
 
 namespace StateLemmas
 
@@ -159,11 +172,12 @@ theorem StateOK.empty : StateOK E B σ {} where
   entries _ h := nomatch h
   whole T r h := by simp at h
   closed _ _ _ h := nomatch h
+  blocks _ _ h := by simp at h
 
 /-- A registered constant's kername is its own, and its `tConst` has erased dependencies.
 Reference: `erase_global_erases_deps` (`MR E/ErasureFunctionProperties.v:172`), its `tConst`
 case. -/
-theorem StateOK.kername {st : ErasureState} {c : Name} {kn : Kername} (hok : StateOK E B σ st)
+theorem StateOKOpen.kername {st : ErasureState} {c : Name} {kn : Kername} (hok : StateOKOpen E B σ st)
     (h : st.constants[c]? = some kn) :
     kn = toKername c ∧ ErasesDeps E B σ st.gdecls (.const kn) := by
   obtain ⟨rfl, _, _, hf, -, hl, hd, hb⟩ := hok.registered c kn h
@@ -172,7 +186,7 @@ theorem StateOK.kername {st : ErasureState} {c : Name} {kn : Kername} (hok : Sta
 /-- An unregistered constant of the closure that the λ□ environment holds as a constant
 whose kername is no block name (`KnNotBlock`) has a fresh kername, from `KernameInj`. Reference:
 `fresh_global` (`MR E/EGlobalEnv.v:191`). -/
-theorem StateOK.fresh {st : ErasureState} {c : Name} {ci : ConstantInfo} (hok : StateOK E B σ st)
+theorem StateOKOpen.fresh {st : ErasureState} {c : Name} {ci : ConstantInfo} (hok : StateOKOpen E B σ st)
     (hinj : KernameInj σ.decls) (hc : findDecl σ.decls c = some ci)
     (hnb : KnNotBlock σ c) (hnew : st.constants[c]? = none) :
     st.gdecls.find? (·.1 == toKername c) = none := by
@@ -227,13 +241,13 @@ environment before the entry, keeps the invariant; the λ□ environment grows b
 is the state update of `visitMutual` and `addAxiom`. Reference: the `ConstantDecl` step of
 `erase_global_deps` (`MR E/ErasureFunction.v:1602`), with `erases_deps_cons`
 (`MR E/EDeps.v:492`). -/
-theorem StateOK.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {cb : ConstantBody}
-    (hok : StateOK E B σ st) (hinj : KernameInj σ.decls)
+theorem StateOKOpen.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {cb : ConstantBody}
+    (hok : StateOKOpen E B σ st) (hinj : KernameInj σ.decls)
     (hc : findDecl σ.decls c = some ci) (hnb : KnNotBlock σ c)
     (hnew : st.constants[c]? = none) (hd : ErasesDecl E B σ ci cb)
     (hb : ∀ b, cb.cst_body = some b →
       ErasesDeps E B σ st.gdecls b ∧ closedn 0 b = true ∧ ∀ x, hasFVar x b = false) :
-    StateOK E B σ
+    StateOKOpen E B σ
       { st with
         constants := st.constants.insert c (toKername c)
         gdecls := (toKername c, .constantDecl cb) :: st.gdecls } ∧
@@ -278,6 +292,52 @@ theorem StateOK.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {cb 
       exact (hb b hb').2
     · exact hok.closed kn cb' b hl' hb'
 
+/-- Registering a constant that is axiomatized or no definition with a block of several members keeps `BlocksWhole`. -/
+theorem BlocksWhole.insert {st : ErasureState} (h : BlocksWhole σ st) {c : Name} {kn : Kername} {g : GlobalDeclarations}
+    (hc : ∀ d, findDecl σ.decls c = some (.defnInfo d) → σ.axiomatized (.defnInfo d) = false → d.all.length = 1) :
+    BlocksWhole σ { st with constants := st.constants.insert c kn, gdecls := g } := by
+  intro c' d hr hd hax hl x hx
+  change ((st.constants.insert c kn)[c']?).isSome = true at hr
+  show ((st.constants.insert c kn)[x]?).isSome = true
+  rw [Erasure.AssocMap.getElem?_insert] at hr ⊢
+  by_cases hcc : c = c'
+  · subst hcc
+    exact absurd (hc d hd hax) hl
+  · rw [show (c == c') = false from beq_eq_false_iff_ne.2 hcc] at hr
+    split
+    · rfl
+    · exact h c' d hr hd hax hl x hx
+
+/-- `StateOKOpen.register` for the whole invariant, for a constant that is registered alone. -/
+theorem StateOK.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {cb : ConstantBody}
+    (hok : StateOK E B σ st) (hinj : KernameInj σ.decls)
+    (hc : findDecl σ.decls c = some ci) (hnb : KnNotBlock σ c)
+    (hnew : st.constants[c]? = none) (hd : ErasesDecl E B σ ci cb)
+    (hb : ∀ b, cb.cst_body = some b →
+      ErasesDeps E B σ st.gdecls b ∧ closedn 0 b = true ∧ ∀ x, hasFVar x b = false)
+    (h1 : ∀ d, ci = .defnInfo d → σ.axiomatized ci = false → d.all.length = 1) :
+    StateOK E B σ
+      { st with
+        constants := st.constants.insert c (toKername c)
+        gdecls := (toKername c, .constantDecl cb) :: st.gdecls } ∧
+    LenvExt st.gdecls ((toKername c, .constantDecl cb) :: st.gdecls) := by
+  obtain ⟨h2, h3⟩ := hok.toStateOKOpen.register hinj hc hnb hnew hd hb
+  refine ⟨⟨h2, hok.blocks.insert fun d hd' hax => ?_⟩, h3⟩
+  rw [hc] at hd'
+  cases hd'
+  exact h1 d rfl hax
+
+/-- A declaration whose entry has no body is axiomatized or has no value, so it is registered alone. -/
+theorem ErasesDecl.alone_of_none {ci : ConstantInfo} (h : ErasesDecl E B σ ci ⟨none⟩) :
+    ∀ d, ci = .defnInfo d → σ.axiomatized ci = false → d.all.length = 1 := by
+  rintro d rfl hax
+  unfold ErasesDecl at h
+  simp only [ConstantInfo.value?] at h
+  rcases h with ⟨h1, -⟩ | ⟨-, -, b, h1, -⟩ | ⟨-, pre, ms, i, m, -, h1, -⟩
+  · rw [hax] at h1; cases h1
+  · cases h1
+  · cases h1
+
 /-- `addAxiom` at the pure backend, on an unregistered constant of the closure that has no value or
 is remapped and that the λ□ environment holds as a constant: it registers the constant with an
 empty body, and the invariant holds after it; the λ□ environment grows by the fresh entry.
@@ -303,7 +363,7 @@ theorem addAxiom_ok {st : ErasureState} {tc : TravCtx} {pc : PureCtx} {ps : Pure
   have hmem : ¬ c ∈ st.constants := by
     rw [Erasure.AssocMap.mem_iff_isSome_getElem?, hnew]
     exact Bool.false_ne_true
-  refine ⟨_, ?_, rfl, hok.register hinj hc hnb hnew hd fun b hb => nomatch hb⟩
+  refine ⟨_, ?_, rfl, hok.register hinj hc hnb hnew hd (fun b hb => nomatch hb) hd.alone_of_none⟩
   simp only [EraseT.runPure, addAxiom, Erasure.AssocMap.contains_iff_mem, StateT.run_bind,
     StateT.run_get, pure_bind, hmem, ↓reduceIte, StateT.run_modify, ReaderT.run_pure,
     StateT.run_pure]

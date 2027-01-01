@@ -1,4 +1,5 @@
 import EraseProof.Machine.SubjRedA
+import EraseProof.Machine.TableApp
 
 /-!
 # The simulation case of the corrected kernel rule at every head
@@ -58,45 +59,14 @@ theorem simM_kernelOpAppD (H : MachineEnv E B lps σ lenv) (_hE : EnvWF E) (hB :
   obtain ⟨va, -, heva, hnuma⟩ := iha ha₀ ⟨A₁, hA₁⟩ hera hda
   rw [hnuma x rfl] at heva
   have hdvf := ErasesDepsM.eval H.resDeps hdf hevf
-  obtain ⟨hm, hname⟩ := kernelOp?_spec hk
-  have hR := rNatS_kernelOp op hm
-  rw [hname] at hR
   obtain ⟨hv, hnum⟩ := erasesM_res H hB hres
-  have har := kernelOp_ar hk
-  rcases ys with _ | ⟨y, _ | ⟨y₂, ys⟩⟩
-  · simp only [List.length_nil, Nat.zero_add] at hlen
-    rcases ErasesM.plain_inv (H.table _ _ hk) rfl (findFix_nil (ζ := ζ) (lps := lps)) hvf with
-      ⟨rfl, hbx⟩ | ⟨_, _, _, _, he', -⟩ | ⟨_, -, rfl⟩
-    · exact absurd hbx (H.spineNE c us List.nil op hk (by simp; omega))
-    · cases he'
-    · have hax := deps_table_ax H hk hdvf
-      refine ⟨_, hv, ?_, hnum⟩
-      exact .axFull (vs := List.nil) hevf hax hR (by simp; omega) heva
-        (by simpa using gS_one_enc hlen.symm x)
-  · simp only [List.length_cons, List.length_nil] at hlen
-    rcases ErasesM.plain_inv (H.table _ _ hk) rfl (findFix_nil (ζ := ζ) (lps := lps)) hvf with
-      ⟨rfl, hbx⟩ | ⟨g, b, g', w, he', rfl, hg, hw⟩ | ⟨_, he', -⟩
-    · exact absurd hbx (H.spineNE c us (List.cons (Lean.Expr.lit (.natVal y)) List.nil) op hk (by simp; omega))
-    · cases he'
-      rcases ErasesM.plain_inv (H.table _ _ hk) rfl (findFix_nil (ζ := ζ) (lps := lps)) hg with
-        ⟨rfl, hbx⟩ | ⟨_, _, _, _, he'', -⟩ | ⟨_, -, rfl⟩
-      · exact absurd hbx (H.spineNE c us List.nil op hk (by simp; omega))
-      · cases he''
-      · cases hdvf with
-        | app hdc _ =>
-        have hax := deps_table_ax H hk hdc
-        have hw' := erasesM_case_lit H.table H.natNE H.add H.shl y w hw
-        have h1 : LBEvalS RNatS defaultFlags lenv (.app (.const (toKername c)) w)
-            (mkApps (.const (toKername c)) (List.nil ++ [enc y])) :=
-          .axPartial (.axConst hax hR (by omega)) hax hR (by simp; omega) hw'
-        have hvv := Middle.LBoxNat.evalS_idem H.rgood hevf
-        have heq := AsmNat.LBEvalD.deterministic hvv.toD h1.toD
-        rw [heq] at hevf
-        refine ⟨_, hv, ?_, hnum⟩
-        exact .axFull hevf hax hR (by simp; omega) heva (by simpa using gS_two_enc hlen.symm y x)
-    · cases he'
-  · simp only [List.length_cons] at hlen
-    omega
+  obtain ⟨hax, hvv⟩ := tableSpine_eval H hk _ (xs := ys) (by simp) (by simp; omega) hvf hdvf
+    fun i b y w hb hy hw _ => by
+      rw [List.getElem?_map, hy] at hb
+      cases hb
+      exact erasesM_case_lit H.table H.natNE H.add H.shl y w hw
+  rw [AsmNat.LBEvalD.deterministic (Middle.LBoxNat.evalS_idem H.rgood hevf).toD hvv.toD] at hevf
+  exact ⟨_, hv, evalS_kernelFull hk hax hlen hevf heva, hnum⟩
 
 
 /-- **The simulation case of `SrcEvalMA.kernelOpApp` at every head**: from the head's evaluation

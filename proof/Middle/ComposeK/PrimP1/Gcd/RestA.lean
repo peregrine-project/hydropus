@@ -1,3 +1,5 @@
+import EraseProof.MachineEnv.Binds
+import EraseProof.MachineEnv.Sigma
 import Middle.ComposeK.Iface18.EnvGcd.Gen4
 
 /-! # The environment of `gcdMain`: the names, the earlier definitions, the bindings

@@ -5,6 +5,7 @@ import EraseProof.Machine.NatLit
 import EraseProof.Machine.AppCongTable
 import EraseProof.Machine.CasesIota0
 import EraseProof.Machine.EtaAlt
+import EraseProof.Machine.TableApp
 
 /-!
 # K1 at `nat := .machine`: the induction on `SrcEvalM`
@@ -147,7 +148,7 @@ structure OpenCasesM {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (
 variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P : List ConstantInfo}
   {lps : List Name} {σ : EvalEnv} {lenv : GlobalDeclarations}
 
-/-- `SrcEvalM.kernelOp` at the two arities of the kernel table. -/
+/-- `SrcEvalM.kernelOp`, at every arity (`simM_tableApp`). -/
 theorem simM_kernelOp (H : MachineEnv E B lps σ lenv) (sr : SubjRedM E B lps σ) (hE : EnvWF E)
     (hB : BoolDecl σ) {c : Name} {us : List Level} {op : NatOp} {as : List Lean.Expr}
     {xs : List Nat} {v : Lean.Expr} (hk : kernelOp? c = some op) (hlen : as.length = op.ar)
@@ -160,21 +161,8 @@ theorem simM_kernelOp (H : MachineEnv E B lps σ lenv) (sr : SubjRedM E B lps σ
     SimM E B lps σ lenv (mkAppN (.const c us) as.toArray) v := by
   have hev : SrcEvalM σ (SrcConv E B lps) (mkAppN (.const c us) as.toArray) v :=
     .kernelOp hk hlen hlen' hargs hres
-  obtain ⟨hm, -⟩ := kernelOp?_spec hk
-  rcases kernelOps_ar op hm with har | har
-  · obtain ⟨a, rfl⟩ := List.length_eq_one_iff.mp (hlen.trans har)
-    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp (hlen'.symm.trans (hlen.trans har))
-    have e1 : mkAppN (Lean.Expr.const c us) ([a] : List Lean.Expr).toArray =
-        .app (.const c us) a := rfl
-    rw [e1] at hev ⊢
-    exact @simM_kernelOp1 _ _ _ _ _ _ H sr hE hB _ _ _ _ _ _ hk har hev hres (ih 0 a x rfl rfl)
-  · obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp (hlen.trans har)
-    obtain ⟨x, y, rfl⟩ := List.length_eq_two.mp (hlen'.symm.trans (hlen.trans har))
-    have e1 : mkAppN (Lean.Expr.const c us) ([a, b] : List Lean.Expr).toArray =
-        .app (.app (.const c us) a) b := rfl
-    rw [e1] at hev ⊢
-    exact @simM_kernelOp2 _ _ _ _ _ _ H sr hE hB _ _ _ _ _ _ _ _ hk har hev hres (ih 0 a x rfl rfl)
-      (ih 1 b y rfl rfl)
+  intro t tb
+  exact simM_tableApp H hE hB hk hlen hlen' (resExprA_of hres) (simM_box H sr hev) ih
 
 /-- **The induction on `SrcEvalM`**: every evaluation satisfies the motive `SimM`, from the
 proved cases and the open cases `OpenCasesM`. -/

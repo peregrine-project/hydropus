@@ -1,5 +1,6 @@
 import EraseProof.Machine.Iface10.MutualS
 import EraseProof.Machine.Iface9.MutEnvQ
+import EraseProof.Machine.Iface10.RecSimpleB
 
 /-!
 # A check for the recursors in the simple shape
@@ -10,7 +11,7 @@ import EraseProof.Machine.Iface9.MutEnvQ
 last fields, it eliminates into every sort, and `visitRec` does not keep it as a constant (e.g.
 `Bool.rec`, `Prod.rec`, `Option.rec`, `List.rec`, `Eq.rec`). The checks are sound
 (`recSimple1B_sound`, `recMutB_sound`, `recSimpleB_sound`), and `Nat.rec` does not pass
-(`recSimpleB_natRec`).
+(`recSimpleB_natRec`). The functions themselves are in `RecSimpleB.lean`.
 
 Counterpart: the fragment test of the eraser (`Erasure.declExclusion`); none in CertiRocq or
 MetaRocq.
@@ -24,25 +25,6 @@ namespace EraseProof.Machine.Iface10
 
 open EraseProof.Machine EraseProof.Machine.Trav EraseProof.Machine.Trav.M Steps TravFrame
   EraseProof.Machine.Iface4 EraseProof.Machine.Iface6 EraseProof.Machine.Iface9
-
-/-- **The check of `RecSimple1`**: its conditions evaluated on the recursor's block and shape.
-Counterpart: none. -/
-def recSimple1B (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) (c : Name)
-    (rv : RecursorVal) : Bool :=
-  match rv.all with
-  | [T] =>
-    match (evalEnvOf view cfg decls).recBlock? rv with
-    | some ([iv], cvs) =>
-      match recShape rv.numParams rv.numMotives rv.type (cvs.map (·.numFields)) with
-      | some (_, minors) =>
-        decide (c = mkRecName T) && decide (T ≠ ``Nat) &&
-          decide (∀ mi ∈ minors, mi.ihs.map (fun h => (h.field, h.binders)) =
-            (List.range' (mi.fields.length - mi.ihs.length) mi.ihs.length).map fun f => (f, [])) &&
-          !recStaysConstant cfg.nat rv ([iv]) cvs &&
-          decide (rv.levelParams.length ≠ iv.levelParams.length)
-      | none => false
-    | _ => false
-  | _ => false
 
 /-- **`recSimple1B` is sound.** Counterpart: none. -/
 theorem recSimple1B_sound {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
@@ -61,30 +43,6 @@ theorem recSimple1B_sound {view : EnvView} {cfg : ErasureConfig} {decls : List C
       · cases h
     · cases h
   · cases h
-
-/-- `T` is a member of the block named by the recursor `c`, other than `Nat`, whose levels differ
-from the recursor's. -/
-def recMutMemberB (decls : List ConstantInfo) (c : Name) (rv : RecursorVal) (T : Name) : Bool :=
-  decide (c = mkRecName T) && decide (T ≠ ``Nat) &&
-    match findDecl decls T with
-    | some (.inductInfo iv) => decide (rv.levelParams.length ≠ iv.levelParams.length)
-    | _ => false
-
-/-- **The check of `RecMutS`**: its conditions evaluated on the recursor's block and shape.
-Counterpart: none. -/
-def recMutB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) (c : Name)
-    (rv : RecursorVal) : Bool :=
-  match (evalEnvOf view cfg decls).recBlock? rv with
-  | some (ivs, cvs) =>
-    match recShape rv.numParams rv.numMotives rv.type (cvs.map (·.numFields)) with
-    | some (_, minors) =>
-      rv.all.any (recMutMemberB decls c rv) && ivs.all (fun iv' => iv'.numIndices == 0) &&
-        rv.numIndices == 0 &&
-        decide (∀ mi ∈ minors, mi.ihs.map (fun h => (h.field, h.binders)) =
-          (List.range' (mi.fields.length - mi.ihs.length) mi.ihs.length).map fun f => (f, [])) &&
-        !recStaysConstant cfg.nat rv ivs cvs
-    | none => false
-  | none => false
 
 /-- **`recMutB` is sound.** Counterpart: none. -/
 theorem recMutB_sound {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
@@ -109,11 +67,6 @@ theorem recMutB_sound {view : EnvView} {cfg : ErasureConfig} {decls : List Const
       · cases hlv
     · cases h
   · cases h
-
-/-- **The check of `RecSimple`**: `recSimple1B` or `recMutB`. Counterpart: none. -/
-def recSimpleB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) (c : Name)
-    (rv : RecursorVal) : Bool :=
-  recSimple1B view cfg decls c rv || recMutB view cfg decls c rv
 
 /-- **`recSimpleB` is sound.** Counterpart: none. -/
 theorem recSimpleB_sound {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
@@ -381,7 +334,7 @@ theorem hhead_QR {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P : 
 /-- The check of `MutEnvMRA.readQ` at `QR`. -/
 def readQRB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) : Bool :=
   decls.all fun ci => axNameB view cfg decls ci.name ||
-    (fragQRB view cfg decls ci.type && (Iface8.valuesB decls ci).all (fragQRB view cfg decls))
+    (fragQRB view cfg decls ci.type && (Iface8.valuesReadB view cfg decls ci).all (fragQRB view cfg decls))
 
 /-- The check of `MutEnvMRA.preRead` at `QR`. -/
 def preReadRB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) : Bool :=
@@ -399,20 +352,20 @@ def mutEnvRB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) 
 /-- **`MutEnvMRA` at `QR` from the closure facts and the checks** (`mutEnvMRA_of_B`).
 Counterpart: none. -/
 theorem mutEnvMRA_of_RB {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
-    {P : List ConstantInfo} (hinj : KernameInj decls) (hpre : PreDefsOK E B view cfg P)
+    {P : List ConstantInfo} (hinj : KernameInj decls) (hpre : PreDefsB E B view cfg P)
     (h : mutEnvRB view cfg decls = true) :
     Iface8.MutEnvMRA E B P decls view cfg (QR view cfg decls) := by
   simp only [mutEnvRB, Bool.and_eq_true] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   refine ⟨hinj, hpre, Iface8.preConstsA_of_B h1, fun ci hci hn p hp hcs => ?_,
-    fun ci hci hn x hx => ?_⟩
+    fun ci hci hn x hx hrd => ?_⟩
   · have h := List.all_eq_true.1 h2 ci hci
     simp only [axNameB_false hn, Bool.false_or, hp, hcs, Bool.not_true, Bool.and_eq_true] at h
     obtain ⟨⟨⟨ha, hb⟩, hc⟩, hd⟩ := h
     exact ⟨Iface8.constsIn_of_B ha, Iface8.fvarsIn_of_B hb, hc, Iface8.mf_of_B hd⟩
   · have h := List.all_eq_true.1 h3 ci hci
     simp only [axNameB_false hn, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at h
-    rcases Iface8.readExpr_cases hx with rfl | hm
+    rcases Iface8.readExpr_casesP hx hrd with rfl | hm
     · exact h.1
     · exact h.2 x hm
 

@@ -10,7 +10,7 @@ application of a global declaration or builtin, and the reference to a global na
 `Sim/Global.lean`). `EnvOk`, `HeadOk`, `NatOk`, `PrimOk`: what the simulation needs of the λ□
 environment.
 
-`natRealizer F`: the realizer of the builtin axioms (`natPrims63` on decoded arguments, the result
+`natRealizer F`: the realizer of the builtin axioms (`natPrimsS` on decoded arguments, the result
 read back).
 -/
 
@@ -21,14 +21,22 @@ namespace LcnfProof.Sim
 /-- A λ□ argument of a builtin as a source value. -/
 def decodeArg : LBTerm → Option Val
   | .prim ⟨.primInt, b⟩ => some (.nat b.toNat)
+  | .fix [] n => some (.nat n)
   | .box => some .erased
   | _ => none
 
-/-- The realizer of the builtins: the axiom `toKername n` of a builtin `n` computes `natPrims63 n`
+theorem decodeArg_natTerm {m : Nat} : decodeArg (natTerm m) = some (.nat m) := by
+  by_cases h : m < natBound
+  · rw [natTerm_lt h]
+    simp only [decodeArg, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (by simpa [natBound] using h)]
+  · rw [natTerm_ge h]; rfl
+
+/-- The realizer of the builtins: the axiom `toKername n` of a builtin `n` computes `natPrimsS n`
 on its decoded arguments and returns the readback of the result. -/
 def natRealizer (F : Name → Option ConstantInfo) : Realizer := fun kn =>
   match builtinNames.find? (fun n => toKername n == kn) with
-  | some n => (natPrims63 n).map fun (ar, g) =>
+  | some n => (natPrimsS n).map fun (ar, g) =>
       (ar, fun ts => do
         let vs ← ts.mapM decodeArg
         let v ← g vs
@@ -108,23 +116,21 @@ structure ProgOk (Γ : Ctx) (P : Prog) : Prop where
     P.ctor? c = some (np, nf)
   zero : P.ctor? ``Nat.zero = some (0, 0)
   succDecl : P.decl? ``Nat.succ = none
-  succPrim : P.prim? ``Nat.succ = natPrims63 ``Nat.succ
+  succPrim : P.prim? ``Nat.succ = natPrimsS ``Nat.succ
 
 /-- The builtins that the translation itself emits: `Nat.add` (for `Nat.succ`), `Nat.beq` and
-`Nat.sub` (for `cases` on `Nat`), on 63-bit values. -/
+`Nat.sub` (for `cases` on `Nat`), and those of a split literal. -/
 structure NatOk : Prop where
-  add : ∀ h m, Γ.H ``Nat.add h → m + 1 < natBound →
+  add : ∀ h m, Γ.H ``Nat.add h →
     Ev R lenv (.app (.app h (natTerm m)) (natTerm 1)) (natTerm (m + 1))
-  beq : ∀ h m, Γ.H ``Nat.beq h → m < natBound →
+  beq : ∀ h m, Γ.H ``Nat.beq h →
     Ev R lenv (.app (.app h (natTerm m)) (natTerm 0))
       (.construct Γ.boolInd (if m = 0 then 1 else 0) [])
-  sub : ∀ h m, Γ.H ``Nat.sub h → m + 1 < natBound →
+  sub : ∀ h m, Γ.H ``Nat.sub h →
     Ev R lenv (.app (.app h (natTerm (m + 1))) (natTerm 1)) (natTerm m)
-  /-- The split of a literal `n` below `natBound`: `Nat.add (Nat.shiftLeft hi
-  62) lo` evaluates to `n`. -/
-  split : ∀ ha hs n, Γ.H ``Nat.add ha → Γ.H ``Nat.shiftLeft hs → n < natBound →
-    Ev R lenv (.app (.app ha (.app (.app hs (natTerm (n >>> Erasure.natLimbBits)))
-      (natTerm Erasure.natLimbBits))) (natTerm (n % 2 ^ Erasure.natLimbBits))) (natTerm n)
+  /-- The split of a literal `n`: `Nat.add (Nat.shiftLeft hi 62) lo` evaluates to `n`, if `hi` evaluates to `n >>> 62`. -/
+  split : ∀ ha hs hi n, Γ.H ``Nat.add ha → Γ.H ``Nat.shiftLeft hs → Ev R lenv hi (natTerm (n >>> Erasure.natLimbBits)) →
+    Ev R lenv (.app (.app ha (.app (.app hs hi) (natTerm Erasure.natLimbBits))) (natTerm (n % 2 ^ Erasure.natLimbBits))) (natTerm n)
 
 /-- **The extern constructors of `X` are realised as constructors**: for a
 constructor `c ∈ X` of the inductive `ind` with index `cidx`, `np` parameters and `nf` fields

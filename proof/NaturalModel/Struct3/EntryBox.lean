@@ -80,7 +80,8 @@ theorem vdecide_box_parA {ρ : RParams} {L : List (GBlk ρ)} (hL : LOK L) (hB : 
     (hfo : ∀ o, (SR hm hi ρ).RelO ((MR hm hi ρ).decode (den E (MR hm hi ρ) H ν0 Ctx.nil tB Fin.elim0))
       o (.construct i c List.nil) → o = den E (MR hm hi ρ) H ν0 Ctx.nil ttrue Fin.elim0)
     (n : Nat) (hbox : boxEqB n (Anon.an tb) (Anon.an (ParBox.ap np (erS Ep (pfL E) Ctx.nil t))) = true)
-    (hev : Ev ρE tb (.construct i c List.nil)) :
+    (hev : Ev ρE tb (.construct i c List.nil))
+    (hplE : NaturalModel.SetModel.Real.Plain ρE := by plain) :
     den E (MR hm hi ρ) H ν0 Ctx.nil t Fin.elim0 = den E (MR hm hi ρ) H ν0 Ctx.nil ttrue Fin.elim0 := by
   have h := hA.inv hm hi hL hB
   have hE := h.1
@@ -94,11 +95,10 @@ theorem vdecide_box_parA {ρ : RParams} {L : List (GBlk ρ)} (hL : LOK L) (hB : 
     rw [erS_agree hE (pfL_ok hE) (canonPf_ok hE) Ep t .nil hty hfr]
     exact hw
   have hfb : ρ.fl.with_constructor_as_block = false := by rw [hB.fl]; rfl
-  have a1 := Anon.an_eval hfb (ParBox.ap_eval (np := np) hfb hw')
+  have a1 := Anon.an_eval hfb (ParBox.ap_eval (np := np) hfb (hB.plain.ev ▸ hw'))
   have hev' : LBEval ρ.fl ρE.lenv tb (.construct i c List.nil) := by
     have := hev
-    unfold Ev at this
-    rw [hfl] at this
+    rw [hplE.ev, hfl] at this
     exact this
   have a2 := Anon.an_eval hfb hev'
   rw [hlenv] at a2
@@ -173,8 +173,7 @@ theorem vdecide_entryB {ρ : RParams} {L : List (GBlk ρ)} (hL : LOK L) (hB : BE
         hfr hu hfo n ha (LenvTransfer.eval_transfer (equiv_noProjs lenvE) hvE)
     · have hw' : Ev ρ (erS Ep (pfL E) Ctx.nil t) (.construct i c List.nil) := by
         rw [hs]
-        show LBEval ρ.fl ρ.lenv _ _
-        rw [hB.fl]
+        rw [hB.plain.ev, hB.fl]
         exact NaturalModel.LBEvalFuel.lbEvalEnv_sound (eq_of_isCtorVal hw)
       have h := hA.inv hm hi hL hB
       exact vdecide_asm hm hi hL hB hA A (pfL_ok h.1) hty hfr hu hfo hw'

@@ -37,6 +37,10 @@ theorem knOf_spec {fix : Std.HashMap Name FVarId} {n : Name} {s h s'}
       | some x => exact absurd hx (hfix x)
     · exact hr2.error.elim
 
+/-- A literal that `primInt` translates is below `natBound`. -/
+theorem lt_natBound_of_le_max {n : Nat} (h : n ≤ machineMaxLiteral) : n < natBound := by
+  unfold machineMaxLiteral at h; unfold natBound; omega
+
 theorem primInt_spec {n : Nat} {s h s'}
     (hr : Runs tc pc (primInt n : EraseT LcnfPureM LBTerm) s h s') :
     s' = s ∧ n ≤ machineMaxLiteral ∧ h = natTerm n := by
@@ -47,14 +51,41 @@ theorem primInt_spec {n : Nat} {s h s'}
     unfold primIntOfNat? at ht
     split at ht
     · cases ht
-      exact ⟨rfl, by assumption, by simp [natTerm, BitVec.ofNatLT_eq_ofNat]⟩
+      rename_i hle
+      exact ⟨rfl, hle, by rw [natTerm_lt (lt_natBound_of_le_max hle)]; simp [BitVec.ofNatLT_eq_ofNat]⟩
     · cases ht
   · exact hr.error.elim
 
-/-- A literal that `primInt` translates is below `natBound`. -/
-theorem lt_natBound_of_le_max {n : Nat} (h : n ≤ machineMaxLiteral) : n < natBound := by
-  unfold machineMaxLiteral at h; unfold natBound; omega
 
+/-- `natLitM` gives the translation of a literal, at every depth of the split, and leaves the state. `hH`: what `knOf` finds for `Nat.add` and
+`Nat.shiftLeft` is a head of the builtin. -/
+theorem natLitM_spec {Γ : Ctx} {fix : Std.HashMap Name FVarId} {s : ErasureState}
+    (hH : ∀ c ∈ builtinNames, ∀ b, ((∃ x, fix[c]? = some x ∧ b = .fvar x) ∨
+      (fix[c]? = none ∧ ∃ kn, s.constants[c]? = some kn ∧ b = .const kn)) → Γ.H c b) :
+    ∀ (n : Nat) {t s'}, Runs tc pc (natLitM fix n : EraseT LcnfPureM LBTerm) s t s' → s' = s ∧ NatLitT Γ n t := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro t s' hr
+    unfold natLitM at hr
+    split at hr
+    · obtain ⟨rfl, hn, rfl⟩ := primInt_spec hr
+      exact ⟨rfl, .small hn⟩
+    · rename_i hgt
+      obtain ⟨b6, s6, h6, k6⟩ := hr.bind
+      obtain ⟨rfl, hk6⟩ := knOf_spec h6
+      obtain ⟨b7, s7, h7, k7⟩ := k6.bind
+      obtain ⟨rfl, hk7⟩ := knOf_spec h7
+      obtain ⟨b8, s8, h8, k8⟩ := k7.bind
+      obtain ⟨rfl, hhi⟩ := ih _ (by
+        rw [Nat.shiftRight_eq_div_pow]
+        exact Nat.div_lt_self (by unfold machineMaxLiteral at hgt; omega) (by unfold natLimbBits; decide)) h8
+      obtain ⟨b9, s9, h9, k9⟩ := k8.bind
+      obtain ⟨rfl, -, rfl⟩ := primInt_spec h9
+      obtain ⟨b10, s10, h10, k10⟩ := k9.bind
+      obtain ⟨rfl, -, rfl⟩ := primInt_spec h10
+      obtain ⟨rfl, rfl⟩ := k10.pure
+      exact ⟨rfl, .split (hH _ (by simp [builtinNames]) _ hk6) (hH _ (by simp [builtinNames]) _ hk7) hhi⟩
 
 theorem Runs.mapM {α β} {f : α → EraseT LcnfPureM β} (P : ErasureState → Prop)
     (Q : α → β → Prop) : ∀ (l : List α) {s bs s'},
@@ -874,11 +905,9 @@ theorem xK_of {pc : PureCtx} {Xc : Name → Prop} {K : Name → Prop} {GD : Name
   exact ⟨hK c ci hci, hG c ⟨ci, hci, he⟩ hx, fun m => hM.nomet c m ⟨ci, hci, he⟩ hx⟩
 
 /-- The let values whose translation `TrLet` describes: projections of structures, `Nat.zero`
-without arguments, `Nat.succ` with one, and Nat literals below `natBound` (the λ□ values of this
-semantics are 63-bit integers): up to `machineMaxLiteral` a `primInt` (`TrLet.natLit`), above it
-the front's split `Nat.add (Nat.shiftLeft hi 62) lo` (`TrLet.natSplit`). -/
+without arguments, and `Nat.succ` with one. Every Nat literal is translated: up to `machineMaxLiteral` a `primInt`, above it
+the front's split `Nat.add (Nat.shiftLeft hi 62) lo` (`NatLitT`). -/
 def letWf (F : Name → Option ConstantInfo) : LetValue .pure → Bool
-  | .lit (.nat n) => decide (n < natBound)
   | .proj s _ _ _ => match inductOf F s with
     | some iv => iv.ctors.length == 1
     | none => false
@@ -1033,41 +1062,13 @@ theorem letValueTerm_specX {Γ : Ctx} {Xc : Name → Prop} (hE : EnvWfX pc Xc) (
       obtain ⟨b, s1, h1, k1⟩ := hr.bind
       obtain ⟨hb, rfl⟩ := h1.read
       rw [hb, hcfg] at k1
-      have hnb : n < natBound := by simpa [letWf] using hwf
       dsimp only at k1
-      unfold natLitM at k1
-      split at k1
-      · obtain ⟨rfl, hn, rfl⟩ := primInt_spec k1
-        exact ⟨hI, .natLit hnb, fun n h => by rcases h with ⟨_, _, _, _, _, h, _⟩ | ⟨_, _, _, h⟩ <;> cases h⟩
-      · rename_i hgt
-        obtain ⟨b6, s6, h6, k6⟩ := k1.bind
-        obtain ⟨rfl, hk6⟩ := knOf_spec h6
-        obtain ⟨b7, s7, h7, k7⟩ := k6.bind
-        obtain ⟨rfl, hk7⟩ := knOf_spec h7
-        obtain ⟨b8, s8, h8, k8⟩ := k7.bind
-        have hhi : n >>> natLimbBits ≤ machineMaxLiteral := by
-          rw [Nat.shiftRight_eq_div_pow]
-          unfold natBound at hnb; unfold natLimbBits machineMaxLiteral
-          omega
-        unfold natLitM at h8
-        rw [dif_pos hhi] at h8
-        obtain ⟨rfl, -, rfl⟩ := primInt_spec h8
-        obtain ⟨b9, s9, h9, k9⟩ := k8.bind
-        obtain ⟨rfl, -, rfl⟩ := primInt_spec h9
-        obtain ⟨b10, s10, h10, k10⟩ := k9.bind
-        obtain ⟨rfl, -, rfl⟩ := primInt_spec h10
-        obtain ⟨rfl, rfl⟩ := k10.pure
-        have hH6 : Γ.H ``Nat.add b6 := by
-          rcases hk6 with ⟨x, hx, rfl⟩ | ⟨-, kn, hkn, rfl⟩
-          · exact hHf _ _ hx
-          · rw [hI.const _ _ hkn]
-            exact hHc _ (hI.keys _ _ hkn) (hE.builtinNotCtor _ (by simp [builtinNames]))
-        have hH7 : Γ.H ``Nat.shiftLeft b7 := by
-          rcases hk7 with ⟨x, hx, rfl⟩ | ⟨-, kn, hkn, rfl⟩
-          · exact hHf _ _ hx
-          · rw [hI.const _ _ hkn]
-            exact hHc _ (hI.keys _ _ hkn) (hE.builtinNotCtor _ (by simp [builtinNames]))
-        exact ⟨hI, .natSplit (by omega) hnb hH6 hH7, fun n h => by rcases h with ⟨_, _, _, _, _, h, _⟩ | ⟨_, _, _, h⟩ <;> cases h⟩
+      obtain ⟨rfl, h⟩ := natLitM_spec (Γ := Γ) (fun c hc b hk => by
+        rcases hk with ⟨x, hx, rfl⟩ | ⟨-, kn, hkn, rfl⟩
+        · exact hHf _ _ hx
+        · rw [hI.const _ _ hkn]
+          exact hHc _ (hI.keys _ _ hkn) (hE.builtinNotCtor _ hc)) n k1
+      exact ⟨hI, .natLit h, fun n h => by rcases h with ⟨_, _, _, _, _, h, _⟩ | ⟨_, _, _, h⟩ <;> cases h⟩
     | str => 
       simp only [letValueTerm] at hr
       obtain ⟨b, s1, h1, k1⟩ := hr.bind

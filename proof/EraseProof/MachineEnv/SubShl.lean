@@ -357,31 +357,20 @@ theorem opEqAt_nat {c : Name} {op : NatOp} {ηOp : Head ζ (.const kind 0)}
     {ηN : Head ζ (.inductive natSig)} (hb : B c = some (.const ηOp))
     (hN : B ``Nat = some (.ind ηN 0)) (har : op.ar = 2) {f : Nat → Nat → Nat}
     (hf : ∀ a b, op.f [a, b] = .nat (f a b)) (hs : NatOpEq E ηN ηOp f) : OpEqAt E B c op := by
-  intro bc hbc
-  rw [hb] at hbc
-  cases hbc
-  refine ⟨kind, ηOp, rfl, fun ηN' hN' => ?_⟩
-  rw [hN] at hN'
-  cases hN'
-  exact .inl ⟨har, .inl ⟨f, hf, hs⟩⟩
+  refine opEqAt_of hb hN fun ℓ n Γ xs hl => ?_
+  obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp (hl.trans har)
+  rw [hf]
+  exact hs Γ a b
 
 /-- `NatOpEq` from `OpEqAt` at a binary operation with a `Nat` result. -/
 theorem natOpEq_of_opEqAt {c : Name} {op : NatOp} {ηOp : Head ζ (.const kind 0)}
     {ηN : Head ζ (.inductive natSig)} (hA : OpEqAt E B c op) (hb : B c = some (.const ηOp))
     (hN : B ``Nat = some (.ind ηN 0)) (har : op.ar = 2) {f : Nat → Nat → Nat}
     (hf : ∀ a b, op.f [a, b] = .nat (f a b)) : NatOpEq E ηN ηOp f := by
-  obtain ⟨kind', ηOp', he, hall⟩ := hA _ hb
-  cases he
-  rcases hall ηN hN with ⟨_, ⟨g, hg, hnat⟩ | ⟨g, hg, _⟩⟩ | ⟨har', _⟩
-  · have hgf : g = f := by
-      funext a b
-      have e := (hg a b).symm.trans (hf a b)
-      injection e
-    subst hgf
-    exact hnat
-  · have e := (hg 0 0).symm.trans (hf 0 0)
-    cases e
-  · omega
+  intro ℓ n Γ a b
+  have h := hA.at hb hN Γ ([a, b]) har.symm
+  rw [hf] at h
+  exact h
 
 end OpEq
 

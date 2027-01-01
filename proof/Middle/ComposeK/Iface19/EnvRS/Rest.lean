@@ -1,4 +1,5 @@
 import Middle.ComposeK.Iface19.EnvRS.Gen
+import Middle.ComposeK.Iface19.EnvRS.OpsModA -- only for the order (memory), see `OpsModH`
 
 /-! # The environment of the benchmark `rbmap_beans`: the names and the pre-definitions
 

@@ -22,7 +22,7 @@ and no recursive fields to `proj ⟨iid, 0, i⟩ m` when its minor premise is th
 namespace NaturalModel.Struct3.ProjRec
 
 open EraseProof
-open NaturalModel.SetModel.Real (RParams ErParams Final Ev)
+open NaturalModel.SetModel.Real (RParams ErParams Final Ev Plain)
 open NaturalModel.EraseSim3 (lams lams_succ closedn_lams substlK)
 open NaturalModel.Struct3.CaseStrip (stripL stripL_some stripN caseS closedn_caseS ev_caseS caseS_subE)
 
@@ -105,9 +105,9 @@ theorem ev_proj_of_case (hcl : LenvClosed ρ.lenv) (hfl : ρ.fl = defaultFlags) 
     {k d : Nat} (hd : d < k) {ns : List BinderName} (hns : ns.length = k)
     (hnp : ∀ p, indIsPropAndPars ρ.lenv iid ≠ some (true, p)) {m r : LBTerm}
     (hm : closedn 0 m = true)
-    (h : Ev ρ (.case (iid, 0) m ((ns, .bvar d) :: List.nil)) r) : Ev ρ (.proj ⟨iid, 0, k - 1 - d⟩ m) r := by
-  unfold Ev at h ⊢
-  rw [hfl] at h ⊢
+    (h : Ev ρ (.case (iid, 0) m ((ns, .bvar d) :: List.nil)) r) (hpl : Plain ρ := by plain) :
+    Ev ρ (.proj ⟨iid, 0, k - 1 - d⟩ m) r := by
+  rw [hpl.ev, hfl] at h ⊢
   cases h with
   | @iota _ _ c args _ cdecl _ br _ hfl' hdisc hcp hbr hlen1 hlen2 hr =>
     have hc : c = 0 := by
@@ -148,7 +148,8 @@ theorem prjR_ev (hcl : LenvClosed ρ.lenv) (hj : ∀ c, j c = 0) (kc : Nat) (hkc
     {ar : (c : Fin N) → Fin (j c) → Nat} (xs vs : Fin N → LBTerm) (m w : LBTerm)
     (hxsc : ∀ i, closedn 0 (xs i) = true) (hm : closedn 0 m = true) (hxs : ∀ i, Ev ρ (xs i) (vs i))
     (hvs : ∀ i, Val ρ (vs i)) (hw : Ev ρ m w) (htv : TV ρ iid k j w) (r : LBTerm)
-    (h : Ev ρ (mkApps (.app (recGPI iid N k j ar) m) (List.ofFn xs)) r) :
+    (h : Ev ρ (mkApps (.app (recGPI iid N k j ar) m) (List.ofFn xs)) r)
+    (hpl : Plain ρ := by plain) :
     Ev ρ (prjR iid k kc (List.ofFn xs) m) r := by
   have hc := ev_caseS hcl hj hxsc hxs hvs hw htv h
   unfold prjR
@@ -182,7 +183,8 @@ theorem prjR_sub (hcl : LenvClosed ρ.lenv) (hj : ∀ c, j c = 0) (kc : Nat) (hk
     (hp1 : ∀ x ∈ xs, ∃ v, Ev ρ (substl σ x) v ∧ Val ρ v)
     (hp2 : ∃ w, Ev ρ (substl σ m) w ∧ TV ρ iid k j w)
     (hp3 : ∃ r₀, Ev ρ (mkApps (.app (recGPI iid N k j ar) (substl σ m)) (xs.map (substl σ))) r₀)
-    (r : LBTerm) (hr : Ev ρ (prjR iid k kc (xs.map (substl σ)) (substl σ m)) r) :
+    (r : LBTerm) (hr : Ev ρ (prjR iid k kc (xs.map (substl σ)) (substl σ m)) r)
+    (hpl : Plain ρ := by plain) :
     Ev ρ (substl σ (prjR iid k kc xs m)) r := by
   have hfl : ρ.fl = defaultFlags := hρ.h.fl
   -- the run route: through the run of `recGPI`
@@ -206,14 +208,13 @@ theorem prjR_sub (hcl : LenvClosed ρ.lenv) (hj : ∀ c, j c = 0) (kc : Nat) (hk
     rw [hxs'] at hr'
     have e1 := prjR_ev hcl hj kc hkc hnp xf vs (substl σ m) w hxfc hmc (fun c => (hvs c).1)
       (fun c => (hvs c).2) hw htv r₀ h0
-    obtain rfl : r = r₀ := Test.LBEval.deterministic hr' e1
+    obtain rfl : r = r₀ := NaturalModel.SetModel.Real.Ev.det hr' e1
     have e2 := ev_caseS hcl hj hxfc (fun c => (hvs c).1) (fun c => (hvs c).2) hw htv h0
     rw [← hxs'] at e2
     have e2' : LBEval defaultFlags ρ.lenv (caseS iid k (xs.map (substl σ)) (substl σ m)) r := by
-      rw [← hfl]; exact e2
+      rw [← hfl, ← hpl.ev]; exact e2
     have := caseS_subE hcl iid k xs m hσ hx hm hnp e2'
-    show LBEval ρ.fl ρ.lenv _ r
-    rw [hfl]; exact this
+    rw [hpl.ev, hfl]; exact this
   by_cases hl : xs.length = N
   · unfold prjR
     split
@@ -273,7 +274,7 @@ theorem Asm.snocPR (b : GBlk ρ) (hb : b ∈ L) (har : ∀ c i, b.ar c i = 0) (h
     (hc : Ep.Closed) {ι : IndSig} (e : ι = b.sig) (I : Inductive b.ζ ι) (hIb : castI e I = b.I)
     (hI : InductiveWF E I) (lev : (Fin b.nl → ℕ) → ℕ) (hlev : ∀ us, b.I.level.eval us = lev us + 1)
     (law : FlatLaw b.ns b.Ns b.N b.fl) (flN : Nat → Nat → Nat)
-    (hflN : ∀ s c, flN s.val c.val = (b.fl s c).val) :
+    (hflN : ∀ s c, flN s.val c.val = (b.fl s c).val) (hpl : Plain ρ := by plain) :
     Asm hm hi L (E.snoc (.inductive I)) (H.snoc ((IndL hm hi L).sem E H I))
       (EpSnocPR Ep b.iid b.k kc flN) := by
   have := b.genv

@@ -94,8 +94,9 @@ def blockCtorCount (decls : List ConstantInfo) : List Name → Option Nat
     | _, _ => none
 
 /-- The canonical-`casesOn` recognizer over the program's declarations: `some` exactly when
-`n = T.casesOn`, `T` a safe, non-nested inductive of `decls` whose recursor `T.rec` (in `decls`)
-has no auxiliary motives, and `n` is a definition of `decls` with the recursor's level parameters,
+`n = T.casesOn`, `T` a safe inductive of `decls` whose recursor `T.rec` (in `decls`) is of the same
+block and has one motive for each member of the block and one for each auxiliary type of a nested block
+(`numNested`), and `n` is a definition of `decls` with the recursor's level parameters,
 whose declared type has at least `D = numParams + 1 + numIndices + 1 + numCtors` leading syntactic
 `Π`s (`forallArity`; not behind `mdata` or a definition), and whose value is the canonical
 `fun ps motive is t ms => T.rec ps motives' minors' is t` (exactly `D` leading `λ`s; own motive
@@ -121,9 +122,9 @@ def casesInfo? (decls : List ConstantInfo) (n : Name) : Option Lean.CasesInfo :=
         let (hd, args) := spine body
         let off := p + R.numMotives + before
         let idx := p + R.numMotives + R.numMinors
-        let ok := !I.isUnsafe && I.numNested == 0 && d.levelParams == R.levelParams &&
+        let ok := !I.isUnsafe && R.all == I.all && d.levelParams == R.levelParams &&
           D ≤ forallArity d.type &&
-          R.numMotives == I.all.length && isConstAt hd R.name R.levelParams &&
+          R.numMotives == I.all.length + I.numNested && isConstAt hd R.name R.levelParams &&
           args.length == R.numParams + R.numMotives + R.numMinors + R.numIndices + 1 &&
           (List.range p).all (fun i => isBVarAt args (i) (bv i)) &&
           isBVarAt args (p + j) (bv p) &&
@@ -201,9 +202,8 @@ def findLocal (ls : List Local) (x : FVarId) : Option Local := ls.find? (·.fvar
 
 /-- The minor premises of a recursor whose ι-rule `whnf` applies: `T.rec` of a single inductive
 type `T` without indices (`rv.all = [T]`), whose minor premises (`recShape`, over the constructors
-of `T` in `decls`) take their induction hypotheses without arguments and about the last fields of
-the constructor, in order. `none` for every other recursor. Reference: the recursors of
-`Erasure.recShapeInFragment`, without its universe condition. -/
+of `T` in `decls`) take their induction hypotheses without arguments, about any fields. `none` for
+every other recursor. Reference: `RecWhred.recIota_whred`, which needs no more. -/
 def iotaMinors? (decls : List ConstantInfo) (rv : RecursorVal) : Option (List RecMinor) := do
   let [T] := rv.all | none
   let some (.inductInfo iv) := findConst decls T | none
@@ -212,8 +212,7 @@ def iotaMinors? (decls : List ConstantInfo) (rv : RecursorVal) : Option (List Re
     | _ => none
   guard (rv.name == mkRecName T && rv.numIndices == 0)
   let (_, minors) ← recShape rv.numParams rv.numMotives rv.type (cvs.map (·.numFields))
-  guard (minors.all fun mi => mi.ihs.map (fun h => (h.field, h.binders)) ==
-    (List.range' (mi.fields.length - mi.ihs.length) mi.ihs.length).map fun f => (f, []))
+  guard (minors.all fun mi => mi.ihs.all fun h => h.binders.isEmpty)
   pure minors
 
 /-- The ι-rule of a recursor `r` of `iotaMinors?`'s shape with minor premises `minors`, applied
@@ -337,7 +336,7 @@ def inferType (cx : Ctx) : Nat → List Local → List Expr → Expr → Except 
     | some ci =>
       if us.length == ci.levelParams.length then pure (instLevels ci.levelParams us ci.type)
       else throw (.failed "universe arity")
-    | none => throw (.outOfFragment "unknown constant")
+    | none => throw (.outOfFragment s!"unknown constant {c}")
   | f+1, ls, Γ, .app g a => do
     match ← whnf cx f ls (← inferType cx f ls Γ g) with
     | .forallE _ _ B _ => pure (B.instantiate1' a)

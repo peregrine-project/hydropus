@@ -38,7 +38,7 @@ theorem stay_pre_regIn (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr → P
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) {fuel : Nat}
     {p : Lean.Expr} (hp : preDef? view cfg ci = some p) :
       ∀ {sb st₂ : ErasureState} {tc' : TravCtx} {p₀ p₂ : PureState} {t : LBTerm},
@@ -48,15 +48,17 @@ theorem stay_pre_regIn (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr → P
       st₂.constants[c]? = none := by
   intro sb st₂ tc' p₀ p₂ t hfb hc hnew hrun
   obtain ⟨hext, hnd, hbool⟩ := frame_sides hG
-  have hN := axBranch_natIntX hrax hall hint (axBranch_of_none hdum0)
+  have hN := axBranch_natIntX hrax hall (axBranch_of_none hdum0)
   have hX := not_reaches_natIntX hcX hN
   have hpT : InT (fun d => (fun d => ¬ Reaches ⟨decls, view⟩ cfg d c) d ∨ d = c) p := by
     intro d hd
     by_cases hdc : d = c
     · exact .inr hdc
-    · exact .inl (hp_of_ordered hG hM.pre (hN _ (.inl rfl)) hdum0 hci hp d hd hdc)
+    · exact .inl (hp_of_ordered hG (hM.pre.toB hG.prog) (hN _ (.inl rfl)) hdum0 hci hp d hd
+        (hM.pre.not_mem_all (findDecl_eq_some (hG.sub _ (findDecl_eq_some hci).1)).1 hp
+          (findDecl_eq_some hci).2 hdc))
   have hR := regIn_preScope (pc := ⟨decls, view⟩) (σ := evalEnvOf view cfg decls) (c := c) hX
-    tClosedA_notReach hnat rfl hirr hext hnd hbool (fun n ci hci iv hiv => hG.idx n ci iv hci hiv)
+    tClosedA_notReach hnat hint rfl hirr hext hnd hbool (fun n ci hci iv hiv => hG.idx n ci iv hci hiv)
     fuel p hpT
   cases h2 : st₂.constants[c]? with
   | none => rfl
@@ -108,7 +110,7 @@ theorem hMutE_of (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr → Prop}
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) :
     HMutE decls view cfg := by
   intro i ih c ci hci hem hthm hcr st tc ps st' ps' hcfg hK hnew hrun
@@ -123,16 +125,22 @@ theorem hMutE_of (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr → Prop}
       (visitExpr (m := PureM) fuel x) := ih fuel (Nat.le_succ _)
   by_cases hax : AxBranch ⟨decls, view⟩ cfg c
   · exact InvIn.visitMutual_axiomK hinj hax
-      (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb st tc ps () st' ps' hcfg hK hrun
+      (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb
+      (regAlone_of_axBranch rfl hax) st tc ps () st' ps' hcfg hK hrun
   · have hcX : ¬ NatIntX c := fun h =>
-      hax (axBranch_natIntX hrax hall hint (axBranch_of_none hdum0) c h)
+      hax (axBranch_natIntX hrax hall (axBranch_of_none hdum0) c h)
     rcases hpd : preDef? view cfg ci with _ | p
     · cases hv : ci.value? (allowOpaque := true) with
       | none => exact absurd (axBranch_of_noValue hci hem hv) hax
       | some v₀ =>
         exact knI_visitMutual_value_of_ordered hG hM hinj hci hv hpd hnb hthm hcr hcX hnat hirr
           hrax hall hint hdum0 ihf hcfg hK hnew hrun
-    · exact knI_visitMutual_fix hG hinj hci hpd hnb ihf
+    · have hone : ci.all = [c] := by
+        obtain ⟨hm, hn⟩ := findDecl_eq_some hci
+        cases ci with
+        | defnInfo d => exact hn ▸ hM.pre.single d (findDecl_eq_some (hG.sub _ hm)).1
+        | _ => simp [preDef?] at hpd
+      exact knI_visitMutual_fix hG hinj hone hci hpd hnb ihf
         (stay_pre_regIn hG hM hci hcr hcX hnat hirr hrax hall hint hdum0 hpd) hcfg hK hnew hrun
 
 end

@@ -75,17 +75,17 @@ theorem lbEval_mkApps_head10 :
 
 /-- **The fixpoint at recursive-argument index `0` runs as its unfolding**: an application of the
 unfolding (`cunfoldFix`) runs to what the application of the fixpoint runs to. -/
-theorem lbEval_fix0_unfold10 {defs : List (@FixDef LBTerm)} {fn a r : LBTerm}
-    (hu : cunfoldFix defs 0 = some (0, fn)) (h : LBEval defaultFlags L (.app fn a) r) :
-    LBEval defaultFlags L (.app (.fix defs 0) a) r := by
+theorem lbEval_fix0_unfold10 {defs : List (@FixDef LBTerm)} {i : Nat} {fn a r : LBTerm}
+    (hu : cunfoldFix defs i = some (0, fn)) (h : LBEval defaultFlags L (.app fn a) r) :
+    LBEval defaultFlags L (.app (.fix defs i) a) r := by
   obtain ⟨a', ha, hr⟩ := lbEval_app_arg10 h
   exact .fix (mfix := defs) (argsv := []) rfl (.atom rfl) ha hu hr
 
 /-- **The unfolding under further arguments.** -/
-theorem lbEval_mkApps_fix0_10 {defs : List (@FixDef LBTerm)} {fn a r : LBTerm}
-    (hu : cunfoldFix defs 0 = some (0, fn)) (args : List LBTerm)
+theorem lbEval_mkApps_fix0_10 {defs : List (@FixDef LBTerm)} {i : Nat} {fn a r : LBTerm}
+    (hu : cunfoldFix defs i = some (0, fn)) (args : List LBTerm)
     (h : LBEval defaultFlags L (mkApps (.app fn a) args) r) :
-    LBEval defaultFlags L (mkApps (.app (.fix defs 0) a) args) r :=
+    LBEval defaultFlags L (mkApps (.app (.fix defs i) a) args) r :=
   lbEval_mkApps_head10 args (fun _ hw => lbEval_fix0_unfold10 hu hw) h
 
 /-- **An argument that evaluates to the value in an application may replace it.** -/
@@ -117,13 +117,6 @@ theorem lbEval_mkApps_argTerms10 {args vals : List LBTerm}
     show LBEval defaultFlags L (mkApps (.app h a) args) r
     exact lbEval_mkApps_head10 args (fun _ hw => lbEval_app_argTerm10 ha hw)
       (ih (h := .app h v) hr)
-
-/-- The unfolding of the fixpoint of the `constFix` rule: its body with the fixpoint substituted
-for the fix variable's index. -/
-theorem cunfoldFix_constFix10 (nm : BinderName) (body : LBTerm) :
-    cunfoldFix [⟨nm, body, 0⟩] 0 =
-      some (0, csubst (.fix [⟨nm, body, 0⟩] 0) 0 body) := by
-  simp [cunfoldFix, fixSubst, substl]
 
 end
 

@@ -569,7 +569,6 @@ theorem sim_axPartial (E : EnvR LP LM) {f a v : LBTerm} {c : Kername} {vs : List
     (hR : RNatS c = some (ar, g)) (hlt : vs.length + 1 < ar)
     (ih1 : SimG LP LM f (mkApps (.const c) vs)) (ih2 : SimG LP LM a v) :
     SimG LP LM (.app f a) (mkApps (.const c) (vs ++ List.cons v List.nil)) := by
-  have har := rnatS_ar hR
   refine ⟨fun p hp hcp hcm => ?_, fun mm hm => ?_⟩
   · have hcm' : closedn 0 f = true ∧ closedn 0 a = true := by simpa [closedn] using hcm
     rcases hp with hp | ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, hm⟩ |
@@ -577,7 +576,7 @@ theorem sim_axPartial (E : EnvR LP LM) {f a v : LBTerm} {c : Kername} {vs : List
     · rcases hp.inv_app rfl with ⟨pf, pa, rfl, hf, ha⟩ | ⟨pm, mm, rfl, hpm, rfl, rfl⟩
       · have hcp' : closedn 0 pf = true ∧ closedn 0 pa = true := by simpa [closedn] using hcp
         obtain ⟨vf, -, hNf, -⟩ := ih1.1 pf (.inl hf) hcp'.1 hcm'.1
-        have := NR.inv_axSpine (by rw [hR]; simp) vs hNf
+        have := NR.axSpine_ar hR hNf
         omega
       · have hcpm : closedn 0 pm = true := by simpa [closedn, closednL] using hcp
         have hcmm : closedn 0 mm = true := by simpa [closedn] using hcm'.1
@@ -604,7 +603,6 @@ theorem sim_axFull (E : EnvR LP LM) {f a v r : LBTerm} {c : Kername} {vs : List 
     (hR : RNatS c = some (ar, g)) (heq : vs.length + 1 = ar)
     (h2 : LBEvalS RNatS defaultFlags LM a v) (hg : g (vs ++ List.cons v List.nil) = some r)
     (ih1 : SimG LP LM f (mkApps (.const c) vs)) : SimG LP LM (.app f a) r := by
-  have har := rnatS_ar hR
   refine ⟨fun p hp hcp hcm => ?_, fun mm hm => ?_⟩
   · have hcm' : closedn 0 f = true ∧ closedn 0 a = true := by simpa [closedn] using hcm
     rcases hp with hp | ⟨_, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, hm⟩ |
@@ -612,7 +610,7 @@ theorem sim_axFull (E : EnvR LP LM) {f a v r : LBTerm} {c : Kername} {vs : List 
     · rcases hp.inv_app rfl with ⟨pf, pa, rfl, hf, ha⟩ | ⟨pm, mm, rfl, hpm, rfl, rfl⟩
       · have hcp' : closedn 0 pf = true ∧ closedn 0 pa = true := by simpa [closedn] using hcp
         obtain ⟨vf, -, hNf, -⟩ := ih1.1 pf (.inl hf) hcp'.1 hcm'.1
-        have := NR.inv_axSpine (by rw [hR]; simp) vs hNf
+        have := NR.axSpine_ar hR hNf
         omega
       · have hcpm : closedn 0 pm = true := by simpa [closedn, closednL] using hcp
         have hcmm : closedn 0 mm = true := by simpa [closedn] using hcm'.1

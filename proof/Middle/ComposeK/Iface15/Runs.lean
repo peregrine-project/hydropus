@@ -26,19 +26,20 @@ namespace Middle.ComposeK.Iface15
 
 open Middle.EtaOps
 
-/-- The compiler `compileK4E` on the view, the configuration and the main term of a source. -/
-def runKE (n₀ : Nat) (s : FrontSrc) : Option (Array (Decl .impure)) :=
+/-- The compiler `compileK4E` on the view, the configuration and the main term of a source, with the optional λ□ passes `o`
+(without `o` none). -/
+def runKE (n₀ : Nat) (s : FrontSrc) (o : Middle.Red.BoxOpts := .off) : Option (Array (Decl .impure)) :=
   match frontMDOf s.view s.cfg s.e with
   | .ok L =>
-    match (tailK4 n₀).compile (etaOps L) with
+    match (tailK4 n₀ o).compile (etaOps L) with
     | .ok ds => some ds
     | .error _ => none
   | .error _ => none
 
 /-- **`runKE` is `compileK4E`** at a program with the source's view, configuration and main term. -/
-theorem compileK4E_of_run {n₀ : Nat} {s : FrontSrc} {p : FrontProg} (hv : p.view = s.view)
-    (hc : p.cfg = s.cfg) (he : p.e = s.e) (h : (runKE n₀ s).isSome = true) :
-    ∃ ds, runKE n₀ s = some ds ∧ compileK4E n₀ p = .ok ds := by
+theorem compileK4E_of_run {n₀ : Nat} {o : Middle.Red.BoxOpts} {s : FrontSrc} {p : FrontProg} (hv : p.view = s.view)
+    (hc : p.cfg = s.cfg) (he : p.e = s.e) (h : (runKE n₀ s o).isSome = true) :
+    ∃ ds, runKE n₀ s o = some ds ∧ compileK4E n₀ p o = .ok ds := by
   obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 h
   refine ⟨ds, hds, ?_⟩
   unfold runKE at hds

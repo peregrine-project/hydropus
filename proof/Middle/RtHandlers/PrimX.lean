@@ -64,8 +64,6 @@ def xPrimsN : List (Lean.Name × MFunc) :=
    (``UInt32.ofNat, ofNatFn (mangle (nameStr ``UInt32.ofNat)) 32 "lean_uint32_of_big_nat"),
    (``UInt64.ofNat, ofNat64Fn (mangle (nameStr ``UInt64.ofNat)) "lean_uint64_of_big_nat"),
    (``UInt64.toNat, toNat64Fn (mangle (nameStr ``UInt64.toNat)) "lean_big_uint64_to_nat"),
-   (``Nat.pow, callFn (mangle (nameStr ``Nat.pow)) "lean_nat_pow"),
-   (``Nat.shiftLeft, callFn (mangle (nameStr ``Nat.shiftLeft)) "lean_nat_shiftl"),
    (``USize.mul, uBinFn (mangle (nameStr ``USize.mul)) 64 "mul"),
    (``USize.sub, uBinFn (mangle (nameStr ``USize.sub)) 64 "sub"),
    (``USize.ofNat, ofNat64Fn (mangle (nameStr ``USize.ofNat)) "lean_usize_of_big_nat"),
@@ -83,8 +81,6 @@ def xPrimsN : List (Lean.Name × MFunc) :=
    (``USize.decLe, uCmpFn (mangle (nameStr ``USize.decLe)) 64 7),
    (``USize.complement, uNotFn (mangle (nameStr ``USize.complement)) 64),
    (``USize.neg, uNegFn (mangle (nameStr ``USize.neg)) 64),
-   (``Nat.gcd, callFn (mangle (nameStr ``Nat.gcd)) "lean_nat_gcd"),
-   (``Nat.log2, call1Fn (mangle (nameStr ``Nat.log2)) "lean_nat_log2"),
    (``Nat.land, landFn (mangle (nameStr ``Nat.land))),
    (``Nat.lor, lorFn (mangle (nameStr ``Nat.lor))),
    (``Nat.xor, xorFn (mangle (nameStr ``Nat.xor)))]
@@ -130,8 +126,12 @@ def xPrimsW : List (Lean.Name × MFunc) :=
    (``UInt32.decEq, uCmpFn (mangle (nameStr ``UInt32.decEq)) 32 0),
    (``UInt32.decLe, uCmpFn (mangle (nameStr ``UInt32.decLe)) 32 7)]
 
-/-- The builtins of `xPrimsN` and `xPrimsW`, with the emitter's functions for them. -/
-def xPrims : List (Lean.Name × MFunc) := xPrimsN ++ xPrimsW
+/-- The linked primitives of the emitter's table (`natCalls`), of any arity, with the emitter's
+functions for them. -/
+def xPrimsK : List (Lean.Name × MFunc) := natCalls.map fun e => (e.name, linkedFn e)
+
+/-- The builtins of `xPrimsN`, `xPrimsW` and `xPrimsK`, with the emitter's functions for them. -/
+def xPrims : List (Lean.Name × MFunc) := xPrimsN ++ xPrimsW ++ xPrimsK
 
 /-- Every builtin of `specPrims` with a function in `fns` is in `xPrims`, with its function. -/
 def primsXB (fns : List MFunc) : Bool :=

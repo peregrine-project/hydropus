@@ -31,7 +31,7 @@ variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P decls : Li
 /-- **The fixpoint branch of `visitMutual` keeps `KnI`**. Counterpart: the `tFix` case of
 `erase` (`MR E/ErasureFunction.v:1022`). -/
 theorem knI_visitMutual_fix (hG : CoreEnvM E B P decls view cfg) (hinj : KernameInj decls)
-    {fuel : Nat} {c : Name} {ci : ConstantInfo} {p : Lean.Expr}
+    {fuel : Nat} {c : Name} {ci : ConstantInfo} {p : Lean.Expr} (hone : ci.all = [c])
     (hci : findDecl decls c = some ci) (hp : preDef? view cfg ci = some p)
     (hnb : KnNotBlock (evalEnvOf view cfg decls) c)
     (ih : ∀ x, InvIn ⟨decls, view⟩ (fun tc => tc.config = cfg) (KnI (evalEnvOf view cfg decls))
@@ -52,8 +52,7 @@ theorem knI_visitMutual_fix (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
     | _ => simp [preDef?] at hp
   have hciP := SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hci
   obtain ⟨hmP, hname⟩ := findDecl_eq_some hciP
-  have hall : d.all = [c] := by
-    rw [← hname]; exact (NonRec.ProgEnv.scoped hG.prog hmP (v := d.value) rfl).1
+  have hall : d.all = [c] := hone
   have hocclam : nameOccurs d.name p = true ∧ p.isLambda = true := by
     simp only [preDef?] at hp
     split at hp
@@ -80,7 +79,7 @@ theorem knI_visitMutual_fix (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
       KnI (evalEnvOf view cfg decls) st' := by
     intro sd hcd hid hgd _ hrun
     exact InvIn.addAxiom (C := fun tc => tc.config = cfg) hinj
-      (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb sd tc ps ()
+      (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb (.of_eq hci hlen) sd tc ps ()
       st' ps' hcfg (knI_reads _ st sd hcd hid hgd hK) hrun
   rw [visitMutual, runPure_read_bind, runPure_bind, show (liftM (Backend.declInfo? (m := PureM)
       tc.config c) : EraseT PureM _).runPure st tc ⟨decls, view⟩ ps =
@@ -220,7 +219,7 @@ theorem knI_visitMutual_fix (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
       hstay (by simp [Erasure.AssocMap.ofList, show remove_unsafe_rec (m := PureM) c = c from rfl])
         (by exact hcfg) (by rw [hcb]; exact hnew) hW
     exact knI_reads _ _ _ hc' hi' hg'
-      (hK₂.pushReg hinj (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb hnew₂ _)
+      (hK₂.pushReg hinj (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb (.of_eq hci hlen) hnew₂ _)
 
 end
 

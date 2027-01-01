@@ -142,7 +142,7 @@ def bitJ₀ (i : Nat) : Bool :=
   | 22 => defeqS0 st k hE A.bool (decT A (A.lit false)) (A.lit false)
   | 23 => defeqS0 st k hE A.bool (decT A (A.lit true)) (A.lit true)
   | 24 => tyS st k hE (cBb k hE A false) (fp1T A (v 0) (A.pmk (v 1) (v 2)) (v 3)
-        (A.pmk (divT X (v 1) (twoT A)) (divT X (v 2) (twoT A))) (gp1T A (v 1) (v 2) (v 4)))
+        (A.pmk (divT X (v 1) (twoT A)) (divT X (v 2) (twoT A))) (bgp1T A (v 1) (v 2) (v 4)))
       (ltT A (divT X (v 1) (twoT A)) (v 0))
   | 25 => tyS st k hE (cG k hE A) (goT A (v 0) (A.pmk (v 1) (v 2)) (v 3)) A.nat
   | 26 => tyS st k hE (c2 k hE A) (ltT A (v 0) (v 1)) Expr.prop

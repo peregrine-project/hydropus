@@ -57,7 +57,7 @@ abbrev ρ7 : RParams :=
 theorem gN : GEnvC ρ7 iidG 2 (fun c => (fun _ => 0) c + c.val) := ⟨.of_bodyG rfl rfl⟩
 theorem gL : GEnvC ρ7 iidG2 2 (fun c => c.val + c.val) := ⟨.of_bodyG rfl rfl⟩
 theorem gD : GEnvC ρ7 iidG3 2 (fun c => (fun _ => 1) c + (fun _ => 0) c) := ⟨.of_bodyG rfl rfl⟩
-theorem bEnv7 : BEnv ρ7 := ⟨rfl, rfl⟩
+theorem bEnv7 : BEnv ρ7 := ⟨rfl, rfl, rfl⟩
 
 /-! ## The environment -/
 

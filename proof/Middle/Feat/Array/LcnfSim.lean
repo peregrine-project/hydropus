@@ -29,8 +29,8 @@ checks) and the kernel front's realizer `RAI sig` (`gFO`):
 -/
 
 open Lean Lean.Compiler.LCNF EraseProof Erasure Erasure.FromLCNF
-open LcnfProof (Val Prog ctorTab natTerm natBound natPrims63 builtinNames progOfComps declParams
-  readback resultBounded natPrims_isSome_iff)
+open LcnfProof (Val Prog ctorTab natTerm natTerm_lt natBound natPrimsS builtinNames progOfComps declParams
+  readback natPrims_isSome_iff)
 open LcnfProof.Sim
 
 namespace Middle.Feat.Array
@@ -65,13 +65,14 @@ def NsAgree (Γ : Ctx) (ns : NSig) : Prop :=
 section
 variable {Γ : Ctx} {Xc : Name → Prop} {ns : NSig} {sig : Sig}
 
-theorem natTerm_toLB {n : Nat} (h : n ≤ AsmNat.smallMax) : natTerm n = (FV.nat n).toLB := by
-  simp [FV.toLB, AsmNat.enc, h, natTerm, AsmNat.primN]
-
 theorem smallMax_lt_natBound {n : Nat} (h : n ≤ AsmNat.smallMax) : n < natBound := by
   rw [AsmNat.smallMax_eq] at h
   simp only [natBound]
   omega
+
+theorem natTerm_toLB {n : Nat} (h : n ≤ AsmNat.smallMax) : natTerm n = (FV.nat n).toLB := by
+  rw [natTerm_lt (smallMax_lt_natBound h)]
+  simp [FV.toLB, AsmNat.enc, h, AsmNat.primN]
 
 mutual
 /-- **The λ□ term of a decoded value is its encoding.** -/
@@ -83,7 +84,7 @@ theorem toLB_of_V (hA : NsAgree Γ ns) :
     | nat m =>
       simp only [decFVV, Option.some.injEq, FV.nat.injEq] at hd
       subst hd
-      obtain ⟨rfl, -⟩ := hV.nat_inv
+      obtain rfl := hV.nat_inv
       simp only [FV.ok, decide_eq_true_eq] at hok
       exact natTerm_toLB hok
     | ctor nm args =>
@@ -155,7 +156,7 @@ theorem V_toV (hA : NsAgree Γ ns) :
     subst h
     simp only [FV.ok, decide_eq_true_eq] at hok
     rw [← natTerm_toLB hok]
-    exact .nat (smallMax_lt_natBound hok)
+    exact .nat
   | .box, v, h, _ => by
     simp only [FV.toV, Option.some.injEq] at h
     subst h
@@ -250,11 +251,11 @@ theorem builtin_not_ai : ∀ c ∈ builtinNames,
     rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨rfl, rfl⟩
 
 /-- The builtins of a program with operations of the table: their LCNF bodies (`lcnfPrimsAIS`),
-else the `Nat` builtins `natPrims63`. -/
+else the `Nat` builtins `natPrimsS`. -/
 def primsA (ns : NSig) (sig : Sig) (c : Name) : Option (Nat × (List Val → Option Val)) :=
   match lcnfPrimsAIS ns sig c with
   | some r => some r
-  | none => natPrims63 c
+  | none => natPrimsS c
 
 /-- `progOfComps` with the builtins `primsA`. -/
 def progA (ns : NSig) (sig : Sig) (find? : Name → Option ConstantInfo) (comps : List Component) :
@@ -316,31 +317,21 @@ theorem GlobalsEnvA.globalsOk {Γ : Ctx} {ns : NSig} {sig : Sig} {comps : List C
       obtain ⟨⟨ar, f0⟩, hf0⟩ := Option.isSome_iff_exists.1 ((natPrims_isSome_iff c).2 hb)
       obtain ⟨har, hshape⟩ := natPrims_shape hf0
       have hns' : (c == ``Nat.succ) = false := beq_false_of_ne hns
-      let f : List Val → Option Val := fun vs =>
-        (f0 vs).bind fun v => if resultBounded v then some v else none
-      refine ⟨ar, f, toKername c, fun ts => do
+      refine ⟨ar, f0, toKername c, fun ts => do
           let vs ← ts.mapM decodeArg
-          let v ← f vs
+          let v ← f0 vs
           pure (readback Γ.F v), ?_, har, rfl, hax, ?_, ?_⟩
-      · show primsA ns sig c = some (ar, f)
-        simp only [primsA, lcnfPrimsAIS, hf, Option.map_none, natPrims63, hns', hf0,
-          Bool.false_eq_true, ite_false, Option.map_some]
-        rfl
+      · show primsA ns sig c = some (ar, f0)
+        simp only [primsA, lcnfPrimsAIS, hf, Option.map_none, natPrimsS, hns', hf0,
+          Bool.false_eq_true, ite_false]
       · have hnt := (builtin_not_ai c hb).2
         simp only [RA, Middle.LBoxNat.orR, RFO, hnt, Option.map_none, natRealizer,
-          builtin_find c hb, natPrims63, hns', hf0]
+          builtin_find c hb, natPrimsS, hns', hf0]
         rfl
-      · intro vs ts r hvl _ hfr
-        simp only [f, Option.bind_eq_some_iff] at hfr
-        obtain ⟨r0, hr0, hb'⟩ := hfr
-        split at hb'
-        · rename_i hbd
-          cases hb'
-          obtain ⟨hnats, hres⟩ := hshape vs _ hr0
-          refine ⟨readback Γ.F r, ?_,
-            V_readback_res henv hg.decidable (hg.resC c _ hh hd) hres hbd⟩
-          simp [f, decode_nats hvl hnats, hr0, hbd]
-        · cases hb'
+      · intro vs ts r hvl _ hr0
+        obtain ⟨hnats, hres⟩ := hshape vs _ hr0
+        refine ⟨readback Γ.F r, ?_, V_readback_res henv hg.decidable (hg.resC c _ hh hd) hres⟩
+        simp [decode_nats hvl hnats, hr0]
 
 /-! ## Witness: the hypotheses of `GlobalsEnvA` are satisfiable -/
 

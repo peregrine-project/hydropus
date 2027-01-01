@@ -62,7 +62,7 @@ theorem erasePureD_erasesM_frag {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : 
 theorem mutEnvM_nil {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView}
     {cfg : ErasureConfig} : MutEnvM E B List.nil List.nil view cfg (fun _ => False) where
   inj := fun _ _ h => by simp [findDecl] at h
-  pre := fun P₁ _ _ _ h => by cases P₁ <;> simp at h
+  pre := ⟨(fun _ h => nomatch h), fun P₁ _ _ _ h => by cases P₁ <;> simp at h⟩
   preRead := fun _ h => nomatch h
   readQ := fun _ h => nomatch h
 

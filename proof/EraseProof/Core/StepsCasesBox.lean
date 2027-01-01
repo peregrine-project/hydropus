@@ -135,7 +135,7 @@ and without it the statement is false (`Box (α : Sort u) : Sort u` at `u := 1`)
 into the block's sort (`Ctx.pi_prop`). Reference: `Subsingleton` (`MR P/PCUICElimination.v:45`);
 `elim_only_at_universe_zero` (Lean's kernel, `src/kernel/inductive.cpp`). -/
 theorem fieldsErasable_reduced {σ : EvalEnv} (henv : ProgEnv P ζ E B) (hE : EnvWF E)
-    (hsub : SubEnv σ.decls P) (hdc : DepClosed σ.decls) (hidx : NoIndexFields σ.decls)
+    (hsub : SubEnv σ.decls P) {ax : ConstantInfo → Bool} (hdc : Machine.DepClosedA σ.decls ax) (hidx : NoIndexFields σ.decls)
     {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n} {Δ : MLCtx ζ lps.length n} (hΓ : E[Γ] ⊢ ok)
     {c : Name} {ci : CasesInfo} {iv : InductiveVal} {d : DefinitionVal} {us : List Level}
     {as : List Expr} {t T : Metalean.Expr ζ lps.length n} {u : Level}
@@ -147,7 +147,7 @@ theorem fieldsErasable_reduced {σ : EvalEnv} (henv : ProgEnv P ζ E B) (hE : En
       (∃ M, E[Γ] ⊢ m'' : M) →
       ∃ l M, TrLevel lps u = some l ∧ E[Γ] ⊢ m'' : M ∧ E[Γ] ⊢ M : .sort l)
     (hu : u.isNeverZero = false) :
-    SortZeroOrPos iv → FieldsErasable E B iv.name := by
+    sortNeverZero iv.type = false ∧ (SortZeroOrPos iv → FieldsErasable E B iv.name) := by
   obtain ⟨t₁, F, xs, -, -, ι, η, s, L, l, ps, ms, mins, is, m, m'', hm, hBT, hm'', hR, -, hlv,
     -⟩ := cases_sat_split henv hE hsub hΓ hcs hd hsat he ht
   have hLE : LeanLargeElim (E.get η).block :=
@@ -182,6 +182,7 @@ theorem fieldsErasable_reduced {σ : EvalEnv} (henv : ProgEnv P ζ E B) (hE : En
     · cases hcs'
       assumption
     · cases hcs'
+  have hnz := sortNeverZero_of_eval henv hE (SrcDefeq.findDecl_sub hsub hivd) hBT L hν
   have hnoidx : ∀ (c' : Fin (ι.nctors s)) (i : Fin (ι.nindices s))
       (f : Fin (ι.ctors s c').nfields),
       (((E.get η).block.ctors s c').targetIndices i).isVar ≠ some (ι.nparams + f.val) := by
@@ -197,11 +198,12 @@ theorem fieldsErasable_reduced {σ : EvalEnv} (henv : ProgEnv P ζ E B) (hE : En
     rw [CasesWhred.name_ctorInfo, SrcDefeq.findDecl_sub hsub hci₀] at hC
     cases hC
     have hall := hidx c ci (Is s) hci hindI _ hmem _ hci₀
-    rw [hpI, List.all_eq_true] at hall
+    rw [substFields_eq hnz, hpI, List.all_eq_true] at hall
     obtain ⟨x, hx, hxs⟩ := List.any_eq_true.1 hany
     have := hall x hx
     cases x <;> simp_all
   -- the fields of a typed constructor node
+  refine ⟨hnz, ?_⟩
   intro hel ι' η' s' hB' ℓ' n' Γ' c' ls ps' fds recFds _ hΓ' ⟨U, hU⟩
   rw [hBT] at hB'
   cases hB'
@@ -274,33 +276,6 @@ theorem casesInfo?_names {decls : List ConstantInfo} {c : Name} {ci : CasesInfo}
       next => cases h
     next => cases h
   next => cases h
-
-/-- A recognized `casesOn` `c` of the inductive `iv` makes `iv` eliminated (`Eliminated`): `c` is
-`iv.name ++ "casesOn"`, which the recognizer recognizes. -/
-theorem casesInfo?_eliminated {decls : List ConstantInfo} {c : Name} {ci : CasesInfo}
-    (h : casesInfo? decls c = some ci) {iv : InductiveVal}
-    (hiv : findDecl decls ci.indName = some (.inductInfo iv)) : Eliminated decls iv := by
-  have hc : c = .str ci.indName "casesOn" := by
-    unfold casesInfo? at h
-    split at h
-    next T =>
-      split at h
-      next d I R hd hI hR =>
-        dsimp only at h
-        split at h
-        next j body alts before hj hb ha hbe =>
-          split at h
-          next hok =>
-            cases h
-            rfl
-          next => cases h
-        next => cases h
-      next => cases h
-    next => cases h
-  have hname : iv.name = ci.indName := (findDecl_eq_some hiv).2
-  left
-  have h' : casesInfo? decls (.str iv.name "casesOn") = some ci := by rw [hname, ← hc]; exact h
-  simp [EvalEnv.casesOn?, h', hiv]
 
 section
 variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P : List ConstantInfo}
@@ -529,7 +504,7 @@ theorem casesSat_reduced (hG : CoreEnv E B P decls view cfg) {j : Nat}
       some (CasesAltInfo.ctor cn cv.numFields, []) from rfl, TravFrame.runPure_bind, getOrFail_run halt, Steps.ok_bind', runPure_pure,
     Bool.not_false, Bool.true_and] at hrun
   have hcv' : findConst decls cn = some (.ctorInfo cv) := hcv
-  have hnoidx : (indexFields iv.numParams cv.type).all Option.isNone = true :=
+  have hnoidx : (substFields iv.type iv.numParams cv.type).all Option.isNone = true :=
     hG.idx c ci iv hci hiv cn (by rw [hcn]; exact List.mem_singleton_self _) cv hcv
   have hnc : iv.numCtors = 1 := by rw [InductiveVal.numCtors, hcn]; rfl
   simp only [hcn, List.forIn_cons, List.forIn_nil, ↓reduceIte, hnc, beq_self_eq_true,
@@ -598,11 +573,14 @@ theorem casesSat_reduced (hG : CoreEnv E B P decls view cfg) {j : Nat}
     hrun'
   refine ⟨?_, hdeps, hgra.trans hgr⟩
   -- the reduced form
-  have hfe : FieldsErasable E B iv.name :=
+  obtain ⟨hnz, hfe⟩ :=
     fieldsErasable_reduced hG.prog hG.wf hG.sub hG.deps hG.idx hctx.wf hci hcs hd hlp
       (by omega) he hT (fun m m'' hm hmt hmty => Pure.typeLevel_sound hG.prog hG.wf hG.sub hctx.wf
         hctx.locals hctx.nobv hmt hmty (hu m hm)) hz
-      (sortZeroOrPos_of_phase (hG.phase _ (findDecl_eq_some hiv).1) (casesInfo?_eliminated hci hiv))
+  have hfe : FieldsErasable E B iv.name :=
+    fieldsErasable_of_ctors hG.prog hG.sub (findDecl_eq_some hiv).1
+      ((hG.deps _ (findDecl_eq_some hiv).1).2.2.1 _ rfl) (hG.phase _ (findDecl_eq_some hiv).1)
+      (by rw [hcn]; rfl) hfe
   obtain ⟨ι, η, s, hBT, hnp₁, -, hlenI⟩ :=
     hG.prog.lookup_ind (SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hiv)
   obtain ⟨cv₂, hcn₂, hcv₂, -, hnp₂, -, -⟩ := SimInd.ind_ctor hG.prog hBT
@@ -618,7 +596,7 @@ theorem casesSat_reduced (hG : CoreEnv E B P decls view cfg) {j : Nat}
       ← List.drop_eq_getElem_cons hmlt, ← List.drop_eq_getElem_cons, List.take_append_drop]
   have key := Erases.casesReduced (σ := evalEnvOf view cfg decls) (us := us) (lps := lps) (Γ := Γ)
     (Δ := Δ) (pre := as.take (casesMajor iv)) (maj := as[casesMajor iv]'(by omega))
-    (extra := as.drop ci.arity) hcs hfe hcn hcv' (by rw [hnp₂, ← hnp₁]; exact hnoidx)
+    (extra := as.drop ci.arity) hcs hfe hcn hcv' (by rw [hnp₂, ← hnp₁, ← substFields_eq hnz]; exact hnoidx)
     (by simp; omega) hera hlenF (fun i a a' h₁ h₂ => EraseProof.forall₂_getElem? hF i a a' h₁ h₂)
   rw [← has] at key
   rw [foldl_app_mkApps, mkApps_append]

@@ -79,6 +79,17 @@ theorem readExpr_cases {decls : List ConstantInfo} {ci : ConstantInfo} {x : Lean
   · right
     simp [valuesB]
 
+/-- The values that the eraser reads of a declaration that it does not axiomatize: none if the declaration has a compiled body, which is erased
+in place of the value. -/
+def valuesReadB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) (ci : ConstantInfo) : List Lean.Expr :=
+  if (preDef? view cfg ci).isSome then [] else valuesB decls ci
+
+theorem readExpr_casesP {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo} {ci : ConstantInfo} {x : Lean.Expr}
+    (h : ReadExpr decls ci x) (hp : preDef? view cfg ci = none ∨ x = ci.type) : x = ci.type ∨ x ∈ valuesReadB view cfg decls ci := by
+  rcases hp with hp | hp
+  · exact (readExpr_cases h).imp_right fun hm => by simpa [valuesReadB, hp] using hm
+  · exact .inl hp
+
 /-- The structural part of `DepClosed` at one declaration: block members, constructors, the
 inductive of a constructor, a recursor's block. -/
 def structB (p : Name → Bool) (ci : ConstantInfo) : Bool :=
@@ -177,25 +188,24 @@ theorem axBranch_of_B {decls : List ConstantInfo} {view : EnvView} {cfg : Erasur
     cases cfg.extern <;> simp
 
 /-- **The checks on the closure of a front source**: the run of `collectDepsMachine` succeeds and its closure satisfies `DepClosedA` at
-the configuration's axiomatization, fails the check of `DepClosed`'s first conjunct, and passes
+`valueUnread`, fails the check of `DepClosed`'s first conjunct, and passes
 the checks of `hdum0`, `hkd` and `DecOpIn`'s negation. Counterpart: none. -/
 def frontRunB (s : FrontSrc) : Bool :=
   match collectDepsMachine s.view s.cfg s.e with
-  | .ok D => depClosedAB D (axiomatized s.view s.cfg) && !depReadB D && dummyNoneB D && kdB D &&
-      !decOpsB D && axBranchB D s.view s.cfg ``Int.neg
+  | .ok D => depClosedAB D (valueUnread s.view s.cfg) && !depReadB D && dummyNoneB D && kdB D &&
+      !decOpsB D && s.cfg.intCtors
   | .error _ => false
 
 /-- What `frontRunB` gives at every closure of the run. -/
 theorem frontRun_of_B {s : FrontSrc} (h : frontRunB s = true) {D : List ConstantInfo}
     (hD : collectDepsMachine s.view s.cfg s.e = .ok D) :
-    DepClosedA D (axiomatized s.view s.cfg) ∧ ¬ DepClosed D ∧
+    DepClosedA D (valueUnread s.view s.cfg) ∧ ¬ DepClosed D ∧
       findConst D `_inhabitedExprDummy = none ∧
       (∀ c ci, findDecl D c = some ci → c ≠ ``Nat.rec → toKername c ≠ toKername ``Nat.rec) ∧
-      ¬ DecOpIn D ∧ AxBranch ⟨D, s.view⟩ s.cfg ``Int.neg := by
+      ¬ DecOpIn D ∧ s.cfg.intCtors = true := by
   simp only [frontRunB, hD, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at h
   obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h
-  refine ⟨depClosedA_of_B h1, fun hd => ?_, hdum0_of_B h3, hkd_of_B h4, not_decOpIn_of_B h5,
-    axBranch_of_B h6⟩
+  refine ⟨depClosedA_of_B h1, fun hd => ?_, hdum0_of_B h3, hkd_of_B h4, not_decOpIn_of_B h5, h6⟩
   rw [depReadB_of hd] at h2
   cases h2
 
@@ -216,15 +226,16 @@ theorem depClosedA_ble :
     ∃ p : Pipeline.FrontProg, Pipeline.FrontHyp p ∧ MachineSrc p.E p.B p.lps p.σ ∧
       p.cfg.nat = .machine ∧ p.cfg.extern = .preferAxiom ∧
       ∀ D, collectDepsMachine p.view p.cfg p.e = .ok D →
-        DepClosedA D (axiomatized p.view p.cfg) ∧ ¬ DepClosed D ∧
+        DepClosedA D (valueUnread p.view p.cfg) ∧ ¬ DepClosed D ∧
         findConst D `_inhabitedExprDummy = none ∧
         (∀ c ci, findDecl D c = some ci → c ≠ ``Nat.rec → toKername c ≠ toKername ``Nat.rec) ∧
-        (DecOpIn D → DecDeclM (evalEnvOf p.view p.cfg D)) ∧ AxBranch ⟨D, p.view⟩ p.cfg ``Int.neg := by
+        (DecOpIn D → DecDeclM (evalEnvOf p.view p.cfg D)) ∧ p.cfg.intCtors = true := by
   obtain ⟨p, -, hv, hc, -, he, hF, hM⟩ := bleMachineSrc
   refine ⟨p, hF, hM, by rw [hc]; rfl, by rw [hc]; rfl, fun D hD => ?_⟩
   rw [hv, hc, he] at hD
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := frontRun_of_B frontRun_ble hD
-  rw [← hv, ← hc] at h1 h6
+  rw [← hv, ← hc] at h1
+  rw [← hc] at h6
   exact ⟨h1, h2, h3, h4, fun h => absurd h h5, h6⟩
 
 /-- **`DepClosedA`, not `DepClosed`, at the program of `k1ops 2`**: a front program with
@@ -235,15 +246,16 @@ theorem depClosedA_ops :
     ∃ p : Pipeline.FrontProg, Pipeline.FrontHyp p ∧ MachineSrc p.E p.B p.lps p.σ ∧
       p.cfg.nat = .machine ∧ p.cfg.extern = .preferAxiom ∧
       ∀ D, collectDepsMachine p.view p.cfg p.e = .ok D →
-        DepClosedA D (axiomatized p.view p.cfg) ∧ ¬ DepClosed D ∧
+        DepClosedA D (valueUnread p.view p.cfg) ∧ ¬ DepClosed D ∧
         findConst D `_inhabitedExprDummy = none ∧
         (∀ c ci, findDecl D c = some ci → c ≠ ``Nat.rec → toKername c ≠ toKername ``Nat.rec) ∧
-        (DecOpIn D → DecDeclM (evalEnvOf p.view p.cfg D)) ∧ AxBranch ⟨D, p.view⟩ p.cfg ``Int.neg := by
+        (DecOpIn D → DecDeclM (evalEnvOf p.view p.cfg D)) ∧ p.cfg.intCtors = true := by
   obtain ⟨p, -, hv, hc, -, he, hF, hM⟩ := opsMachineSrc
   refine ⟨p, hF, hM, by rw [hc]; rfl, by rw [hc]; rfl, fun D hD => ?_⟩
   rw [hv, hc, he] at hD
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := frontRun_of_B frontRun_ops hD
-  rw [← hv, ← hc] at h1 h6
+  rw [← hv, ← hc] at h1
+  rw [← hc] at h6
   exact ⟨h1, h2, h3, h4, fun h => absurd h h5, h6⟩
 
 end EraseProof.Machine.Iface8

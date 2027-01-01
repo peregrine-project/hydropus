@@ -1,6 +1,7 @@
 import LcnfProof.Sim.TargetP
 import EraseProof.TargetLift
 import Mathlib.Data.Nat.Digits.Defs
+import Asm.Nat.ShaNat
 
 /- Not a module, though Mathlib is: the Lake option `allowNonModules` in the lakefile permits this. -/
 
@@ -259,23 +260,72 @@ def NatRes.toLB : NatRes → LBTerm
 
 /-! ## The operations -/
 
-/-- A `Nat` operation that the eraser emits as an axiom: its name, arity and meaning. -/
+/-- The kind of a result: a number, a `Bool` or a `Decidable`. -/
+inductive ResKind
+  | nat
+  | bool
+  | dec
+  deriving DecidableEq
+
+/-- The result is a `Bool`. -/
+def ResKind.isBool : ResKind → Bool
+  | .bool => true
+  | .nat => false
+  | .dec => false
+
+/-- The result is a `Decidable`. -/
+def ResKind.isDec : ResKind → Bool
+  | .dec => true
+  | .nat => false
+  | .bool => false
+
+/-- The kind of a result. -/
+def NatRes.kind : NatRes → ResKind
+  | .nat _ => .nat
+  | .bool _ => .bool
+  | .dec _ => .dec
+
+/-- A `Nat` operation that the eraser emits as an axiom: its name, its arity, the kind of its result
+and its meaning. The kind is part of the entry, with the proof (`hk`) that the function returns a
+result of that kind on the right number of arguments: the passes read it here. -/
 structure NatOp where
   name : Name
   ar : Nat
+  k : ResKind
   f : List Nat → NatRes
+  hk : ∀ xs : List Nat, xs.length = ar → (f xs).kind = k
+
+/-- **The result of an operation has the kind of the entry**, for every arity. -/
+theorem NatOp.kind_cases (op : NatOp) {xs : List Nat} (hl : xs.length = op.ar) :
+    (op.k = .nat ∧ ∃ n, op.f xs = .nat n) ∨ (op.k = .bool ∧ ∃ b, op.f xs = .bool b) ∨
+      (op.k = .dec ∧ ∃ b, op.f xs = .dec b) := by
+  have h := op.hk xs hl
+  cases hf : op.f xs with
+  | nat n => rw [hf] at h; exact .inl ⟨h.symm, n, rfl⟩
+  | bool b => rw [hf] at h; exact .inr (.inl ⟨h.symm, b, rfl⟩)
+  | dec b => rw [hf] at h; exact .inr (.inr ⟨h.symm, b, rfl⟩)
 
 /-- The realizer function of an operation: decode the arguments, apply, encode. -/
 def NatOp.g (op : NatOp) (vs : List LBTerm) : Option LBTerm :=
   if vs.length = op.ar then (vs.mapM dec).map fun xs => (op.f xs).toLB else none
 
-/-- Binary operations. -/
-def op2 (name : Name) (f : Nat → Nat → NatRes) : NatOp :=
-  ⟨name, 2, fun | [a, b] => f a b | _ => .nat 0⟩
+/-- Binary operations. The kind of the result does not depend on the arguments. -/
+def op2 (name : Name) (f : Nat → Nat → NatRes)
+    (h : ∀ a b, (f a b).kind = (f 0 0).kind := by intros; first | rfl | (split <;> rfl)) : NatOp :=
+  ⟨name, 2, (f 0 0).kind, fun | [a, b] => f a b | _ => .nat 0, fun xs hl =>
+    match xs, hl with
+    | [a, b], _ => h a b⟩
 
 /-- Unary operations. -/
-def op1 (name : Name) (f : Nat → NatRes) : NatOp :=
-  ⟨name, 1, fun | [a] => f a | _ => .nat 0⟩
+def op1 (name : Name) (f : Nat → NatRes)
+    (h : ∀ a, (f a).kind = (f 0).kind := by intros; first | rfl | (split <;> rfl)) : NatOp :=
+  ⟨name, 1, (f 0).kind, fun | [a] => f a | _ => .nat 0, fun xs hl =>
+    match xs, hl with
+    | [a], _ => h a⟩
+
+/-- Operations of any arity with a number result. -/
+def opN (name : Name) (ar : Nat) (f : List Nat → Nat) : NatOp :=
+  ⟨name, ar, .nat, fun xs => .nat (f xs), fun _ _ => rfl⟩
 
 def opAdd : NatOp := op2 ``Nat.add fun a b => .nat (a + b)
 def opSub : NatOp := op2 ``Nat.sub fun a b => .nat (a - b)
@@ -469,11 +519,46 @@ theorem opUD_f (n : Name) (g : Nat → Nat → Bool) {xs : List Nat} (hl : xs.le
   match xs, hl with
   | [_, _], _ => exact ⟨_, rfl⟩
 
-/-- The operations: those of `Nat` and the fixed-width ones. -/
-def natOps : List NatOp := natOpsN ++ uintOps
+/-! ## Kernels
 
-theorem natOps_mem {op : NatOp} (h : op ∈ natOps) : op ∈ natOpsN ∨ op ∈ uintOps :=
-  List.mem_append.mp h
+Functions on numbers whose code is linked, of any arity. An entry is the Lean function (its body is its
+meaning; `@[extern]` keeps the eraser from compiling the body) and its `NatOp`. The emitter's entry of the
+same name is in `PureVeir.natCalls`. Every argument is borrowed. -/
+
+/-- `(a - b) >>> s`: a kernel with three arguments. -/
+@[extern "prim_sub_shift"]
+def _root_.Prim.subShift (a b s : Nat) : Nat := (a - b) >>> s
+
+/-- `((a - b) * c + d) >>> s`: a kernel with five arguments. -/
+@[extern "prim_sub_mul_add_shift"]
+def _root_.Prim.subMulAddShift (a b c d s : Nat) : Nat := ((a - b) * c + d) >>> s
+
+def opSubShift : NatOp :=
+  opN ``Prim.subShift 3 fun | [a, b, s] => (a - b) >>> s | _ => 0
+
+def opSubMulAddShift : NatOp :=
+  opN ``Prim.subMulAddShift 5 fun | [a, b, c, d, s] => ((a - b) * c + d) >>> s | _ => 0
+
+/-- `Prim.sha256Absorb` of `Asm/Nat/ShaNat.lean`: a kernel on two arrays of words. -/
+def opSha256Absorb : NatOp :=
+  opN ``Prim.sha256Absorb 2 WordArr.absorbL
+
+/-- The kernels. -/
+def natOpsK : List NatOp := [opSubShift, opSubMulAddShift, opSha256Absorb]
+
+/-- A kernel is given by its name, its arity and a function to numbers. -/
+theorem natOpsK_shape {op : NatOp} (h : op ∈ natOpsK) : ∃ n ar f, op = opN n ar f := by
+  simp only [natOpsK, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl <;> exact ⟨_, _, _, rfl⟩
+
+/-- The operations: those of `Nat`, the fixed-width ones and the kernels. -/
+def natOps : List NatOp := natOpsN ++ uintOps ++ natOpsK
+
+theorem natOps_mem {op : NatOp} (h : op ∈ natOps) : op ∈ natOpsN ∨ op ∈ uintOps ∨ op ∈ natOpsK := by
+  simpa only [natOps, List.mem_append, or_assoc] using h
+
+/-- Every operation has an argument. -/
+theorem natOps_ar_pos : ∀ op ∈ natOps, 0 < op.ar := by decide
 
 /-- The operations of `natOps` have distinct names. -/
 theorem natOps_nodup : (natOps.map (·.name)).Nodup := by decide

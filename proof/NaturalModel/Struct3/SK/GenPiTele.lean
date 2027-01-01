@@ -257,11 +257,11 @@ theorem piRelL_lams {n : Nat} {Γ : Ctx ζ ℓ 0 n} {γ : Fin n → M.Obj} {k : 
         have hc : closedn 0 (.lambda .anon (substAllAt 1 k ws B)) = true := by
           simp only [closedn]
           exact closedn_substAllAt 1 k ws hws (by rw [Nat.add_comm]; exact hB)
-        exact ⟨⟨.atom rfl, fun w hw => Test.LBEval.deterministic hw (.atom rfl)⟩, hc⟩
+        exact ⟨⟨.atom rfl, fun w hw => NaturalModel.SetModel.Real.Ev.det hw (.atom rfl)⟩, hc⟩
       refine ⟨hV, fun x wx hvx hrx => ?_⟩
       have C := hP _ _ (relTeleL_snoc hR hvx hrx)
       rw [← csubst_substAllAt_one hvx.2 k ws hws B] at C
-      exact compR_fwd (fun r hr => LBEval.beta (.atom rfl) hvx.1.1 hr) C
+      exact compR_fwd (fun r hr => NaturalModel.SetModel.Real.Ev.beta (.atom rfl) hvx.1.1 hr) C
     rcases Nat.eq_zero_or_pos k with rfl | hk'
     · obtain rfl := ctx_zero Δ
       have := core Fin.elim0 Fin.elim0 (.nil _ _)
@@ -321,7 +321,7 @@ theorem compR_piLv_lams (hE : EnvWF E) {n : Nat} {Γ : Ctx ζ ℓ 0 n} {k : Nat}
     have hV : Val ρ (lams (k + 1) B) := by
       have hc : closedn 0 (lams (k + 1) B) = true :=
         NaturalModel.Struct3.SK.GP.closedn_lamsJ (k + 1) 0 (by simpa using hB)
-      exact ⟨⟨.atom rfl, fun w hw => Test.LBEval.deterministic hw (.atom rfl)⟩, hc⟩
+      exact ⟨⟨.atom rfl, fun w hw => NaturalModel.SetModel.Real.Ev.det hw (.atom rfl)⟩, hc⟩
     refine compR_val ρ hV ((relO_piLv_iff hE Δ hΓΔ hsem hu hγ C hG _).2 ?_)
     exact piRelL_lams Δ (Nat.succ_pos _) hB h
 

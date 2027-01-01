@@ -94,7 +94,7 @@ theorem fragS_conditions_nil {view : EnvView} {cfg : ErasureConfig} :
       FragLetM List.nil cfg PureLamL :=
   ⟨coreEnvM_nil, MutEnvM.toR (show MutEnvM (ζ := .nil) .nil (fun _ => none) List.nil List.nil view cfg
     PureLamL from ⟨fun _ _ h => (by simp [findDecl] at h),
-    fun P₁ _ _ _ h => (by cases P₁ <;> simp at h), fun _ h => (nomatch h), fun _ h => (nomatch h)⟩) _,
+    ⟨singleBlocks_of_C (by decide), fun P₁ _ _ _ h => (by cases P₁ <;> simp at h)⟩, fun _ h => (nomatch h), fun _ h => (nomatch h)⟩) _,
     declsOKM_nil, fragSM_pureLamL, fragCasesM_pureLamL, fragLetM_pureLamL⟩
 
 /-- **`NatEnvM` on `E13`/`B13`**: the bindings of `Nat`, `Nat.zero`, `Nat.succ` (`B13_N`,

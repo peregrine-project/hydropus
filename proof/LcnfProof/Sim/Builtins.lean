@@ -5,8 +5,8 @@ import LcnfProof.Sim.Global
 
 `GlobalsEnv`: the facts about the translated environment of `GlobalsOk`, without the realizer.
 `GlobalsEnv.globalsOk`: for the program `progOfComps` and the realizer `natRealizer`, they give
-`GlobalsOk`. The realizer computes `natPrims63` on the decoded arguments and reads the result
-back; a builtin's result is a number below `2 ^ 63`, a `Bool`, or a `Decidable` value
+`GlobalsOk`. The realizer computes `natPrimsS` on the decoded arguments and reads the result
+back; a builtin's result is a number, a `Bool`, or a `Decidable` value
 (`natPrims_shape`), and its readback is related to it (`V_readback_res`).
 -/
 
@@ -46,10 +46,6 @@ theorem natPrims_shape {c : Name} {ar : Nat} {f : List Val → Option Val}
       | exact Or.inr (Or.inl ⟨_, rfl, by simp [boolBuiltins]⟩)
       | exact Or.inr (Or.inr ⟨_, rfl, by simp [boolBuiltins], by simp [decBuiltins]⟩)
 
-theorem decodeArg_natTerm {m : Nat} (h : m < natBound) : decodeArg (natTerm m) = some (.nat m) := by
-  simp only [decodeArg, natTerm, BitVec.toNat_ofNat]
-  rw [Nat.mod_eq_of_lt (by simpa [natBound] using h)]
-
 section
 variable {Γ : Ctx} {Xc : Name → Prop}
 
@@ -58,8 +54,8 @@ theorem decode_nats : ∀ {vs : List Val} {ts : List LBTerm}, VLX Γ Xc vs ts �
   | _, _, .nil, _ => rfl
   | _, _, .cons hv hl, h => by
     obtain ⟨a, rfl⟩ := h _ (.head _)
-    obtain ⟨rfl, hb⟩ := hv.nat_inv
-    rw [List.mapM_cons, decodeArg_natTerm hb, decode_nats hl (fun v hv => h v (.tail _ hv))]
+    obtain rfl := hv.nat_inv
+    rw [List.mapM_cons, decodeArg_natTerm, decode_nats hl (fun v hv => h v (.tail _ hv))]
     rfl
 
 theorem V_readback_bool {lenv : GlobalDeclarations} (henv : EnvOk Γ lenv)
@@ -75,10 +71,9 @@ theorem V_readback_res {lenv : GlobalDeclarations} (henv : EnvOk Γ lenv)
     (hdec : ∃ ind cidx, ctorTab Γ.F ``Decidable.intro = some (ind, cidx, 1, 2)) {c : Name}
     (hC : c ∈ boolBuiltins → Γ.C ``Bool.false ∧ Γ.C ``Bool.true ∧
       (c ∈ decBuiltins → Γ.C ``Decidable.intro)) {r : Val}
-    (hr : ResOk c r) (hb : resultBounded r = true) : VX Γ Xc r (readback Γ.F r) := by
+    (hr : ResOk c r) : VX Γ Xc r (readback Γ.F r) := by
   rcases hr with ⟨m, rfl⟩ | ⟨b, rfl, hcb⟩ | ⟨b, rfl, hcb, hcd⟩
-  · simp only [resultBounded, decide_eq_true_eq] at hb
-    exact .nat hb
+  · exact .nat
   · exact V_readback_bool henv (hC hcb).1 (hC hcb).2.1 b
   · obtain ⟨ind, cidx, htab⟩ := hdec
     simp only [decV, readback, htab, readbackL]
@@ -127,27 +122,18 @@ theorem GlobalsEnvX.globalsOkR {Γ : Ctx} {Xc : Name → Prop} {comps : List Com
     obtain ⟨⟨ar, f0⟩, hf0⟩ := Option.isSome_iff_exists.1 ((natPrims_isSome_iff c).2 hmem)
     obtain ⟨har, hshape⟩ := natPrims_shape hf0
     have hns' : (c == ``Nat.succ) = false := beq_false_of_ne hns
-    let f : List Val → Option Val := fun vs =>
-      (f0 vs).bind fun v => if resultBounded v then some v else none
-    refine ⟨ar, f, toKername c, fun ts => do
+    refine ⟨ar, f0, toKername c, fun ts => do
         let vs ← ts.mapM decodeArg
-        let v ← f vs
+        let v ← f0 vs
         pure (readback Γ.F v), ?_, har, rfl, hax, ?_, ?_⟩
-    · simp only [progOfComps, natPrims63, hns', hf0, Bool.false_eq_true, ite_false, Option.map_some]
-      rfl
+    · simp only [progOfComps, natPrimsS, hns', hf0, Bool.false_eq_true, ite_false]
     · rw [hR c hmem]
-      simp only [natRealizer, builtin_find c hmem, natPrims63, hns', hf0]
+      simp only [natRealizer, builtin_find c hmem, natPrimsS, hns', hf0]
       rfl
-    · intro vs ts r hvl _ hfr
-      simp only [f, Option.bind_eq_some_iff] at hfr
-      obtain ⟨r0, hr0, hb⟩ := hfr
-      split at hb
-      · rename_i hbd
-        cases hb
-        obtain ⟨hnats, hres⟩ := hshape vs _ hr0
-        refine ⟨readback Γ.F r, ?_, V_readback_res henv hg.decidable (hg.resC c _ hh hd) hres hbd⟩
-        simp [f, decode_nats hvl hnats, hr0, hbd]
-      · cases hb
+    · intro vs ts r hvl _ hr0
+      obtain ⟨hnats, hres⟩ := hshape vs _ hr0
+      refine ⟨readback Γ.F r, ?_, V_readback_res henv hg.decidable (hg.resC c _ hh hd) hres⟩
+      simp [decode_nats hvl hnats, hr0]
 
 /-- `GlobalsEnvX` without extern constructors. -/
 abbrev GlobalsEnv (Γ : Ctx) := GlobalsEnvX Γ noX

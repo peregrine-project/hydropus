@@ -26,15 +26,18 @@ def cases (tmp : String) : List (List Case) := [
   [⟨["llvm", dir ++ "Sort.lean", "--entry", "third"] ++ ll, 0, "passB.main"⟩],
   -- the warnings about the theorem: its checks were not all run, or one is false
   [⟨["exe", dir ++ "Sort.lean", "--entry", "third", "-o", tmp ++ "/warned"] ++ ll, 0, "`prepCheckD`) was not run (`#hydropus validate`"⟩,
-   ⟨["mlir", dir ++ "Features.lean", "--entry", "Features.mutualFunctions", "-o", tmp ++ "/even.mlir"], 0, "does not apply to this program: frontChecksCB"⟩],
+   ⟨["mlir", dir ++ "Features.lean", "--entry", "Features.quotients", "-o", tmp ++ "/quot.mlir"], 0, "does not apply to this program: frontChecksCB"⟩],
   [⟨["erase", dir ++ "Sort.lean", "--entry", "third", "-o", tmp ++ "/third.ast"], 0, ""⟩,
    -- the file defines `Nat.ble`, which the route from λ□ takes for an operation of the run-time system
    ⟨["run", tmp ++ "/third.ast"] ++ ll, 1, "axNoBodyB"⟩,
    ⟨["eval", tmp ++ "/third.ast"], 0, "30"⟩],
   -- programs of Rocq, erased by Peregrine's plugin
-  [⟨["run", dir ++ "MutEven.ast"] ++ ll, 4, "not a number: an object of the constructor"⟩, ⟨["eval", dir ++ "MutEven.ast"], 0, ""⟩,
-   ⟨["validate", dir ++ "MutEven.ast"], 0, "lbox_veir_correct"⟩],
-  [⟨["run", dir ++ "NestSum.ast"] ++ ll, 0, ""⟩, ⟨["eval", dir ++ "NestSum.ast"], 0, ""⟩],
+  [⟨["run", dir ++ "MutEven.ast"] ++ ll, 1, "not a number: "⟩, ⟨["eval", dir ++ "MutEven.ast"], 0, ""⟩,
+   ⟨["validate", dir ++ "MutEven.ast"], 1, "says nothing about this program"⟩,
+   ⟨["run", dir ++ "MutEven.ast", "--result", "bool", "-v"] ++ ll, 0, "lbox_route=counts"⟩,
+   ⟨["validate", dir ++ "MutEven.ast", "--result", "bool"], 0, "Hydropus.file_correct"⟩],
+  [⟨["run", dir ++ "NestSum.ast", "-v"] ++ ll, 0, "lbox_route=counts"⟩, ⟨["eval", dir ++ "NestSum.ast"], 0, ""⟩,
+   ⟨["validate", dir ++ "NestSum.ast"], 0, "Hydropus.file_correct"⟩],
   -- λpure files of Peregrine (`LPureTest.lean` has their values)
   [⟨["run", dir ++ "lpure/Nat.sexp", "--result", "unary"] ++ ll, 0, "3"⟩,
    ⟨["run", dir ++ "lpure/Closure.sexp", "--result", "unary"] ++ ll, 0, "5"⟩,
@@ -43,27 +46,33 @@ def cases (tmp : String) : List (List Case) := [
    ⟨["run", dir ++ "lpure/Fun.sexp", "--result", "12"] ++ ll, 0, "145"⟩],
   [⟨["eval", dir ++ "lpure/IntPrim2.sexp"], 0, "2286"⟩, ⟨["eval", dir ++ "lpure/Nat.sexp"], 4, "not a number"⟩,
    ⟨["ast", "pure", dir ++ "lpure/Nat.sexp"], 0, "passB.main"⟩, ⟨["ast", "box", dir ++ "lpure/Nat.sexp"], 2, "no way back"⟩,
-   ⟨["validate", dir ++ "lpure/IntPrim2.sexp"], 0, "pure_file_correct"⟩,
+   ⟨["validate", dir ++ "lpure/IntPrim2.sexp"], 0, "Hydropus.file_correct"⟩,
    ⟨["run", dir ++ "lpure/Nat.sexp", "--result", "x"], 2, "--result x"⟩],
   [⟨["eval", dir ++ "Sort.lean", "--entry", "third"], 0, "30"⟩],
   [⟨["ast", "box", dir ++ "Sort.lean", "--entry", "third"], 0, "Untyped"⟩],
   [⟨["ast", "pure", dir ++ "Sort.lean", "--entry", "third"], 0, "passB.main"⟩],
-  [⟨["validate", dir ++ "Sort.lean", "--entry", "third"], 0, "prep_value"⟩,
+  [⟨["validate", dir ++ "Sort.lean", "--entry", "third"], 0, "Hydropus.kernel_correct: value"⟩,
    ⟨["run", dir ++ "Sort.lean", "--entry", "third", "--checked", "--env-fuel", "5000", "-v"] ++ ll, 0, "premises=hold"⟩],
   [⟨["run", dir ++ "Sort.lean", "--entry", "thirdD"] ++ ll, 0, "30"⟩,
-   ⟨["run", dir ++ "Sort.lean", "--entry", "thirdD", "--config", "{ panicAsDefault := false }"], 1, "string literal"⟩],
+   ⟨["run", dir ++ "Sort.lean", "--entry", "thirdD", "--config", "{ panicAsDefault := false }"], 0, "30"⟩],
   -- a result that is no number: a constructor `true`, and a unary number that is not asked for
-  [⟨["run", dir ++ "lpure/OddEven.sexp"] ++ ll, 4, "not a number"⟩, ⟨["run", dir ++ "lpure/OddEven.sexp", "--result", "unary"] ++ ll, 1, "not a number in unary"⟩,
-   ⟨["run", dir ++ "lpure/Nat.sexp"] ++ ll, 4, "in unary"⟩],
+  [⟨["run", dir ++ "lpure/OddEven.sexp"] ++ ll, 1, "not a number"⟩, ⟨["validate", dir ++ "lpure/OddEven.sexp"], 1, "not a number"⟩, ⟨["run", dir ++ "lpure/OddEven.sexp", "--result", "unary"] ++ ll, 1, "not a number in unary"⟩,
+   ⟨["run", dir ++ "lpure/Nat.sexp"] ++ ll, 1, "in unary"⟩],
   [⟨["run", dir ++ "Sort.lean", "--entry", "thirdD", "--front", "compiler"] ++ ll, 0, "30"⟩],
   [⟨["run", dir ++ "Sort.lean", "--entry", "third", "--config", "{ optimize := false, translator := .builtin }"], 0, "30"⟩],
-  [⟨["run", dir ++ "Sort.lean", "--entry", "sort"], 1, "List Nat"⟩, ⟨["run", dir ++ "Sort.lean"], 1, "no definition `main`"⟩],
+  [⟨["run", dir ++ "Sort.lean", "--entry", "sort"], 1, "import Hydropus.Entry.Val"⟩, ⟨["run", dir ++ "Sort.lean"], 1, "no definition `main`"⟩],
   -- a module that Lake has built, and the λ□ program beside the result
   [⟨["eval", "LeanToLambdaBox.Erasure.Pure", "--entry", "Erasure.macroInlineFuel"], 0, "65536"⟩,
    ⟨["eval", "No.Such.Module"], 2, "lake build No.Such.Module"⟩],
   [⟨["eval", dir ++ "Sort.lean", "--entry", "third", "--keep-ast", tmp ++ "/keep.ast"], 0, "30"⟩,
    ⟨["eval", tmp ++ "/keep.ast"], 0, "30"⟩],
   [⟨["run", dir ++ "Sort.lean", "--entry", "third", "--config", "{ optimise := false }"], 2, "optimise"⟩],
+  -- the list of passes, a pass that is left out, and a name that is no pass
+  [⟨["--passes"], 0, "specialise"⟩, ⟨["run", dir ++ "Sort.lean", "--entry", "third", "--without", "specialise", "--without", "sink"] ++ ll, 0, "30"⟩,
+   ⟨["run", dir ++ "Sort.lean", "--entry", "third", "--without", "nonsense"], 2, "there is no pass `nonsense`"⟩],
+  -- the passes on λ□ have names as the others
+  [⟨["--passes"], 0, "oneField"⟩, ⟨["run", dir ++ "Sort.lean", "--entry", "third", "-v"] ++ ll, 0, "oneField"⟩,
+   ⟨["run", dir ++ "Sort.lean", "--entry", "third", "--without", "oneField"] ++ ll, 0, "30"⟩],
   [⟨["run", "p.v"], 2, "peregrine erase"⟩, ⟨["frob", "p.ast"], 2, "unknown command"⟩, ⟨["--help"], 0, "Exit codes"⟩]]
 
 def check (c : Case) : IO (Bool × String) := do

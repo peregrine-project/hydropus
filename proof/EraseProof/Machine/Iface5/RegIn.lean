@@ -1182,7 +1182,7 @@ lemmas of this file give its step for every arm but `visitCases`. Counterpart:
 `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`). -/
 def RegScopeAllN (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo)
     (fuel : Nat) : Prop :=
-  ∀ S', ScopeOK view cfg decls S' → ∀ e : Lean.Expr, (∀ d, nameOccurs d e = true → S' d) →
+  ∀ S', Trav.M.ScopeOK view cfg decls S' → ∀ e : Lean.Expr, (∀ d, nameOccurs d e = true → S' d) →
     RegIn ⟨decls, view⟩ (fun tc => tc.config = cfg) (fun d => S' d ∨ NatRegX d)
       (visitExpr (m := PureM) fuel e)
 
@@ -1208,7 +1208,7 @@ theorem mutualSpecN_of_regScopeAll (hG : CoreEnvM E B P decls view cfg) (hdc : D
     (hx : ¬ NatRegX c ∨ (preDef? view cfg ci = none ∧
       (ci.value? (allowOpaque := true) = none ∨ axiomatized view cfg ci = true)))
     (hR : RegScopeAllN view cfg decls fuel)
-    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', ScopeOK view cfg decls S' →
+    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', Trav.M.ScopeOK view cfg decls S' →
       (∀ d, nameOccurs d p = true → d = c ∨ S' d) →
       RegScopeN E B view cfg decls (fun tc => FixBound tc c ∧ tc.config = cfg) fuel p
         (fun d => S' d ∨ NatRegX d)) :

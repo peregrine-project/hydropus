@@ -44,7 +44,7 @@ theorem satUB_pushB {a : LBTerm} (ha : satU a = true) :
     simp only [satUB, PG.pushB, Bool.and_eq_true] at h ⊢
     refine ⟨?_, satUB_pushB ha bs h.2⟩
     simp only [satU, Bool.and_eq_true]
-    exact ⟨satHU_of_satU _ h.1, by rw [satU_lbLift]; exact ha⟩
+    exact ⟨satSU_of_satU _ h.1, by rw [satU_lbLift]; exact ha⟩
 
 theorem wfixB_pushB {a : LBTerm} (ha : G0.wfix a = true) :
     ∀ bs : List (List BinderName × LBTerm), G0.wfixB bs = true → G0.wfixB (PG.pushB a bs) = true
@@ -57,35 +57,35 @@ theorem wfixB_pushB {a : LBTerm} (ha : G0.wfix a = true) :
 
 /-! ## `floatApp` -/
 
-theorem satU_floatApp {f a : LBTerm} (hf : satHU f = true) (ha : satU a = true) :
+theorem satU_floatApp {f a : LBTerm} (hf : satSU 1 f = true) (ha : satU a = true) :
     satU (PG.floatApp f a) = true := by
   unfold PG.floatApp
   split
   · rename_i na b g
-    simp only [satHU, Bool.and_eq_true] at hf
+    simp only [satSU, Bool.and_eq_true] at hf
     simp only [satU, Bool.and_eq_true]
-    exact ⟨hf.1, satHU_of_satU _ hf.2, by rw [satU_lbLift]; exact ha⟩
+    exact ⟨hf.1, satSU_of_satU _ hf.2, by rw [satU_lbLift]; exact ha⟩
   · split
-    · simp only [satHU, Bool.and_eq_true] at hf
+    · simp only [satSU, Bool.and_eq_true] at hf
       simp only [satU, Bool.and_eq_true]
       exact ⟨hf.1, satUB_pushB ha _ hf.2⟩
     · simp only [satU, Bool.and_eq_true]; exact ⟨hf, ha⟩
   · simp only [satU, Bool.and_eq_true]; exact ⟨hf, ha⟩
 
-theorem satHU_floatApp {f a : LBTerm} (hf : satHU f = true) (ha : satU a = true) :
-    satHU (PG.floatApp f a) = true := by
+theorem satSU_floatApp {k : Nat} {f a : LBTerm} (hf : satSU (k + 1) f = true) (ha : satU a = true) :
+    satSU k (PG.floatApp f a) = true := by
   unfold PG.floatApp
   split
   · rename_i na b g
-    simp only [satHU, Bool.and_eq_true] at hf
-    simp only [satHU, satU, Bool.and_eq_true]
-    exact ⟨hf.1, satHU_of_satU _ hf.2, by rw [satU_lbLift]; exact ha⟩
+    simp only [satSU, Bool.and_eq_true] at hf
+    simp only [satSU, satU, Bool.and_eq_true]
+    exact ⟨hf.1, satSU_of_satU _ hf.2, by rw [satU_lbLift]; exact ha⟩
   · split
-    · simp only [satHU, Bool.and_eq_true] at hf
-      simp only [satHU, Bool.and_eq_true]
+    · simp only [satSU, Bool.and_eq_true] at hf
+      simp only [satSU, Bool.and_eq_true]
       exact ⟨hf.1, satUB_pushB ha _ hf.2⟩
-    · exact satHU_app hf ha
-  · exact satHU_app hf ha
+    · exact satSU_app hf ha
+  · exact satSU_app hf ha
 
 theorem wfix_floatApp {f a : LBTerm} (hf : G0.wfix f = true) (ha : G0.wfix a = true) :
     G0.wfix (PG.floatApp f a) = true := by
@@ -161,36 +161,26 @@ theorem alT_satU : ∀ t : LBTerm, satU t = true → satU (PG.alT t) = true
   | .app f a, h => by
     simp only [satU, Bool.and_eq_true] at h
     simp only [PG.alT]
-    exact satU_floatApp (alT_satHU f h.1) (alT_satU a h.2)
+    exact satU_floatApp (alT_satSU f h.1) (alT_satU a h.2)
   | .construct _ _ as, h => by simp only [satU, PG.alT] at h ⊢; exact alL_satU as h
   | .case _ d bs, h => by
     simp only [satU, PG.alT, Bool.and_eq_true] at h ⊢; exact ⟨alT_satU d h.1, alB_satU bs h.2⟩
   | .proj _ d, h => by simp only [satU, PG.alT] at h ⊢; exact alT_satU d h
   | .fix ds _, h => by simp only [satU, PG.alT] at h ⊢; exact alD_satU ds h
-theorem alT_satHU : ∀ t : LBTerm, satHU t = true → satHU (PG.alT t) = true
-  | .box, h | .bvar _, h | .fvar _, h | .prim _, h | .const _, h => h
-  | .lambda _ b, h => by simp only [satHU, PG.alT] at h ⊢; exact alT_satU b h
-  | .letIn _ b c, h => by
-    simp only [satHU, PG.alT, Bool.and_eq_true] at h ⊢; exact ⟨alT_satU b h.1, alT_satU c h.2⟩
-  | .app f a, h => by
-    by_cases hc : ∃ c, f = .const c
-    · obtain ⟨c, hfc⟩ := hc
-      have h' : satHU (.app (.const c) a) = true := by rw [← hfc]; exact h
-      simp only [satHU, Bool.and_eq_true] at h'
-      have e : PG.alT (.app f a) = .app (.const c) (PG.alT a) := by
-        rw [hfc]; simp only [PG.alT, PG.floatApp]
-      rw [e]
-      simp only [satHU, Bool.and_eq_true]
-      exact ⟨h'.1, alT_satU a h'.2⟩
-    · have hf' : ∀ c, f ≠ .const c := fun c e => hc ⟨c, e⟩
-      rw [satHU_app_ne hf', Bool.and_eq_true] at h
-      simp only [PG.alT]
-      exact satHU_floatApp (alT_satHU f h.1) (alT_satU a h.2)
-  | .construct _ _ as, h => by simp only [satHU, PG.alT] at h ⊢; exact alL_satU as h
-  | .case _ d bs, h => by
-    simp only [satHU, PG.alT, Bool.and_eq_true] at h ⊢; exact ⟨alT_satU d h.1, alB_satU bs h.2⟩
-  | .proj _ d, h => by simp only [satHU, PG.alT] at h ⊢; exact alT_satU d h
-  | .fix ds _, h => by simp only [satHU, PG.alT] at h ⊢; exact alD_satU ds h
+theorem alT_satSU : ∀ (t : LBTerm) {k : Nat}, satSU k t = true → satSU k (PG.alT t) = true
+  | .box, _, h | .bvar _, _, h | .fvar _, _, h | .prim _, _, h | .const _, _, h => h
+  | .lambda _ b, _, h => by simp only [satSU, PG.alT] at h ⊢; exact alT_satU b h
+  | .letIn _ b c, _, h => by
+    simp only [satSU, PG.alT, Bool.and_eq_true] at h ⊢; exact ⟨alT_satU b h.1, alT_satU c h.2⟩
+  | .app f a, _, h => by
+    simp only [satSU, Bool.and_eq_true] at h
+    simp only [PG.alT]
+    exact satSU_floatApp (alT_satSU f h.1) (alT_satU a h.2)
+  | .construct _ _ as, _, h => by simp only [satSU, PG.alT] at h ⊢; exact alL_satU as h
+  | .case _ d bs, _, h => by
+    simp only [satSU, PG.alT, Bool.and_eq_true] at h ⊢; exact ⟨alT_satU d h.1, alB_satU bs h.2⟩
+  | .proj _ d, _, h => by simp only [satSU, PG.alT] at h ⊢; exact alT_satU d h
+  | .fix ds _, _, h => by simp only [satSU, PG.alT] at h ⊢; exact alD_satU ds h
 theorem alL_satU : ∀ as : List LBTerm, satUL as = true → satUL (PG.alL as) = true
   | [], _ => rfl
   | a :: as, h => by

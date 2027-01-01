@@ -68,7 +68,8 @@ theorem ev_fnW_leaf (hzf : Final ρW zv) :
     Ev ρW (.app (fnW zv sv) (.construct iidW 0 List.nil)) zv := by
   refine LBEval.beta (.atom rfl) ev_leaf ?_
   refine LBEval.iota (args := List.nil) rfl ev_leaf rfl rfl rfl rfl ?_
-  convert (show LBEval ρW.fl ρW.lenv zv zv from hzf.1) using 1
+  show Ev ρW _ _
+  convert hzf.1 using 1
   simp [iotaRed, substl, csubst_cl hz]
 
 theorem ev_fnW_node {g r : LBTerm} (hgf : Final ρW g) (hgc : closedn 0 g = true)
@@ -76,7 +77,8 @@ theorem ev_fnW_node {g r : LBTerm} (hgf : Final ρW g) (hgc : closedn 0 g = true
     Ev ρW (.app (fnW zv sv) (.app (.construct iidW 1 List.nil) g)) r := by
   refine LBEval.beta (.atom rfl) (ev_node hgf.1) ?_
   refine LBEval.iota (args := g :: List.nil) rfl (ev_node hgf.1) rfl rfl rfl rfl ?_
-  convert (show LBEval ρW.fl ρW.lenv _ r from h) using 1
+  show Ev ρW _ _
+  convert h using 1
   simp [iotaRed, substl, csubst, csubst_cl hs, csubst_cl (closed_fixW hz hs), ihW, csubst_cl hgc]
 
 theorem closed_ihW {g : LBTerm} (hgc : closedn 0 g = true) : closedn 0 (ihW zv sv g) = true := by

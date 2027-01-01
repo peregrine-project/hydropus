@@ -19,7 +19,7 @@ code a `pap` of one of the operations `goodW` by the same partial application of
 declaration (`wrapper g`, named `wname g`), and adds the wrappers. On these operations
 (`good6`, with a `Nat` result, and `boolOps`) the two builtin tables agree on numbers. The other operations of
 `natOps` are excluded by the check `codeOK`: `Nat.pred`, `Nat.succ` and the fixed-width ones.
-The wrapper of an operation of `unOps` has one parameter (`war`), the others have two.
+The wrapper of an operation has as many parameters as its entry in `natOps` has arguments (`war`).
 
 Values are translated by `tv`, which renames `pap g` to `pap (rn g)`, wraps the bodies of join points
 and changes nothing else. The wrapper costs fuel, so the correspondence is a refinement with existential fuel
@@ -33,16 +33,14 @@ open Lean Lean.Compiler.LCNF
 /-! ## The translation of programs -/
 
 /-- The operations of `natOps` with a `Nat` result whose builtin the runtime
-specification covers. -/
+specification covers. The kernels are read from the emitter's table (`PureVeir.natKernels`). -/
 def good6 : List Name :=
   [``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.shiftRight, ``Nat.pow,
-   ``Nat.shiftLeft, ``Nat.gcd, ``Nat.log2, ``Nat.land, ``Nat.lor, ``Nat.xor]
+   ``Nat.shiftLeft, ``Nat.gcd, ``Nat.log2, ``Nat.land, ``Nat.lor, ``Nat.xor] ++
+  PureVeir.natKernels.map (·.name)
 
-/-- The operations of `good6` with one argument. -/
-def unOps : List Name := [``Nat.log2]
-
-/-- The number of arguments of an operation with a wrapper. -/
-def war (g : Name) : Nat := if unOps.contains g then 1 else 2
+/-- The number of arguments of an operation with a wrapper: the arity of its entry in `natOps`. -/
+def war (g : Name) : Nat := ((AsmNat.natOps.find? fun op => op.name == g).map (·.ar)).getD 0
 
 /-- The operations of `natOps` with a `Bool` or `Decidable` result whose builtin the runtime
 specification covers: the builtin returns the scalar `0`/`1`. The three comparisons with a `Decidable`
@@ -131,13 +129,19 @@ def wx0 : FVarId := ⟨`passB.natw.x0⟩
 def wx1 : FVarId := ⟨`passB.natw.x1⟩
 def wx2 : FVarId := ⟨`passB.natw.x2⟩
 
-/-- The parameters of the wrapper of `g`: `war g` of them. -/
-def wparams (g : Name) : List FVarId := if unOps.contains g then [wx0] else [wx0, wx1]
+/-- The `i`-th parameter of a wrapper: `x0`, `x1`, `a.2`, `a.3`, … (`x2` is the result). -/
+def wpar : Nat → FVarId
+  | 0 => wx0
+  | 1 => wx1
+  | i + 2 => ⟨.num `passB.natw.a (i + 2)⟩
 
-/-- The body of the wrapper of `g`. -/
+/-- The parameters of the wrapper of `g`: `war g` of them. -/
+def wparams (g : Name) : List FVarId := (List.range (war g)).map wpar
+
+/-- The body of the wrapper of `g`: the call of `g` on all the parameters. -/
 def wrapBody (g : Name) : Code .impure :=
   .let { fvarId := wx2, binderName := `x, type := LcnfProof.PassB.tobjTy,
-         value := .fap g (if unOps.contains g then #[.fvar wx0] else #[.fvar wx0, .fvar wx1]) }
+         value := .fap g (LcnfProof.PassB.args (wparams g)) }
     (.return wx2)
 
 def wx3 : FVarId := ⟨`passB.natw.x3⟩
@@ -156,13 +160,13 @@ def boolAlt (b : Bool) (x : FVarId) : Alt .impure :=
       (.return x))
 
 /-- The body of the wrapper of a `Bool` operation `g`: the builtin's `UInt8` result `0`/`1`
-returned as an object: `let x2 : UInt8 := fap g [x0, x1]; cases x2 [false → 0, true → 1]`. -/
+returned as an object: `let x2 : UInt8 := fap g [x0, x1, …]; cases x2 [false → 0, true → 1]`. -/
 def wrapBodyB (g : Name) : Code .impure :=
   .let { fvarId := wx2, binderName := `x, type := .const `UInt8 [],
-         value := .fap g #[.fvar wx0, .fvar wx1] }
+         value := .fap g (LcnfProof.PassB.args (wparams g)) }
     (.cases ⟨`UInt8, LcnfProof.PassB.tobjTy, wx2, #[boolAlt false wx3, boolAlt true wx4]⟩)
 
-/-- The wrapper declaration `w` of `g` (`w` is `wname g`): `w x0 x1 := let x2 := fap g [x0, x1]; return x2`
+/-- The wrapper declaration `w` of `g` (`w` is `wname g`): `w x0 x1 … := let x2 := fap g [x0, x1, …]; return x2`
 for an operation with a `Nat` result, `wrapBodyB g` for one with a `Bool` result. Pass B applies a
 wrapper only for a partial application; a saturated application is a direct call of `g`. -/
 def wrapper (g : Name) : Decl .impure :=

@@ -1,4 +1,4 @@
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptGen
 import Middle.ComposeK.PrimBits.Prog
 
 /-! # The environment of `bitsMain`: the literals after 3 steps and 1 step of five items

@@ -426,7 +426,7 @@ def BA : Binds ζA := (Binds.wk BN).set ``InstanceSrc.add (.const .here)
 theorem wfA : EnvWF EA := .snoc wfN (.def aValM_typed.regular aValM_typed)
 
 theorem henvA : ProgEnv PAN ζA EA BA :=
-  ProgEnv.defn (v := add_def) henvN (by decide) (by decide) rfl rfl tr_aTy tr_aVal
+  ProgEnv.defn1 (v := add_def) henvN (by decide) (by decide) rfl rfl tr_aTy tr_aVal
 
 theorem hnA : (EA.get ηNA).block = nBlock := by
   simp! [EA, EN, Env.get, Entry.block]
@@ -515,7 +515,7 @@ theorem outAN_eq : passBOut (lenvOf rAN.1) (tbOf rAN.1) = .ok outAN := by
 theorem add_correct_full :
     ∃ n w, Impure.evalDecl (progOfDecls outAN.decls) n mainName = .ok w ∧
       FOPure (lenvOf rAN.1) (foErase (evalEnvOf (viewOf PAN) cfg PAN) (natE 3) List.nil) w :=
-  lean_pure_correct_fo henvA wfA hviewAN (hpre_of nopreAN) tr_eA ⟨_, tEA_typed⟩ fragAN hrunAN
+  lean_pure_correct_fo henvA wfA hviewAN ((hpre_of nopreAN (by decide)).toB henvA) tr_eA ⟨_, tEA_typed⟩ fragAN hrunAN
     hevA foAN hpAN outAN_eq
 
 theorem foErase_AN :

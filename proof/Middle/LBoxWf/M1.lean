@@ -109,43 +109,33 @@ theorem recT_satU (hL : RecOK L) : ∀ t : LBTerm, satU t = true → satU (PG.re
   | .letIn _ b c, h => by
     simp only [satU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satU hL b h.1, recT_satU hL c h.2⟩
   | .app f a, h => by
-    simp only [satU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satHU hL f h.1, recT_satU hL a h.2⟩
+    simp only [satU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satSU hL f h.1, recT_satU hL a h.2⟩
   | .construct _ _ as, h => by
     simp only [satU, PG.recT] at h ⊢; exact recL_satU hL as h
   | .case _ d bs, h => by
     simp only [satU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satU hL d h.1, recB_satU hL bs h.2⟩
   | .proj _ d, h => by simp only [satU, PG.recT] at h ⊢; exact recT_satU hL d h
   | .fix ds _, h => by simp only [satU, PG.recT] at h ⊢; exact recD_satU hL ds h
-theorem recT_satHU (hL : RecOK L) : ∀ t : LBTerm, satHU t = true → satHU (PG.recT L t) = true
-  | .box, h | .bvar _, h | .fvar _, h | .prim _, h => h
-  | .const k, h => by
+theorem recT_satSU (hL : RecOK L) : ∀ (t : LBTerm) {n : Nat}, satSU n t = true →
+    satSU n (PG.recT L t) = true
+  | .box, _, h | .bvar _, _, h | .fvar _, _, h | .prim _, _, h => h
+  | .const k, _, h => by
     simp only [PG.recT]
     split
-    · rename_i b e; exact satHU_of_satU _ (hL k b e).2
+    · rename_i b e; exact satSU_of_satU _ (hL k b e).2
     · exact h
-  | .lambda _ b, h => by
-    simp only [satHU, PG.recT] at h ⊢; exact recT_satU hL b h
-  | .letIn _ b c, h => by
-    simp only [satHU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satU hL b h.1, recT_satU hL c h.2⟩
-  | .app f a, h => by
-    by_cases hf : ∃ c, f = .const c
-    · obtain ⟨c, rfl⟩ := hf
-      simp only [PG.recT]
-      split
-      · rename_i b e
-        simp only [satHU, Bool.and_eq_true] at h
-        exact satHU_app (satHU_of_satU _ (hL c b e).2) (recT_satU hL a h.2)
-      · simp only [satHU, Bool.and_eq_true] at h ⊢; exact ⟨h.1, recT_satU hL a h.2⟩
-    · have hf' : ∀ c, f ≠ .const c := fun c e => hf ⟨c, e⟩
-      rw [satHU_app_ne hf', Bool.and_eq_true] at h
-      simp only [PG.recT]
-      exact satHU_app (recT_satHU hL f h.1) (recT_satU hL a h.2)
-  | .construct _ _ as, h => by
-    simp only [satHU, PG.recT] at h ⊢; exact recL_satU hL as h
-  | .case _ d bs, h => by
-    simp only [satHU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satU hL d h.1, recB_satU hL bs h.2⟩
-  | .proj _ d, h => by simp only [satHU, PG.recT] at h ⊢; exact recT_satU hL d h
-  | .fix ds _, h => by simp only [satHU, PG.recT] at h ⊢; exact recD_satU hL ds h
+  | .lambda _ b, _, h => by
+    simp only [satSU, PG.recT] at h ⊢; exact recT_satU hL b h
+  | .letIn _ b c, _, h => by
+    simp only [satSU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satU hL b h.1, recT_satU hL c h.2⟩
+  | .app f a, _, h => by
+    simp only [satSU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satSU hL f h.1, recT_satU hL a h.2⟩
+  | .construct _ _ as, _, h => by
+    simp only [satSU, PG.recT] at h ⊢; exact recL_satU hL as h
+  | .case _ d bs, _, h => by
+    simp only [satSU, PG.recT, Bool.and_eq_true] at h ⊢; exact ⟨recT_satU hL d h.1, recB_satU hL bs h.2⟩
+  | .proj _ d, _, h => by simp only [satSU, PG.recT] at h ⊢; exact recT_satU hL d h
+  | .fix ds _, _, h => by simp only [satSU, PG.recT] at h ⊢; exact recD_satU hL ds h
 theorem recL_satU (hL : RecOK L) : ∀ as : List LBTerm, satUL as = true → satUL (PG.recL L as) = true
   | [], _ => rfl
   | a :: as, h => by

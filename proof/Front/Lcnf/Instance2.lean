@@ -720,7 +720,7 @@ run_meta do
       throwError "the translation differs from lenv0, main0"
   | _ => throwError "the translation fails"
 
-theorem envCheck0 : (noAxioms lenv0 && IRSem.LBox.envCheck lenv0 main0) = true := by
+theorem envCheck0 : noAxCheck lenv0 main0 = true := by
   decide +kernel
 
 theorem inputCheck0 : LcnfProof.PassB.inputCheck lenv0 main0 = true := by decide +kernel

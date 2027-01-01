@@ -29,10 +29,10 @@ namespace EraseProof.Machine
 
 /-- A constant's λ□ body erases its Lean value: none for declarations without value and for
 remapped externs; for a definition erased through its compiled pre-definition `pre`
-(the partial function `recPre?` of the evaluation environment), the λ□ fixpoint of one definition named after it, recursive-argument index 0,
-whose body abstracts the fix variable `x` from an erasure of `pre` in which `x` is a fix-variable
-local (`MLDecl.vfix`) standing for the constant's translation at its own level parameters, `pre`
-translating at them, closed and without free variables (`visitMutual`,
+(the partial function `recPre?` of the evaluation environment), the λ□ fixpoint of its block `ms` (`FixBlock`), with one
+definition for each member, recursive-argument index 0, whose body abstracts the fix variables of the block from an erasure of
+the member's pre-definition, in which the fix variable of a member is a local (`MLDecl.vfix`) standing for the member's
+translation at the block's level parameters, closed and without free variables (`visitMutual`,
 `LeanToLambdaBox/Erasure.lean:1269`); an erasure of the value otherwise. Reference:
 MetaRocq's `erases_constant_body` (`MR E/Extract.v:264`). -/
 def ErasesDeclMR {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv)
@@ -42,14 +42,33 @@ def ErasesDeclMR {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ :
   | some v => (σ.axiomatized ci = true ∧ cb.cst_body = none) ∨
     (σ.axiomatized ci = false ∧ σ.recPre? ci = none ∧ ∃ b', cb.cst_body = some b' ∧
       ErasesMR E B ci.levelParams σ .nil List.nil v b') ∨
-    (σ.axiomatized ci = false ∧ ∃ (pre : Lean.Expr) (x : FVarId) (b : LBTerm)
-      (t : Metalean.Expr ζ ci.levelParams.length 0), σ.recPre? ci = some pre ∧
-      cb.cst_body = some (.fix [⟨fixDefName ci.name, toBvar x 0 b, 0⟩] 0) ∧
-      ConstAt ci.name (ci.levelParams.map .param) pre ∧
-      (∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil List.nil pre p) ∧
-      TrM E B ci.levelParams .nil List.nil (.const ci.name (ci.levelParams.map .param)) t ∧
-      ErasesMR E B ci.levelParams σ .nil ([(some x, .vfix t)] : MLCtx ζ ci.levelParams.length 0) pre b ∧
-      closedn 1 (toBvar x 0 b) = true ∧ ∀ y, hasFVar y (toBvar x 0 b) = false)
+    (σ.axiomatized ci = false ∧ ∃ (pre : Lean.Expr) (ms : List (FixMember ζ ci.levelParams.length)) (i : Nat)
+      (m : FixMember ζ ci.levelParams.length), σ.recPre? ci = some pre ∧
+      cb.cst_body = some (.fix (fixDefs ms) i) ∧
+      FixBlock E B ci.levelParams σ ci.levelParams (ci.levelParams.map .param) ms ∧
+      ms[i]? = some m ∧ m.name = ci.name ∧
+      (∀ m' ∈ ms, ErasesMR E B ci.levelParams σ .nil (fixCtx ms) m'.pre m'.b) ∧
+      closedn 0 (.fix (fixDefs ms) i) = true ∧ ∀ y, hasFVar y (.fix (fixDefs ms) i) = false)
+
+/-- The fixpoint of `ErasesDeclMR` for a definition that is alone in its block. -/
+theorem erasesDeclMR_fix1 {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {σ : EvalEnv} {ci : ConstantInfo}
+    {cb : ConstantBody} {pre : Lean.Expr} {x : FVarId} {b : LBTerm} {t : Metalean.Expr ζ ci.levelParams.length 0}
+    (hci : findDecl σ.decls ci.name = some ci) (hp : σ.recPre? ci = some pre)
+    (hbd : cb.cst_body = some (.fix [⟨fixDefName ci.name, toBvar x 0 b, 0⟩] 0))
+    (hca : ConstAt ci.name (ci.levelParams.map .param) pre)
+    (htr : ∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil List.nil pre p)
+    (ht : TrM E B ci.levelParams .nil List.nil (.const ci.name (ci.levelParams.map .param)) t)
+    (hb : ErasesMR E B ci.levelParams σ .nil ([(some x, .vfix t)] : MLCtx ζ ci.levelParams.length 0) pre b)
+    (hcl : closedn 1 (toBvar x 0 b) = true) (hfv : ∀ y, hasFVar y (toBvar x 0 b) = false) :
+    ∃ (pre : Lean.Expr) (ms : List (FixMember ζ ci.levelParams.length)) (i : Nat)
+      (m : FixMember ζ ci.levelParams.length), σ.recPre? ci = some pre ∧
+      cb.cst_body = some (.fix (fixDefs ms) i) ∧
+      FixBlock E B ci.levelParams σ ci.levelParams (ci.levelParams.map .param) ms ∧
+      ms[i]? = some m ∧ m.name = ci.name ∧
+      (∀ m' ∈ ms, ErasesMR E B ci.levelParams σ .nil (fixCtx ms) m'.pre m'.b) ∧
+      closedn 0 (.fix (fixDefs ms) i) = true ∧ ∀ y, hasFVar y (.fix (fixDefs ms) i) = false :=
+  ⟨pre, [⟨ci.name, x, pre, t, b⟩], 0, _, hp, hbd, .single hci hp hca htr ht, rfl, rfl,
+    fun m hm => by cases List.mem_singleton.1 hm; exact hb, (fixDefs_single_closed hcl hfv).1, (fixDefs_single_closed hcl hfv).2⟩
 
 /-- The λ□ environment contains erasures of the erased term's dependencies, transitively, incl.
 the inductive blocks of its constructors, cases and projections. Reference:
@@ -104,8 +123,8 @@ theorem ErasesDeclMR.toM {ci : ConstantInfo} {cb : ConstantBody}
   split at h <;> rename_i heq <;> simp only [heq]
   · exact h
   · exact h.imp id (Or.imp (fun ⟨h1, h2, b', h3, h4⟩ => ⟨h1, h2, b', h3, h4.toM⟩)
-      (fun ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
-        ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, h7.toM, h8, h9⟩))
+      (fun ⟨h1, pre, ms, i, m, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
+        ⟨h1, pre, ms, i, m, h2, h3, h4, h5, h6, fun m' hm' => (h7 m' hm').toM, h8, h9⟩))
 
 /-- `ErasesDepsMR` is contained in `ErasesDepsM`. -/
 theorem ErasesDepsMR.toM {t : LBTerm} (h : ErasesDepsMR E B σ lenv t) : ErasesDepsM E B σ lenv t := by

@@ -303,7 +303,7 @@ abbrev ρF : RParams :=
 theorem gD : GEnvC ρF iidG 2 (fun c => (fun _ => 1) c + (fun _ => 0) c) := ⟨.of_bodyG rfl rfl⟩
 theorem gN : GEnvC ρF iidG2 2 (fun c => (fun _ => 0) c + c.val) := ⟨.of_bodyG rfl rfl⟩
 theorem gL : GEnvC ρF iidG3 2 (fun c => c.val + c.val) := ⟨.of_bodyG rfl rfl⟩
-theorem bEnvF : BEnv ρF := ⟨rfl, rfl⟩
+theorem bEnvF : BEnv ρF := ⟨rfl, rfl, rfl⟩
 
 def bD : GBlk ρF where
   ζ := Sigs.nil.snoc (.inductive bSig)

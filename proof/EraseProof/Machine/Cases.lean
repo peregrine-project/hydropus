@@ -94,8 +94,7 @@ theorem simM_kernelConst (H : MachineEnv E B lps σ lenv) (sr : SubjRedM E B lps
     obtain ⟨hm, hn⟩ := kernelOp?_spec hk
     have hR := rNatS_kernelOp op hm
     rw [hn] at hR
-    refine .axConst hax hR ?_
-    rcases kernelOps_ar op hm with h | h <;> omega
+    exact .axConst hax hR (kernelOps_ar op hm)
 
 /-- **Metadata** (`SrcEvalM.mdata`): transparent in the translation, the relation and the
 semantics (`erases_correct_mdata`). -/

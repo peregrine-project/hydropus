@@ -60,7 +60,7 @@ theorem LamOK.num {fb : Bool} {ρ : RParams} (h : LamOK fb ρ) : ∀ k, Ev ρ (l
   | k + 1 => h.c1 (h.num k)
 
 theorem LamOK.numF {fb : Bool} {ρ : RParams} (h : LamOK fb ρ) (k : Nat) : Final ρ (lbNum k) :=
-  ⟨h.num k, fun _ hw => Test.LBEval.deterministic hw (h.num k)⟩
+  ⟨h.num k, fun _ hw => NaturalModel.SetModel.Real.Ev.det hw (h.num k)⟩
 
 /-- **The environment with `Nat` only.** -/
 theorem lamOK_N : LamOK false ρN where

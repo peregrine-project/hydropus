@@ -19,11 +19,13 @@ namespace Middle.Prim
 /-- The entry of `op` with the equation as its check. -/
 def eqE (op : NatOp) : OpEntry := ⟨op, [], fun E _ B => OpEqAt E B op.name op, fun h _ => h⟩
 
-/-- The operations of the kernel that are not comparisons with a proof. -/
+/-- The operations of the kernel table that are not comparisons with a proof: the linked primitives
+`natOpsK`, of any arity, and the operations of Lean's kernel. -/
 def bitsOps : List NatOp :=
+  natOpsK ++
   [opXor, opLor, opLand, opLog2, opGcd, opMod, opShiftRight, opDiv, opPow, opShiftLeft, opMul, opSub, opBeq, opAdd, opBle]
 
-/-- The table with the three. -/
+/-- The table with the bitwise operations and the linked primitives. -/
 def bitsTable : List OpEntry := bitsOps.map eqE
 
 theorem tableOK_eqE : ∀ {l : List NatOp}, (∀ op ∈ l, kernelOp? op.name = some op) → TableOK (l.map eqE)
@@ -32,8 +34,8 @@ theorem tableOK_eqE : ∀ {l : List NatOp}, (∀ op ∈ l, kernelOp? op.name = s
 
 theorem bitsTable_ok : TableOK bitsTable := by
   refine tableOK_eqE fun op h => ?_
-  simp only [bitsOps, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  simp only [bitsOps, natOpsK, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 /-- Every operation of the kernel table is an entry of `bitsTable` or a comparison: no premise on the program. -/
 theorem covers_bitsTable {ζ : Sigs} {B : Binds ζ} : Covers B bitsTable := by

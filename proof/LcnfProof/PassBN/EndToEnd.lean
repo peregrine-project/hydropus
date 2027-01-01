@@ -68,53 +68,20 @@ theorem axNoBody_of_B {lenv : GlobalDeclarations} (h : axNoBodyB lenv = true) : 
 
 /-- The kind of result of an operation: `0` a number, `1` a `Bool`, `2` a `Decidable`. -/
 def kindOf (op : NatOp) : Nat :=
-  if op.name == ``Nat.beq || op.name == ``Nat.ble || op.name == ``Nat.blt then 1
-  else if op.name == ``Nat.decEq || op.name == ``Nat.decLt || op.name == ``Nat.decLe ||
-    uDecNames.contains op.name then 2
-  else 0
-
-theorem kind_uNat {n : Name} (hn : n ∈ uNatNames) :
-    (n == ``Nat.beq || n == ``Nat.ble || n == ``Nat.blt) = false ∧
-      (n == ``Nat.decEq || n == ``Nat.decLt || n == ``Nat.decLe || uDecNames.contains n) = false := by
-  revert n hn; decide
-
-theorem kind_uDec {n : Name} (hn : n ∈ uDecNames) :
-    (n == ``Nat.beq || n == ``Nat.ble || n == ``Nat.blt) = false ∧
-      (n == ``Nat.decEq || n == ``Nat.decLt || n == ``Nat.decLe || uDecNames.contains n) = true := by
-  revert n hn; decide
+  match op.k with
+  | .nat => 0
+  | .bool => 1
+  | .dec => 2
 
 theorem f_kind : ∀ op ∈ natOps, ∀ xs : List Nat, xs.length = op.ar →
     (kindOf op = 0 → ∃ n, op.f xs = .nat n) ∧ (kindOf op = 1 → ∃ b, op.f xs = .bool b) ∧
       (kindOf op = 2 → ∃ b, op.f xs = .dec b) := by
-  intro op hop xs hl
-  rcases natOps_mem hop with hop | hop
-  swap
-  · rcases uintOps_shape hop with ⟨n, g, rfl, hn⟩ | ⟨n, g, rfl, hn⟩ | ⟨n, g, rfl, hn⟩
-    · have hk : kindOf (opU2 n g) = 0 := by
-        simp only [kindOf, opU2_name, (kind_uNat hn).1, (kind_uNat hn).2]; rfl
-      refine ⟨fun _ => opU2_f n g xs, fun h => ?_, fun h => ?_⟩ <;> rw [hk] at h <;> cases h
-    · have hk : kindOf (opU1 n g) = 0 := by
-        simp only [kindOf, opU1_name, (kind_uNat hn).1, (kind_uNat hn).2]; rfl
-      refine ⟨fun _ => opU1_f n g xs, fun h => ?_, fun h => ?_⟩ <;> rw [hk] at h <;> cases h
-    · have hk : kindOf (opUD n g) = 2 := by
-        simp only [kindOf, opUD_name, (kind_uDec hn).1, (kind_uDec hn).2]; rfl
-      refine ⟨fun h => ?_, fun h => ?_, fun _ => opUD_f n g hl⟩ <;> rw [hk] at h <;> cases h
-  simp only [natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hop
-  rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-  · refine ⟨fun hk => ?_, fun hk => ?_, fun hk => ?_⟩ <;>
-    first
-    | (exact absurd hk (by decide))
-    | (rcases xs with _ | ⟨a, _ | ⟨b, _ | ⟨c, xs⟩⟩⟩ <;>
-       simp_all [opAdd, opSub, opMul, opDiv, opMod, opPow, opGcd, opLand, opLor, opXor,
-        opShiftLeft, opShiftRight, opPred, opSucc, opLog2, opBeq, opBle, opBlt, opDecEq, opDecLt,
-        opDecLe, op1, op2])
+  intro op _ xs hl
+  rcases op.kind_cases hl with ⟨hk, h⟩ | ⟨hk, h⟩ | ⟨hk, h⟩ <;> simp [kindOf, hk, h]
 
 theorem kindOf_cases (op : NatOp) : kindOf op = 0 ∨ kindOf op = 1 ∨ kindOf op = 2 := by
   unfold kindOf
-  split
-  · simp
-  · split <;> simp
+  split <;> simp
 
 /-- The constructors that the results of an operation need. -/
 def opOK (lenv : GlobalDeclarations) (op : NatOp) : Bool :=

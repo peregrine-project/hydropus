@@ -352,11 +352,11 @@ theorem B2_PUu : B2 `PUnit.unit = some (.ctor pu2 0 0 []) := rfl
 theorem B2_Unit : B2 `Unit = some (.const u2) := rfl
 
 theorem henv2 : ProgEnv (.defnInfo Unit_def :: IndBlock.decls IsPU CsPU RsPU) ζ2 E2 B2 :=
-  ProgEnv.defn henv1 (by decide) (by decide) rfl rfl (TrM.sort rfl) (tr_PU B1_PU rfl)
+  ProgEnv.defn1 henv1 (by decide) (by decide) rfl rfl (TrM.sort rfl) (tr_PU B1_PU rfl)
 
 theorem henv3 : ProgEnv (.defnInfo Unit_unit :: .defnInfo Unit_def ::
     IndBlock.decls IsPU CsPU RsPU) ζ3 E3 B3 :=
-  ProgEnv.defn henv2 (by decide) (by decide) rfl rfl (tr_const0 B2_Unit) (tr_PUu B2_PUu rfl)
+  ProgEnv.defn1 henv2 (by decide) (by decide) rfl rfl (tr_const0 B2_Unit) (tr_PUu B2_PUu rfl)
 
 /-! ## The block of `PProd` in `E4`/`B4` -/
 
@@ -583,7 +583,7 @@ theorem tr_casesOnVal : TrM E5 B5 [`u] .nil [] casesOnVal (casesOnValM n5) := by
   exact trM_eq h (by simp only [casesOnValM]; rsx [minsCO, MLDecl.wk, MLDecl.denote]; all_goals (refine ⟨?_, ?_⟩ <;> rfl))
 
 theorem henv6 : ProgEnv (.defnInfo N_casesOn :: P5) ζ6 E6 B6 :=
-  ProgEnv.defn henv5 (by decide) (by decide) rfl rfl tr_casesOnTy tr_casesOnVal
+  ProgEnv.defn1 henv5 (by decide) (by decide) rfl rfl tr_casesOnTy tr_casesOnVal
 
 /-! ### `N.below` in `E6`/`B6` -/
 
@@ -627,7 +627,7 @@ theorem tr_belowVal : TrM E6 B6 [`u] .nil [] belowVal (belowValM pu6 pp6 n6) := 
   exact trM_eq h (by simp only [belowValM]; rsx [blMinS, MLDecl.wk, MLDecl.denote]; all_goals (refine ⟨?_, ?_⟩ <;> rfl))
 
 theorem henv7 : ProgEnv (.defnInfo N_below :: .defnInfo N_casesOn :: P5) ζ7 E7 B7 :=
-  ProgEnv.defn henv6 (by decide) (by decide) rfl rfl tr_belowTy tr_belowVal
+  ProgEnv.defn1 henv6 (by decide) (by decide) rfl rfl tr_belowTy tr_belowVal
 
 /-! ### `N.brecOn.go` in `E7`/`B7` -/
 
@@ -712,7 +712,7 @@ theorem tr_goVal : TrM E7 B7 [`u] .nil [] goVal (goValM pu7 pp7 n7 bl7) := by
 
 theorem henv8 : ProgEnv (.defnInfo N_brecOn_go :: .defnInfo N_below :: .defnInfo N_casesOn :: P5)
     ζ8 E8 B8 :=
-  ProgEnv.defn henv7 (by decide) (by decide) rfl rfl tr_goTy tr_goVal
+  ProgEnv.defn1 henv7 (by decide) (by decide) rfl rfl tr_goTy tr_goVal
 
 /-- `TypedExt` in the context itself (the identity renaming). -/
 theorem typedExt_self {ζ : Sigs} {E : Env ζ} {ℓ n : Nat} {Γ : Ctx ζ ℓ 0 n} {e T : Expr ζ ℓ n}
@@ -752,7 +752,7 @@ theorem tr_brecOnVal : TrM E8 B8 [`u] .nil [] brecOnVal (brecOnValM pp8 n8 bl8 g
 
 theorem henv9 : ProgEnv (.defnInfo N_brecOn :: .defnInfo N_brecOn_go :: .defnInfo N_below ::
     .defnInfo N_casesOn :: P5) ζ9 E9 B9 :=
-  ProgEnv.defn henv8 (by decide) (by decide) rfl rfl tr_brecOnTy tr_brecOnVal
+  ProgEnv.defn1 henv8 (by decide) (by decide) rfl rfl tr_brecOnTy tr_brecOnVal
 
 /-! ### `add.match_1` in `E9`/`B9` -/
 
@@ -787,7 +787,7 @@ theorem tr_matchVal : TrM E9 B9 [`u_1] .nil [] matchVal (matchValM n9 u9 uu9 c9)
 
 theorem henv10 : ProgEnv (.defnInfo add_match_1 :: .defnInfo N_brecOn :: .defnInfo N_brecOn_go ::
     .defnInfo N_below :: .defnInfo N_casesOn :: P5) ζ10 E10 B10 :=
-  ProgEnv.defn henv9 (by decide) (by decide) rfl rfl tr_matchTy tr_matchVal
+  ProgEnv.defn1 henv9 (by decide) (by decide) rfl rfl tr_matchTy tr_matchVal
 
 /-! ### `add._f` in `E10`/`B10` -/
 
@@ -859,7 +859,7 @@ theorem tr_fVal : TrM E10 B10 [] .nil [] fVal (fValM pp10 n10 u10 bl10 m10) := b
 
 theorem henv11 : ProgEnv (.defnInfo add_f :: .defnInfo add_match_1 :: .defnInfo N_brecOn ::
     .defnInfo N_brecOn_go :: .defnInfo N_below :: .defnInfo N_casesOn :: P5) ζ11 E11 B11 :=
-  ProgEnv.defn henv10 (by decide) (by decide) rfl rfl tr_fTy tr_fVal
+  ProgEnv.defn1 henv10 (by decide) (by decide) rfl rfl tr_fTy tr_fVal
 
 /-! ### `add` in `E11`/`B11` -/
 
@@ -880,7 +880,7 @@ theorem tr_addVal : TrM E11 B11 [] .nil [] addVal (addValM n11 br11 f11) :=
       (TrM.app (notSpecial_const B11_f ⟨_, rfl⟩) (tr_const0 B11_f) (TrM.bvar rfl))))
 
 theorem henv12 : ProgEnv P ζ12 E12 B12 :=
-  ProgEnv.defn henv11 (by decide) (by decide) rfl rfl tr_addTy tr_addVal
+  ProgEnv.defn1 henv11 (by decide) (by decide) rfl rfl tr_addTy tr_addVal
 
 /-! ## The erased term `add (N.s N.z) (N.s N.z)` in `E12`/`B12` -/
 

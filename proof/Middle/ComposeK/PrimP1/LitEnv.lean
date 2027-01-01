@@ -1,4 +1,4 @@
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptGen
 import EraseProof.MachineEnv.EqnStep
 
 /-!
@@ -20,7 +20,7 @@ the relation of `WellFounded.Nat.fix`, and both sides contain `n / 2`.
 Counterpart: `on_global_decls` (`common/theories/EnvironmentTyping.v`), one obligation per declaration.
 -/
 
-open Lean Erasure EraseProof Middle.FrontProg.Inst Middle.FrontProg.Closed Middle.FrontProg.EnvLit
+open Lean Erasure EraseProof Middle.FrontProg.Closed Middle.FrontProg.EnvLit
 open EraseProof.MachineEnv EraseProof.MachineEnv.DivM EraseProof.MachineEnv.EqnStep
 open EraseProof.ProgModel EraseProof.ProgModel.Gen EraseProof.ProgModel.SlowF
 open Metalean (Sigs Env EnvWF Ctx)
@@ -57,7 +57,7 @@ def stepDefX (k tk : Nat) {P : List ConstantInfo} (g : GEnv P) (tbl : (ℓ : Nat
   if hf : (findDecl P v.name).isNone = true then
   if hn : v.levelParams.Nodup then
   if hs : safeB v.safety = true then
-  if ha : v.all = [v.name] then do
+  if ha : v.name ∈ v.all then do
     let ⟨t, ht⟩ ← orErr s!"definition {v.name}: type not translated"
       (trAny g.E g.B g.hwf k tk v.levelParams v.type)
     let ⟨e, he⟩ ← orErr s!"definition {v.name}: value not translated"
@@ -65,7 +65,7 @@ def stepDefX (k tk : Nat) {P : List ConstantInfo} (g : GEnv P) (tbl : (ℓ : Nat
     let ⟨hd⟩ ← chk s!"definition {v.name}: not typed" (checkDef (recFX (tbl _) k) g.hwf t e)
     pure ⟨_, _, _, .defn g.henv (Option.isNone_iff_eq_none.mp hf) hn (safe_of_B hs) ha ht he,
       .snoc g.hwf (.def hd.1 hd.2)⟩
-  else .error s!"definition {v.name}: recursive (all)"
+  else .error s!"definition {v.name}: not in its own block (all)"
   else .error s!"definition {v.name}: not safe"
   else .error s!"definition {v.name}: level parameters"
   else .error s!"definition {v.name}: name not fresh"
@@ -127,6 +127,6 @@ theorem frontOK_of_lit {s : FrontSrc} {L : CLit} (h : LitAt s.P L) (hm : MainAt 
     (EraseProof.ProgModel.SlowW.recSel (300 + 5 * litBound s.e)) h.2 t with e | ⟨⟨hty⟩⟩
   · rw [hi] at ht; cases ht
   exact ⟨⟨⟨s.P, L.ζ, L.E, L.B, s.view, s.cfg, List.nil, s.e, t⟩, rfl, rfl, rfl, rfl, rfl,
-    ⟨h.1, h.2, viewAgrees_of_B hv, fun P₁ ci P₀ pre h hp => hpre P₁ ci P₀ pre h hp, htr, hty⟩⟩, fun _ => rfl⟩
+    ⟨h.1, h.2, viewAgrees_of_B hv, PreDefsOK.toB ⟨hpre.1, hpre.2⟩ h.1, htr, hty⟩⟩, fun _ => rfl⟩
 
 end Middle.Prim

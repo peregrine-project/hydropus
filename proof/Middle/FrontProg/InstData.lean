@@ -45,8 +45,9 @@ deriving instance ToExpr for RecursorVal
 deriving instance ToExpr for ConstantInfo
 deriving instance ToExpr for Compiler.InlineAttributeKind
 
-/-- The configuration of the eraser with machine `Nat`s and `structural := .unsafeRec`. -/
-def cfgK : ErasureConfig := { nat := .machine, structural := .unsafeRec }
+/-- The configuration of the eraser with machine `Nat`s and `structural := .unsafeRec`. `Int` is ordinary data: a case on it is a case
+on its constructors (`intCtors`), so the logical definitions of the operations of `Int` are compiled like any other definition. -/
+def cfgK : ErasureConfig := { nat := .machine, structural := .unsafeRec, intCtors := true }
 
 /-- The view over the data of `#fp_view`. -/
 def viewOf (D : List ConstantInfo) (ext : List Name) (inl : List (Name × Compiler.InlineAttributeKind)) :

@@ -7,7 +7,7 @@ import LcnfProof.PassB3.Instance
 
 The program of `EraseProof/Test/NV1Data.lean`: the Lean term `B.neg B.f` over the inductive
 `B := f | t`, whose value is `B.t`. Every hypothesis of `erase_correct_firstorder` is discharged
-in `EraseProof/Test/NV1Final.lean` and `NV1Model.lean`; here they form `FrontHyp` of the source
+in `EraseProof/Test/NV1Final.lean` and `NV1Model.lean`; here they form `FrontHypS` of the source
 program `nv1`. The run of the front, `envCheck`, `inputCheck` and the success of
 pass B are kernel runs; `lean_pure_correct_checked` then applies with no other hypothesis.
 `nv1_run` evaluates the λpure program by a kernel run (`checkB_sound`) and finds the value
@@ -32,8 +32,8 @@ def nv1 : FrontProg where
   e := e
   t := tE
 
-/-- `FrontHyp` of `nv1`, from the hypotheses discharged in `NV1Final.lean`. -/
-theorem nv1_hyp : FrontHyp nv1 := ⟨henv, hwf, hview, hpre, he, hty⟩
+/-- `FrontHypS` of `nv1`, from the hypotheses discharged in `NV1Final.lean`. -/
+theorem nv1_hyp : FrontHypS nv1 := ⟨henv, hwf, hview, hpre, he, hty⟩
 
 /-- The emitted λ□ environment of `nv1`. -/
 def lenv0 : GlobalDeclarations :=

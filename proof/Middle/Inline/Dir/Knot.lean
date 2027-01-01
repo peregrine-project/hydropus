@@ -21,7 +21,7 @@ open PureVeir.Proof.RcMain.Free.Reu (tableRD tableRD_fst)
 variable {T : MTy → TypeAttr} {pd : Nat → Nat}
 
 /-- **`ApplySpecC` at level `n` of the knot**, with calls on registers, from the declarations at the levels below. -/
-theorem applySpecC_knotD [LiveB] [OvfRt] {gs : List Name} {sg8 sg : IntegerType.Signedness}
+theorem applySpecC_knotD [LiveB] [CntBound] [OvfRt] {gs : List Name} {sg8 sg : IntegerType.Signedness}
     (hT8 : (T (.i 8)).val = .integerType ⟨8, sg8⟩) (hT : (T (.i 32)).val = .integerType ⟨32, sg⟩)
     {sg16 : IntegerType.Signedness} (hT16 : (T (.i 16)).val = .integerType ⟨16, sg16⟩)
     {pa : LLVM.PointerType} (hTp : (T .ptr).val = .llvmPointerType pa) (fi : Nat)
@@ -81,7 +81,7 @@ variable {dr : List (Decl .impure)} {ss : List Sk} {F : Name → List Bool} {Yv 
 
 /-- **`CallSpecCB` for every declaration of a checked program with reuse, with calls on registers**, at every level of the
     knot. The premises are those of `callSpecCB_of_checkR`. -/
-theorem callSpecCB_of_checkD [LiveB] [OvfRt] (hpd : ∀ k, k ≤ pd k) {sg8 sg : IntegerType.Signedness}
+theorem callSpecCB_of_checkD [LiveB] [CntBound] [OvfRt] (hpd : ∀ k, k ≤ pd k) {sg8 sg : IntegerType.Signedness}
     (hT8 : (T (.i 8)).val = .integerType ⟨8, sg8⟩) (hT : (T (.i 32)).val = .integerType ⟨32, sg⟩)
     {sg16 sg64 : IntegerType.Signedness} (hT16 : (T (.i 16)).val = .integerType ⟨16, sg16⟩)
     (hT64 : (T (.i 64)).val = .integerType ⟨64, sg64⟩)
@@ -168,7 +168,7 @@ theorem callSpecCB_of_checkD [LiveB] [OvfRt] (hpd : ∀ k, k ≤ pd k) {sg8 sg :
             exact hax.2.2.reuseD t n hsm
         · intro g hg; exact ⟨rfl, rfl, by have := (hfr.clo g hg).2.2.1; omega⟩
       refine frag_of_own hS hdr.own n w [] _ _ _ [] (fun _ h => h) (fun _ h => by cases h)
-        (fun y _ t ht => by rw [tParams_find] at ht; split at ht <;> simp_all [TEnv.find]) (invP_decl rfl htl hdr.obj hdr.nodup hlen hvs)
+        (fun y _ t ht => by rw [tParams_find] at ht; split at ht <;> simp_all [TEnv.find]) (invP_decl htl hdr.obj hdr.nodup hlen hvs)
         (Dom.params (fun x h => by simp [TEnv.find] at h) (by simpa [declParams] using hlen.symm)) hcall'
         (Nat.le_of_eq hcost.symm)
   · exact applySpecC_knotD (gs := dr.map (·.name)) hT8 hT hT16 hTp fi _ Cs (arR dr ss) F _ _ hPar
@@ -197,11 +197,12 @@ theorem rcMainD_live [OvfRt] [LiveB] (hpd : ∀ k, k ≤ pd k) {sg8 sg : Integer
     (h : rcFragR dr ss F Yv Cs Bs = true) (hcomp : compBR dr ss = true)
     {root : Name} (hroot : root ∈ dr.map (·.name)) (har : arR dr ss root = 0)
     {n₀ k : Nat} (hrun : callDecl (progR dr ss) n₀ root [] = .ok (.num k))
-    (hcost : costF (progR dr ss) root [] < 2 ^ 32) {m : MemoryState} (hinv : HeapInv m)
+    {m : MemoryState} (hinv : HeapInv m)
     (hgl : GlobalsOK m) (hb : LiveB.on → m.objects.size ≤ LiveB.b) (n : Nat) :
     OkOrFail (knotRC T fi (fueled (fuel + 4) (tableRD pd dr ss Cs Bs)) n (sym (mangle (nameStr root))) #[] m)
       (fun r => k < 2 ^ 63 ∧ r.2 = #[.addr (.val ⟨UInt64.ofNat (2 * k + 1)⟩)] ∧
         ∃ U G, CHeap [] U r.1 G [2 * k + 1] ∧ CClosed G [2 * k + 1]) := by
+  letI : CntBound := ⟨costF (progR dr ss) root [] + 1⟩
   have hfr := rcFragR_sound h
   have hfl : F root = [] := by
     obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hroot
@@ -214,7 +215,8 @@ theorem rcMainD_live [OvfRt] [LiveB] (hpd : ∀ k, k ≤ pd k) {sg8 sg : Integer
   rw [hfl] at hS
   have hs := hS.spec [] [] [] [] [] [] 0 m m [] (CountView.refl _ m).toD hinv hgl rfl rfl
     (fun j h1 _ => absurd h1 (Nat.not_lt_zero j)) (fun _ h => by cases h) (fun _ h => by cases h)
-    (cHeap_init m hb) cClosed_init (by simpa [total, selT] using hcost) ⟨⟨n₀, _, hrun⟩, by simp⟩
+    (cHeap_init m hb) cClosed_init
+    (Nat.lt_of_le_of_lt (Nat.le_of_eq (by simp [total, selT])) (Nat.lt_succ_self _)) ⟨⟨n₀, _, hrun⟩, by simp⟩
   refine OkOrFail.mono hs ?_
   rintro r ⟨w, ⟨n', hw⟩, -, p, hr, hp, U, m₀', D', G, -, -, -, hrel, hch, hcl, -⟩
   obtain rfl := callDecl_det hrun hw
@@ -233,13 +235,13 @@ theorem rcMainD_num_freed [OvfRt] (hpd : ∀ k, k ≤ pd k) {sg8 sg : IntegerTyp
     (h : rcFragR dr ss F Yv Cs Bs = true) (hcomp : compBR dr ss = true)
     {root : Name} (hroot : root ∈ dr.map (·.name)) (har : arR dr ss root = 0)
     {n₀ k : Nat} (hrun : callDecl (progR dr ss) n₀ root [] = .ok (.num k))
-    (hcost : costF (progR dr ss) root [] < 2 ^ 32) {m : MemoryState} (hinv : HeapInv m)
+    {m : MemoryState} (hinv : HeapInv m)
     (hgl : GlobalsOK m) (n : Nat) :
     OkOrFail (knotRC T fi (fueled (fuel + 4) (tableRD pd dr ss Cs Bs)) n (sym (mangle (nameStr root))) #[] m)
       (fun r => RunNum k r ∧ ∀ (i : Nat) (o : MemoryObject), r.1.objects[i]? = some o →
         m.objects.size ≤ i → o.frame = none → o.live = false) := by
   letI : LiveB := ⟨True, m.objects.size⟩
-  refine OkOrFail.mono (rcMainD_live hpd hT8 hT hT16 hT64 hTp fi fuel h hcomp hroot har hrun hcost hinv hgl
+  refine OkOrFail.mono (rcMainD_live hpd hT8 hT hT16 hT64 hTp fi fuel h hcomp hroot har hrun hinv hgl
     (fun _ => Nat.le_refl _) n) ?_
   rintro r ⟨hk, hr, U, G, hch, hcl⟩
   have hl := hch.live trivial
@@ -260,14 +262,14 @@ theorem rcMainD_num_freed_emit [OvfRt] (hpd : ∀ k, k ≤ pd k) {sg8 sg : Integ
     (hbig : ((tableRD pd dr ss Cs Bs).all fun q => q.1 != sym "pg_free_big") = true)
     {root : Name} (hroot : root ∈ dr.map (·.name)) (har : arR dr ss root = 0)
     {n₀ k : Nat} (hrun : callDecl (progR dr ss) n₀ root [] = .ok (.num k))
-    (hcost : costF (progR dr ss) root [] < 2 ^ 32) {m : MemoryState} (hinv : HeapInv m)
+    {m : MemoryState} (hinv : HeapInv m)
     (hgl : GlobalsOK m) (hnla : NLA m) (n : Nat) :
     OkOrFail (knotRCN T fi (inlFns (fueled (fuel + 4) (tableRD pd dr ss Cs Bs))) n
         (sym (mangle (nameStr root))) #[] m)
       (fun r => RunNum k r ∧ ∀ (i : Nat) (o : MemoryObject), r.1.objects[i]? = some o →
         m.objects.size ≤ i → o.frame = none → o.live = false) := by
   refine knotRCN_okOrFail (fun q hq => ?_) (knotRC_inl_okOrFail fi _ (fun q hq => ?_) n hnla
-    (rcMainD_num_freed hpd hT8 hT hT16 hT64 hTp fi fuel h hcomp hroot har hrun hcost hinv hgl n))
+    (rcMainD_num_freed hpd hT8 hT hT16 hT64 hTp fi fuel h hcomp hroot har hrun hinv hgl n))
   · obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
     obtain ⟨q'', hq'', rfl⟩ := List.mem_map.1 hq'
     simpa using List.all_eq_true.1 hbig q'' hq''

@@ -16,6 +16,21 @@ open Lean
 
 namespace Erasure
 
+/-- **The erasure of the command**: `eraseEntry`, and the `Meta` path for a program that only the second closure of `collectDeps` admits and that the
+pure path then does not erase. Before `collectDeps` had this second closure, such a program went to the `Meta` path. The step is here and not in
+`route`: `erase_correct` is about every result of `eraseEntry` on a program that `collectDeps` admits, and says nothing about the `Meta` path. -/
+def eraseOrMeta (view : EnvView) (cfg : ErasureConfig) (e : Expr) : CoreM (Program × List Kername) := do
+  match route view cfg e with
+  | .viaPure (.ok r) => pure r
+  | .viaPure (.error _) =>
+    if collectDepsWith false view cfg e matches .error (.outOfFragment _) then
+      let r@(.untyped ds _, _) ← erase e cfg
+      if let some k := dupKername ds then
+        throwError "erasure failed: two declarations of the program have the kername {Serialize.to_sexpr k}"
+      pure r
+    else eraseEntry view cfg e
+  | .viaMeta => eraseEntry view cfg e
+
 syntax (name := erasestx) "#erase" ppSpace term (ppSpace "config" term)? (ppSpace "to" ppSpace str)? (ppSpace "mli" ppSpace str)?: command
 
 @[command_elab erasestx]
@@ -35,7 +50,7 @@ def eraseElab: Elab.Command.CommandElab
         valueOverrides.set m
         pure (EnvView.withValues (← getEnv) m)
       else do valueOverrides.set {}; pure (EnvView.ofEnvironment (← getEnv))
-    let (p, inls) ← try eraseEntry view cfg e finally valueOverrides.set {}
+    let (p, inls) ← try eraseOrMeta view cfg e finally valueOverrides.set {}
     let p := if cfg.realize == .prim63 then Prim63.realizeProgram p else p
     let s: String := p |> Serialize.to_sexpr |>.toString
     -- logInfo s!"{repr p}"

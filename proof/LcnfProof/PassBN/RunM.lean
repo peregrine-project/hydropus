@@ -212,15 +212,14 @@ theorem Mono.boolConv (s : FVarId) : Mono (N.boolConv s) := by
 theorem Mono.natCall (op : AsmNat.NatOp) (xs : List FVarId) : Mono (N.natCall op xs) := by
   unfold N.natCall; repeat (first | exact Mono.boolConv _ | nmono_step')
 
-theorem Mono.appConst (kn : Kername) {ca cf : M (Ctx × Atom)} (ha : Mono ca) (hf : Mono cf) :
-    Mono (N.appConst kn ca cf) := by
-  unfold N.appConst
-  repeat (first | exact ha | exact Mono.natCall _ _ | exact Mono.appGenK hf ha | nmono_step')
+theorem Mono.argSnoc {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)} (hs : Mono cs)
+    (ha : Mono ca) : Mono (N.argSnoc cs ca) := by
+  unfold N.argSnoc; repeat (first | exact hs | exact ha | nmono_step')
 
-theorem Mono.appConst2 (kn : Kername) {c0 ca cf : M (Ctx × Atom)} (h0 : Mono c0) (ha : Mono ca)
-    (hf : Mono cf) : Mono (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
-  repeat (first | exact h0 | exact ha | exact Mono.natCall _ _ | exact Mono.appGenK hf ha |
+theorem Mono.appNat (f : LBTerm) {cs : M (Ctx × List FVarId)} {ca cf : M (Ctx × Atom)}
+    (hs : Mono cs) (ha : Mono ca) (hf : Mono cf) : Mono (N.appNat f cs ca cf) := by
+  unfold N.appNat
+  repeat (first | exact Mono.argSnoc hs ha | exact Mono.natCall _ _ | exact Mono.appGenK hf ha |
     nmono_step')
 
 set_option hygiene false in
@@ -240,18 +239,21 @@ theorem compileTerm_mono (Γ : List FVarId) : ∀ t, Mono (compileTerm Γ t)
   | .lambda _ b => by simp only [compileTerm]; split <;> nmono_rec
   | .letIn _ b0 b1 => by simp only [compileTerm]; nmono_rec
   | .app f a => by
-    have ihf := compileTerm_mono Γ f
-    have iha := compileTerm_mono Γ a
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]; exact Mono.appConst kn iha ihf
-    · have ih0 := compileTerm_mono Γ a0
-      rw [compileTerm_app_app_const]; exact Mono.appConst2 kn ih0 iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact Mono.appGenK ihf iha
+    rw [compileTerm_app]
+    exact Mono.appNat f (compileArgs_mono Γ f) (compileTerm_mono Γ a) (compileTerm_mono Γ f)
   | .proj _ d => by simp only [compileTerm]; nmono_rec
   | .case (ind, pars) d [] => by simp only [compileTerm]; nmono_rec
   | .case (ind, pars) d [(ns, f)] => by simp only [compileTerm]; nmono_rec
   | .case (ind, pars) d (b1 :: b2 :: brs) => by simp only [compileTerm]; nmono_rec
   | .fix defs idx => by simp only [compileTerm]; nmono_rec
+termination_by t => sizeOf t
+
+theorem compileArgs_mono (Γ : List FVarId) : ∀ t, Mono (compileArgs Γ t)
+  | .app f a => by
+    rw [compileArgs_app]; exact Mono.argSnoc (compileArgs_mono Γ f) (compileTerm_mono Γ a)
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => by
+    rw [compileArgs_nil Γ (by simp)]; exact Mono.pure _
 termination_by t => sizeOf t
 
 theorem compileAlts_mono (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId)
@@ -279,11 +281,17 @@ theorem runM_compileTerm_app_gen {lenv : GlobalDeclarations} {st : St} {Γ : Lis
     {f a : LBTerm} (h : natHead lenv f = none) :
     runM (compileTerm Γ (.app f a)) lenv st =
       runM (N.appGenK (compileTerm Γ f) (compileTerm Γ a)) lenv st := by
-  rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | hs
-  · simp only [natHead] at h
-    rw [compileTerm_app_const, N.appConst, runM_read_bind, h]
-  · simp only [natHead] at h
-    rw [compileTerm_app_app_const, N.appConst2, runM_read_bind, h]
-  · rw [compileTerm_app_gen Γ a hs]
+  rw [compileTerm_app, N.appNat, runM_read_bind, h]
+
+/-- An application whose head is a realised operation with all arguments but one compiles to the
+direct call. -/
+theorem runM_compileTerm_app_nat {lenv : GlobalDeclarations} {st : St} {Γ : List FVarId}
+    {f a : LBTerm} {op : AsmNat.NatOp} (h : natHead lenv f = some op) :
+    runM (compileTerm Γ (.app f a)) lenv st =
+      runM (do
+        let (c0, xs) ← compileArgs Γ (.app f a)
+        let (cr, r) ← natCall op xs
+        return (c0 ∘ cr, .var r)) lenv st := by
+  rw [compileTerm_app, compileArgs_app, N.appNat, runM_read_bind, h]
 
 end LcnfProof.PassB.N

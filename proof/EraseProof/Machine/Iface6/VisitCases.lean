@@ -79,8 +79,7 @@ theorem RegIn.visitCasesOnG {cfg : ErasureConfig} {σ : EvalEnv} {k : Nat} {iv :
     (hsucc : ∀ a y, B a →
       B (.app a (mkAppN (.const ``Nat.sub List.nil) #[.fvar y, .lit (.natVal 1)])))
     (hbeq : ∀ y, B (mkAppN (.const ``Nat.beq List.nil) #[.fvar y, .lit (.natVal 0)]))
-    (hint : B (.const ``Int.neg List.nil) ∧ B (.const ``Nat.succ List.nil) ∧
-      ∀ y, B (mkAppN (.const ``Nat.ble List.nil) #[.lit (.natVal 0), .fvar y]))
+    (hint : cfg.intCtors = true)
     (hAlt : ∀ c n am a, B a → RegIn pc (fun tc => tc.config = cfg) S
       (Erasure.visitAlt (m := PureM) k n am (idxVals.getD c List.nil) a))
     (hV1 : ∀ x, B x → RegIn pc (fun tc => tc.config = cfg) S
@@ -115,33 +114,16 @@ theorem RegIn.visitCasesOnG {cfg : ErasureConfig} {σ : EvalEnv} {k : Nat} {iv :
            obtain ⟨_, _, _, _, _, _, hg⟩ := ‹∃ st tc ps st' ps', _ ∧
              (Erasure.getConst (m := PureM) ``Bool).runPure st tc pc ps = _›
            exact hbool _ (EraseProof.Machine.RunsP.getConst ⟨_, _, hg⟩).2)
-    · repeat' with_reducible_and_instances first
+    · refine RegIn.read_bind fun tc' hC' => ?_
+      refine RegIn.ite (fun _ => ?_) (fun h => absurd (by rw [hC']; exact hint) h)
+      repeat' with_reducible_and_instances first
         | exact RegIn.pure _
-        | exact RegIn.liftM
-        | exact RegIn.mkAlt
         | exact RegIn.register_inductive hdecls hirr hext hnd
-        | refine RegIn.read_bind fun _ _ => ?_
-        | refine RegIn.bind_run RegIn.getConst fun _ _ => ?_
         | refine RegIn.bind ?_ fun _ => ?_
-        | refine RegIn.ite (fun _ => ?_) (fun _ => ?_)
-        | refine RegIn.withReader (C' := fun tc => tc.config = cfg) (fun tc h => h) ?_
         | refine RegIn.forIn_list (fun _ _ _ => ?_) _
-        | exact RegIn.mkLetIn
-        | (unfold Erasure.withLocalDecl; dsimp only)
         | split
-      all_goals first
-        | (with_reducible refine hV1 _ ?_
-           first
-             | exact halts _ _ _ ‹_›
-             | exact hint.1
-             | exact hint.2.1
-             | exact hint.2.2 _)
-        | (with_reducible refine hAlt _ _ _ _ ?_
-           exact halts _ _ _ ‹_›)
-        | (with_reducible refine RegIn.register_inductive hdecls hirr hext ?_
-           obtain ⟨_, _, _, _, _, _, hg⟩ := ‹∃ st tc ps st' ps', _ ∧
-             (Erasure.getConst (m := PureM) ``Bool).runPure st tc pc ps = _›
-           exact hbool _ (EraseProof.Machine.RunsP.getConst ⟨_, _, hg⟩).2)
+      with_reducible refine hAlt _ _ _ _ ?_
+      exact halts _ _ _ ‹_›
     · repeat' with_reducible_and_instances first
         | exact RegIn.pure _
         | exact RegIn.register_inductive hdecls hirr hext hnd
@@ -224,7 +206,7 @@ theorem RegIn.visitCasesG {cfg : ErasureConfig} {k : Nat} {ci : CasesInfo}
     (hctor : ∀ a ∈ ci.altNumParams, ∃ c k, a = .ctor c k)
     (hnoidx : ∀ iv, findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors,
       ∀ cv, findConst pc.decls c = some (.ctorInfo cv) →
-        (indexFields iv.numParams cv.type).all Option.isNone = true)
+        (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hargs : ∀ a ∈ args, B a)
     (hV : ∀ x, B x → RegIn pc (fun tc => tc.config = cfg) S (visitExpr (m := PureM) k x))
     (hCO : ∀ iv ctorAlts dnt, iv.all.Nodup →

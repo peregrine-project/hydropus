@@ -45,14 +45,14 @@ theorem erase_sim_general2 {P decls : List ConstantInfo} {B : Binds ζ} {view : 
     {cfg : ErasureConfig} {e : Lean.Expr} {t A : Metalean.Expr ζ 0 0} {p : Program}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P)
+    (hpre : PreDefsB E B view cfg P)
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : A)
     (hfrag : collectDeps view cfg e = .ok decls) (hrun : eraseEntry view cfg e = pure (p, inl))
     (hinjB : ∀ c₁ c₂, B c₁ ≠ none → B c₂ ≠ none → toKername c₁ = toKername c₂ → c₁ = c₂)
     (hemit : ∀ lenv tb, p = .untyped lenv (some tb) → EmitOK2 (evalEnvOf view cfg decls) lenv tb) :
     ∃ lenv tb, p = .untyped lenv (some tb) ∧
       ∀ (ρ : RParams) (ε : Atom ζ 0 → ZFSet.{u}) (Ep : ErParams ζ),
-        ρ.lenv = lenv → ρ.fl.with_constructor_as_block = false →
+        ρ.lenv = lenv → NaturalModel.SetModel.Real.Plain ρ → ρ.fl.with_constructor_as_block = false →
         ZRules (asmZ ρ) E ε ![] → Ep.Closed → EpLift Ep → AOpen ρ ε Ep E →
         (∀ {nl : Nat} (η : Head ζ (.const .def nl)), Ep.cst η = erG Ep (E.get η).defValue) →
         (∀ lps, ErasesSim2Open E B lps (evalEnvOf view cfg decls) lenv Ep ρ.fl) →
@@ -63,14 +63,14 @@ theorem erase_sim_general2 {P decls : List ConstantInfo} {B : Binds ζ} {view : 
     erasePure_erases henv hwf hview hpre he ⟨A, hty⟩ hfrag (eraseEntry_pure hfrag hrun)
   have hsub := collectDeps_sub henv hview hpre he hfrag
   have hok := hemit lenv tb rfl
-  refine ⟨lenv, tb, rfl, fun ρ ε Ep hρ hfl hrule hc hE AO hEp O => ?_⟩
+  refine ⟨lenv, tb, rfl, fun ρ ε Ep hρ hpl hfl hrule hc hE AO hEp O => ?_⟩
   have H : EnvHyps2 P E B (evalEnvOf view cfg decls) lenv Ep :=
     ⟨henv, hsub, hinjB, hok.hbody, hok.hcore, hok.hdefs, hEp, hok.hpb⟩
   have htop : true = true → ∀ (v T : Metalean.Expr ζ 0 0), E[.nil] ⊢ v : T →
       ∃ w, LBEval ρ.fl lenv (erG Ep v) w := by
     intro _ v T hT
     obtain ⟨⟨w, hw⟩, -⟩ := asm_closed hrule hwf hc AO hT
-    exact ⟨w, by rw [erG_zero]; exact hρ ▸ hw⟩
+    exact ⟨w, by rw [erG_zero]; exact hρ ▸ hpl.ev ▸ hw⟩
   have hG := deps_good2 hlc hfl hc hE H O hwf (htop rfl) hdeps
   have hrel := erases_orelD (fl := ρ.fl) hlc hfl hc hE henv hsub hinjB hok.hdefs (O []) true htop (cst_term hwf (htop rfl))
     (n := 0) (Γ := .nil) (Δ := List.nil) her hG hdeps hok.pbl hok.core List.nil (fun _ h => by cases h)
@@ -81,7 +81,7 @@ theorem erase_sim_general2 {P decls : List ConstantInfo} {B : Binds ζ} {view : 
     rw [erG_zero] at this
     simpa [substl] using this
   obtain ⟨⟨w, hw⟩, hfin⟩ := asm_closed hrule hwf hc AO hty
-  have hw' : LBEval ρ.fl lenv (er Ep t) w := hρ ▸ hw
+  have hw' : LBEval ρ.fl lenv (er Ep t) w := hρ ▸ hpl.ev ▸ hw
   obtain ⟨i, hi⟩ := lbevalN_of_lbeval hfl hw'
   obtain ⟨v, hv, hvw⟩ := hCR i i (Nat.le_refl _) w hi
   rw [Nat.sub_self] at hvw
@@ -125,7 +125,7 @@ theorem erase_sim_firstorder2 {P decls : List ConstantInfo} {B : Binds ζ} {view
     {cfg : ErasureConfig} {e : Lean.Expr} {t A : Metalean.Expr ζ 0 0} {p : Program}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P)
+    (hpre : PreDefsB E B view cfg P)
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : A)
     (hfrag : collectDeps view cfg e = .ok decls) (hrun : eraseEntry view cfg e = pure (p, inl))
     (hinjB : ∀ c₁ c₂, B c₁ ≠ none → B c₂ ≠ none → toKername c₁ = toKername c₂ → c₁ = c₂)
@@ -133,7 +133,7 @@ theorem erase_sim_firstorder2 {P decls : List ConstantInfo} {B : Binds ζ} {view
     (σ' : EvalEnv) :
     ∃ lenv tb, p = .untyped lenv (some tb) ∧
       ∀ (ρ : RParams) (ε : Atom ζ 0 → ZFSet.{u}) (Ep : ErParams ζ),
-        ρ.lenv = lenv → ρ.fl.with_constructor_as_block = false →
+        ρ.lenv = lenv → NaturalModel.SetModel.Real.Plain ρ → ρ.fl.with_constructor_as_block = false →
         ZRules (asmZ ρ) E ε ![] → Ep.Closed → EpLift Ep → AOpen ρ ε Ep E →
         (∀ {nl : Nat} (η : Head ζ (.const .def nl)), Ep.cst η = erG Ep (E.get η).defValue) →
         (∀ lps, ErasesSim2Open E B lps (evalEnvOf view cfg decls) lenv Ep ρ.fl) →
@@ -143,8 +143,8 @@ theorem erase_sim_firstorder2 {P decls : List ConstantInfo} {B : Binds ζ} {view
           aden ρ ε ![] tv = aden ρ ε ![] t := by
   obtain ⟨lenv, tb, hp, hall⟩ :=
     erase_sim_general2.{u} henv hwf hview hpre he hty hfrag hrun hinjB hemit
-  refine ⟨lenv, tb, hp, fun ρ ε Ep hρ hfl hrule hc hE AO hEp O hrelA => ?_⟩
-  obtain ⟨-, vb, w, hvb, hvw, -, -, -, hR⟩ := hall ρ ε Ep hρ hfl hrule hc hE AO hEp O
+  refine ⟨lenv, tb, hp, fun ρ ε Ep hρ hpl hfl hrule hc hE AO hEp O hrelA => ?_⟩
+  obtain ⟨-, vb, w, hvb, hvw, -, -, -, hR⟩ := hall ρ ε Ep hρ hpl hfl hrule hc hE AO hEp O
   obtain ⟨v, tv, hfo, htv, hden, rfl⟩ := hrelA _ _ hR
   exact ⟨vb, v, tv, hvb, vrel_errel hvw (noLam_foErase σ' v List.nil (by simp)), hfo, htv, hden⟩
 

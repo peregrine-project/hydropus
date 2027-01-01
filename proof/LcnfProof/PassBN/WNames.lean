@@ -457,18 +457,19 @@ theorem InvN.appGenK {cf ca : M (Ctx × Atom)} (hf : InvN lenv (fun _ => True) c
     (ha : InvN lenv (fun _ => True) ca) : InvN lenv (fun _ => True) (N.appGenK cf ca) := by
   unfold N.appGenK; repeat (first | exact hf | exact ha | exact InvN.mat _ | nm_step)
 
-theorem InvN.appConst (kn : Kername) {ca cf : M (Ctx × Atom)} (ha : InvN lenv (fun _ => True) ca)
-    (hf : InvN lenv (fun _ => True) cf) : InvN lenv (fun _ => True) (N.appConst kn ca cf) := by
-  unfold N.appConst
-  repeat (first | exact ha | exact InvN.mat _ | exact InvN.natCall _ _ | exact InvN.appGenK hf ha |
-    nm_step)
+/-- One more argument of a spine. -/
+theorem InvN.argSnoc {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)}
+    (hs : InvN lenv (fun _ => True) cs) (ha : InvN lenv (fun _ => True) ca) :
+    InvN lenv (fun _ => True) (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  repeat (first | exact hs | exact ha | exact InvN.mat _ | nm_step)
 
-theorem InvN.appConst2 (kn : Kername) {c0 ca cf : M (Ctx × Atom)} (h0 : InvN lenv (fun _ => True) c0)
-    (ha : InvN lenv (fun _ => True) ca) (hf : InvN lenv (fun _ => True) cf) :
-    InvN lenv (fun _ => True) (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
-  repeat (first | exact h0 | exact ha | exact InvN.mat _ | exact InvN.natCall _ _ |
-    exact InvN.appGenK hf ha | nm_step)
+theorem InvN.appNat (f : LBTerm) {cs : M (Ctx × List FVarId)} {ca cf : M (Ctx × Atom)}
+    (hs : InvN lenv (fun _ => True) cs) (ha : InvN lenv (fun _ => True) ca)
+    (hf : InvN lenv (fun _ => True) cf) : InvN lenv (fun _ => True) (N.appNat f cs ca cf) := by
+  unfold N.appNat
+  repeat (first | exact InvN.argSnoc hs ha | exact InvN.natCall _ _ | exact InvN.appGenK hf ha |
+    nm_step)
 
 theorem InvN.fixVals (fs : List Name) (qs : List FVarId) :
     InvN lenv (fun _ => True) (PassB.fixVals fs qs) := by
@@ -529,11 +530,8 @@ theorem compileTerm_nm (Γ : List FVarId) : ∀ t, InvN lenv (fun _ => True) (co
     simp only [compileTerm]
     repeat (first | exact compileTerm_nm _ b0 | exact compileTerm_nm _ b1 | exact InvN.mat _ | nm_step)
   | .app f a => by
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]; exact InvN.appConst kn (compileTerm_nm Γ a) (compileTerm_nm Γ _)
-    · rw [compileTerm_app_app_const]
-      exact InvN.appConst2 kn (compileTerm_nm Γ a0) (compileTerm_nm Γ a) (compileTerm_nm Γ _)
-    · rw [compileTerm_app_gen Γ a h]; exact InvN.appGenK (compileTerm_nm Γ f) (compileTerm_nm Γ a)
+    rw [compileTerm_app]
+    exact InvN.appNat f (compileArgs_nm Γ f) (compileTerm_nm Γ a) (compileTerm_nm Γ f)
   | .proj _ d => by
     simp only [compileTerm]
     repeat (first | exact compileTerm_nm _ d | exact InvN.mat _ | exact InvN.boxV | nm_step)
@@ -556,6 +554,14 @@ theorem compileTerm_nm (Γ : List FVarId) : ∀ t, InvN lenv (fun _ => True) (co
       InvN.pure trivial) _ _) fun _ _ => ?_
     refine InvN.bind (compileFix_nm _ _ fs 0 defs hfs) fun _ _ => ?_
     repeat nm_step
+termination_by t => sizeOf t
+
+theorem compileArgs_nm (Γ : List FVarId) : ∀ t, InvN lenv (fun _ => True) (compileArgs Γ t)
+  | .app f a => by
+    rw [compileArgs_app]; exact InvN.argSnoc (compileArgs_nm Γ f) (compileTerm_nm Γ a)
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => by
+    rw [compileArgs_nil Γ (by simp)]; exact InvN.pure trivial
 termination_by t => sizeOf t
 
 theorem compileAlts_nm (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId) (c : Nat) :

@@ -28,25 +28,25 @@ open Middle.EtaOps
 open Middle.ComposeK Middle.ComposeK.Iface5 Middle.ComposeK.Iface9 Middle.ComposeK.Iface15
 
 /-- From the front's output to λpure, with the well-formedness of the λpure program. -/
-theorem pure_of_front {p : FrontProg} {n₀ n : Nat} {ds : Array (Decl .impure)}
+theorem pure_of_front {p : FrontProg} {n₀ n : Nat} {o : Middle.Red.BoxOpts} {ds : Array (Decl .impure)}
     (hF : ∀ L, frontM p = .ok L → WfLBN L ∧ OpsDeclP L ∧ (LeanMN.Eval p n → LBoxN.Eval L n))
-    (hc : compileK4E n₀ p = .ok ds) (hv : LeanMN.Eval p n) : PureN.Eval ds n ∧ WfPure ds := by
+    (hc : compileK4E n₀ p o = .ok ds) (hv : LeanMN.Eval p n) : PureN.Eval ds n ∧ WfPure ds := by
   obtain ⟨L, hL, hds⟩ := compileK4E_ok hc
   obtain ⟨hwn, hod, hev⟩ := hF L hL
   have hwq : WfLB (etaOps L) := etaOps_wfLB_decl hwn hod
-  obtain ⟨m, hm, hR⟩ := (tailK4 n₀).correct hwq hds (etaOps_firstOrder hwn (hev hv))
+  obtain ⟨m, hm, hR⟩ := (tailK4 n₀ o).correct hwq hds (etaOps_firstOrder hwn (hev hv))
   have e : m = n := by
     obtain ⟨_, u₄, -, ⟨_, u₃, -, ⟨_, u₂, -, ⟨_, u₁, -, e₁, e₂⟩, e₃⟩, e₄⟩, e₅⟩ := hR
     exact e₅.trans (e₄.trans (e₃.trans (e₂.trans e₁)))
-  exact ⟨e ▸ hm, (tailK4 n₀).wf hwq hds⟩
+  exact ⟨e ▸ hm, (tailK4 n₀ o).wf hwq hds⟩
 
 /-- `leanVeirAt_of_travAt` without the emitter. -/
 theorem pureAt_of_travAt {p : FrontProg} (H : TravMRStatementFNAt p) (hF : FrontHyp p)
     (hnat : p.cfg.nat = .machine) (hext : p.cfg.extern = .preferAxiom)
     (hM : EraseProof.Machine.MachineSrc p.E p.B p.lps p.σ)
     (hC : EraseProof.Machine.CollectMHyp p.P p.view p.cfg) (hS : CasesShapeOK p.P)
-    (hSS : SatSideFR p) {n₀ n : Nat} {ds : Array (Decl .impure)}
-    (hc : compileK4E n₀ p = .ok ds) (hv : LeanMN.Eval p n) : PureN.Eval ds n ∧ WfPure ds := by
+    (hSS : SatSideFR p) {n₀ n : Nat} {o : Middle.Red.BoxOpts} {ds : Array (Decl .impure)}
+    (hc : compileK4E n₀ p o = .ok ds) (hv : LeanMN.Eval p n) : PureN.Eval ds n ∧ WfPure ds := by
   refine pure_of_front (fun L hL' => ?_) hc hv
   obtain ⟨⟨hw, hod⟩, hev⟩ := k1_front_of (Q := fun q => WfLBN q ∧ OpsDeclP q) hF hM hC hS
     (fun decls pr inl hcd hep => by

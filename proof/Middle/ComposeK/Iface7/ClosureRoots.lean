@@ -22,11 +22,11 @@ open Middle.Feat.Partial
 /-- **Every root and every accumulated name of a successful run of `closureM` names a declaration
 of its result.** Counterpart: none. -/
 theorem closureM_roots {view : EnvView} {cfg : ErasureConfig} :
-    ∀ {f : Nat} {todo : List Name} {acc : List ConstantInfo} {cases : List Name}
+    ∀ {f : Nat} {s : Bool} {todo : List Name} {acc : List ConstantInfo} {cases : List Name}
       {res : List ConstantInfo × List Name},
-    closureM view cfg f todo acc cases = .ok res →
+    closureM view cfg f s todo acc cases = .ok res →
     ∀ m, m ∈ todo ∨ m ∈ acc.map (·.name) → m ∈ res.1.map (·.name)
-  | 0, todo, acc, cases, res, h, m, hm => by
+  | 0, _, todo, acc, cases, res, h, m, hm => by
     rw [closureM] at h
     obtain ⟨todo', hd, h⟩ := OracleWhnf.ok_of_bind h
     have hknown := dropKnown_known hd
@@ -39,7 +39,7 @@ theorem closureM_roots {view : EnvView} {cfg : ErasureConfig} :
         · exact hm'
       · exact hm
     | cons => cases h
-  | f + 1, todo, acc, cases, res, h, m, hm => by
+  | f + 1, s, todo, acc, cases, res, h, m, hm => by
     rw [closureM] at h
     obtain ⟨todo', hd, h⟩ := OracleWhnf.ok_of_bind h
     have hknown := dropKnown_known hd
@@ -66,7 +66,7 @@ theorem closureM_roots {view : EnvView} {cfg : ErasureConfig} :
         -- `ci :: acc`.
         have key : ∀ (todo2 : List Name) (acc2 : List ConstantInfo) (cases2 : List Name),
             (∀ x ∈ todo'', x ∈ todo2) → (∀ y ∈ ci :: acc, y ∈ acc2) →
-            closureM view cfg f todo2 acc2 cases2 = .ok res → m ∈ res.1.map (·.name) := by
+            closureM view cfg f s todo2 acc2 cases2 = .ok res → m ∈ res.1.map (·.name) := by
           intro todo2 acc2 cases2 hT hA h2
           refine closureM_roots h2 m ?_
           have hacc : ∀ x ∈ acc.map (·.name), x ∈ acc2.map (·.name) := by
@@ -82,6 +82,23 @@ theorem closureM_roots {view : EnvView} {cfg : ErasureConfig} :
           · exact .inr (hacc m hm)
         split at h
         · obtain ⟨tys, -, h⟩ := OracleWhnf.ok_of_bind h
+          exact key _ _ _ (fun x hx => List.mem_append_right _ hx) (fun y hy => hy) h
+        split at h
+        · obtain ⟨tys, -, h⟩ := OracleWhnf.ok_of_bind h
+          exact key _ _ _ (fun x hx => List.mem_append_right _ hx) (fun y hy => hy) h
+        split at h
+        · split at h
+          · rename_i h'
+            have hin := closureM_roots h'
+            refine closureM_roots h m ?_
+            rcases hm with hm | hm
+            · rcases hknown m hm with hm' | hm'
+              · rcases List.mem_cons.1 hm' with rfl | hm'
+                · exact .inr (hin _ (.inl List.mem_cons_self))
+                · exact .inl hm'
+              · exact .inr (hin m (.inr hm'))
+            · exact .inr (hin m (.inr hm))
+          obtain ⟨ns, -, h⟩ := OracleWhnf.ok_of_bind h
           exact key _ _ _ (fun x hx => List.mem_append_right _ hx) (fun y hy => hy) h
         · obtain ⟨⟨ns, ro⟩, -, h⟩ := OracleWhnf.ok_of_bind h
           cases ro with

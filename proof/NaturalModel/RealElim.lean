@@ -83,22 +83,20 @@ theorem mkApps_fix_eq {mfix : List (@FixDef LBTerm)} {idx : Nat} :
 /-- A fixpoint evaluates only to itself. -/
 theorem ev_fix_inv {mfix : List (@FixDef LBTerm)} {idx : Nat} {w : LBTerm}
     (h : Ev ρ (.fix mfix idx) w) : w = .fix mfix idx := by
-  unfold Ev at h
-  cases h with
+  cases h.inv with
   | atom _ => rfl
 
 /-- `eval_fix` with no accumulated arguments. -/
 theorem fix_app {mfix : List (@FixDef LBTerm)} {idx : Nat} {fn a av res : LBTerm}
     (hg : ρ.fl.with_guarded_fix = true) (hu : cunfoldFix mfix idx = some (0, fn))
     (ha : Ev ρ a av) (hr : Ev ρ (.app fn av) res) : Ev ρ (.app (.fix mfix idx) a) res :=
-  LBEval.fix (argsv := []) hg (LBEval.atom (by simp [lbAtom])) ha hu hr
+  Ev.fix (argsv := []) hg (Ev.atom (by simp [lbAtom])) ha hu hr
 
 /-- Inversion of the evaluation of a fixpoint applied to an argument (principal argument `0`). -/
 theorem fix_app_inv {mfix : List (@FixDef LBTerm)} {idx : Nat} {fn a res : LBTerm}
     (hg : ρ.fl.with_guarded_fix = true) (hu : cunfoldFix mfix idx = some (0, fn))
     (h : Ev ρ (.app (.fix mfix idx) a) res) : ∃ av, Ev ρ a av ∧ Ev ρ (.app fn av) res := by
-  unfold Ev at h
-  cases h with
+  cases h.inv with
   | box hf _ => cases ev_fix_inv ρ hf
   | beta hf _ _ => cases ev_fix_inv ρ hf
   | fix _ hf ha hu' hr =>
@@ -123,6 +121,9 @@ theorem fix_app_inv {mfix : List (@FixDef LBTerm)} {idx : Nat} {fn a res : LBTer
     subst e
     simp [hg, isFixApp, headOf, isFixT] at hc
   | atom ha => simp [lbAtom] at ha
+  | axApp hf hx _ _ =>
+    rw [ev_fix_inv ρ hf] at hx
+    exact absurd rfl ((Ev.ax_ne hx).2.2.1 mfix idx [])
 
 /-- The minor-premise hypothesis of the recursor: the unfolding `fn` of the fixpoint, applied to
 the value of a realised node, computes a realizer of the fold at the node, given that the

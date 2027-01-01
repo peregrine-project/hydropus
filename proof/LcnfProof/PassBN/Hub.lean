@@ -28,30 +28,39 @@ theorem RNat_of_natOpOf {c : Kername} {op : NatOp} (h : natOpOf c = some op) :
   rw [show natOps.find? (fun op => toKername op.name == c) = natOpOf c from rfl, h]
   rfl
 
-/-- **`natOp1` in λ□**: `c a` evaluates under `LBEvalD RNat` to the λ□ result. -/
-theorem natOp1_lbevalD {fl : WcbvFlags} {lenv : GlobalDeclarations} {c : Kername} {op : NatOp}
-    {a ta : LBTerm} {x : Nat} (hl : lookupConst lenv c = some ⟨none⟩) (hop : natOpOf c = some op)
-    (har : op.ar = 1) (ha : LBEvalD RNat fl lenv a ta) (hx : dec ta = some x) :
-    LBEvalD RNat fl lenv (.app (.const c) a) ((op.f [x]).toLB) := by
-  have hR := RNat_of_natOpOf hop
-  have h0 : LBEvalD RNat fl lenv (.const c) (mkApps (.const c) []) :=
-    .axConst hl hR (by omega)
-  refine .axFull h0 hl hR (by simp [har]) ha ?_
-  simp [NatOp.g, har, hx]
+/-- **Fewer arguments than the arity in λ□**: a realised axiom applied to them evaluates to its
+application to their values. -/
+theorem natPartial_lbevalD {fl : WcbvFlags} {lenv : GlobalDeclarations} {c : Kername} {op : NatOp}
+    (hl : lookupConst lenv c = some ⟨none⟩) (hop : natOpOf c = some op) (as : List LBTerm) :
+    ∀ {ts : List LBTerm}, List.Forall₂ (LBEvalD RNat fl lenv) as ts → as.length < op.ar →
+      LBEvalD RNat fl lenv (mkApps (.const c) as) (mkApps (.const c) ts) := by
+  induction as using List.reverseRecOn with
+  | nil =>
+    intro ts h hlt
+    cases h
+    exact .axConst hl (RNat_of_natOpOf hop) (by simpa using hlt)
+  | append_singleton as a ih =>
+    intro ts h hlt
+    obtain ⟨ts', t, rfl, h1, h2⟩ := G0.forall₂_snoc_inv h.flip
+    replace h1 := h1.flip
+    have hlen := forall₂_length h1
+    simp only [List.length_append, List.length_cons, List.length_nil] at hlt
+    rw [NaturalModel.LBEvalFuel.mkApps_append_single]
+    exact .axPartial (ih h1 (by omega)) hl (RNat_of_natOpOf hop) (by omega) h2
 
-/-- **`natOp2` in λ□**: `c a b` evaluates under `LBEvalD RNat` to the λ□ result. -/
-theorem natOp2_lbevalD {fl : WcbvFlags} {lenv : GlobalDeclarations} {c : Kername} {op : NatOp}
-    {a b ta tb : LBTerm} {x y : Nat} (hl : lookupConst lenv c = some ⟨none⟩)
-    (hop : natOpOf c = some op) (har : op.ar = 2) (ha : LBEvalD RNat fl lenv a ta)
-    (hx : dec ta = some x) (hb : LBEvalD RNat fl lenv b tb) (hy : dec tb = some y) :
-    LBEvalD RNat fl lenv (.app (.app (.const c) a) b) ((op.f [x, y]).toLB) := by
-  have hR := RNat_of_natOpOf hop
-  have h0 : LBEvalD RNat fl lenv (.const c) (mkApps (.const c) []) :=
-    .axConst hl hR (by omega)
-  have h1 : LBEvalD RNat fl lenv (.app (.const c) a) (mkApps (.const c) [ta]) :=
-    .axPartial h0 hl hR (by simp [har]) ha
-  refine .axFull h1 hl hR (by simp [har]) hb ?_
-  simp [NatOp.g, har, hx, hy, List.mapM_cons]
+/-- **`natOp` in λ□**: a realised axiom applied to as many arguments as its arity evaluates under
+`LBEvalD RNat` to the λ□ result. -/
+theorem natOp_lbevalD {fl : WcbvFlags} {lenv : GlobalDeclarations} {c : Kername} {op : NatOp}
+    {as ts : List LBTerm} {a t : LBTerm} {xs : List Nat}
+    (hl : lookupConst lenv c = some ⟨none⟩) (hop : natOpOf c = some op)
+    (har : op.ar = as.length + 1) (h : List.Forall₂ (LBEvalD RNat fl lenv) as ts)
+    (ha : LBEvalD RNat fl lenv a t) (hx : (ts ++ [t]).mapM dec = some xs) :
+    LBEvalD RNat fl lenv (.app (mkApps (.const c) as) a) ((op.f xs).toLB) := by
+  have hlen := forall₂_length h
+  refine .axFull (natPartial_lbevalD hl hop as h (by omega)) hl (RNat_of_natOpOf hop) (by omega)
+    ha ?_
+  rw [NatOp.g, if_pos (by simp; omega), hx]
+  rfl
 
 /-- The λ□env result of an operation represents its λ□ result. -/
 theorem reprG_resV (r : NatRes) : G0.ReprG (resV r) r.toLB := by

@@ -83,12 +83,12 @@ theorem leanVeir_rel {l : Nat} {p : LeanFO.Prog} {lenv : GlobalDeclarations} {tb
   exact ⟨w, rv, hfo, hr.trans hu, hB, hR⟩
 
 /-- **Lean to VeIR, checked form** (the composite pass at its intermediate programs): under
-`FrontHyp`, the success of `#erase`, `envCheck` and `inputCheck` on the λ□ program, the success
+`FrontHypS`, the success of `#erase`, `envCheck` and `inputCheck` on the λ□ program, the success
 of pass B, of the emitter and of VeIR's parser, and the emitter's checks, either VeIR's
 interpretation of the module returns a value that realises a λpure value `w` (`EmitRel`) which
 represents the first-order λ□env value whose read-back is the structural erasure of the Lean value,
 or the model of the emitted program fails at every fuel. -/
-theorem lean_veir_correct_checked (l : Nat) {p : FrontProg} (H : FrontHyp p)
+theorem lean_veir_correct_checked (l : Nat) {p : FrontProg} (H : FrontHypS p)
     {lenv : GlobalDeclarations} {tb : LBTerm} {ds : Array (Decl .impure)} {q : VProg} {v : Expr}
     (hf : frontCompile p = .ok (lenv, tb)) (hk : envCheck lenv tb = true)
     (hin : LcnfProof.PassB.inputCheck lenv tb = true)
@@ -116,7 +116,7 @@ theorem lean_veir_correct (l : Nat) {P decls : List ConstantInfo}
     {lps : List Name} {e v : Expr} {t : Metalean.Expr ζ lps.length 0} {lenv : GlobalDeclarations}
     {tb : LBTerm} {inl : List Kername} {out : LcnfProof.PassB.PassBOut} {q : VProg}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hfrag : collectDeps view cfg e = .ok decls)
     (hrun : eraseEntry view cfg e = pure (.untyped lenv (some tb), inl))
     (hev : SrcEval (evalEnvOf view cfg P) (SrcConv E B lps) e v)
@@ -143,7 +143,7 @@ theorem lean_veir_correct_refines (l : Nat) {P decls : List ConstantInfo}
     {lps : List Name} {e v : Expr} {t : Metalean.Expr ζ lps.length 0} {lenv : GlobalDeclarations}
     {tb : LBTerm} {inl : List Kername} {out : LcnfProof.PassB.PassBOut} {q : VProg}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hfrag : collectDeps view cfg e = .ok decls)
     (hrun : eraseEntry view cfg e = pure (.untyped lenv (some tb), inl))
     (hev : SrcEval (evalEnvOf view cfg P) (SrcConv E B lps) e v)

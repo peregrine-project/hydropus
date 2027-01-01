@@ -273,20 +273,20 @@ theorem sigL_pap_W (hG : GlobD D) {x : FVarId} {g : Name} (hg : g ∈ goodW) :
   refine ⟨wrapper g, ?_, ?_⟩
   · unfold objSigB; rw [this]; simp
   · rw [E2E.NatW.wrapper_params_size]
-    unfold E2E.NatW.war
-    split <;> decide
+    have key : ∀ g ∈ E2E.NatW.goodW, E2E.NatW.war g ≠ 0 := by decide +kernel
+    simpa [Nat.pos_iff_ne_zero] using key g hg
 
 /-- The builtins of `goodW` among `natOps`: their builtin signature has `op.ar` object parameters
 and returns a `UInt8` for a `Bool` or `Decidable` result, an object otherwise. -/
 theorem goodW_sig : ∀ op ∈ natOps, goodW.contains op.name = true →
     specPrims.contains op.name = true ∧
     builtinSig op.name = some (List.replicate op.ar RTy.obj,
-      if boolOpNames.contains op.name || decOpNames.contains op.name then RTy.u 8 else RTy.obj) := by
+      if op.k.isBool || op.k.isDec then RTy.u 8 else RTy.obj) := by
   decide +kernel
 
 theorem sigL_fap_W (hG : GlobD D) {x : FVarId} {op : NatOp} (hop : op ∈ natOps) (hg : op.name ∈ goodW)
     {xs : List FVarId} (hl : xs.length = op.ar) {T : Lean.Expr}
-    (hT : rtyOf T = .ok (if boolOpNames.contains op.name || decOpNames.contains op.name then RTy.u 8
+    (hT : rtyOf T = .ok (if op.k.isBool || op.k.isDec then RTy.u 8
       else RTy.obj)) :
     sigL (PgD D) { fvarId := x, binderName := `x, type := T, value := wrapLV (.fap op.name (args xs)) } := by
   obtain ⟨hsp, hbs⟩ := goodW_sig op hop (List.contains_iff_mem.mpr hg)
@@ -471,23 +471,24 @@ theorem InvC.boolConv (s : FVarId) : InvC lenv D H (fun p => CtxC D p.1) (N.bool
   exact CtxC.boolConv_code
 
 theorem InvC.natCall {op : NatOp} {xs : List FVarId} (hop : op ∈ natOps) (hg : op.name ∈ goodW)
-    (hl : xs.length = op.ar) : InvC lenv D H (fun p => CtxC D p.1) (N.natCall op xs) := by
+    (hl : H → xs.length = op.ar) : InvC lenv D H (fun p => CtxC D p.1) (N.natCall op xs) := by
   unfold N.natCall
   split
   · rename_i hb
     refine InvC.bind InvC.freshVar fun s => InvC.bind (InvC.boolConv s) fun p =>
-      InvC.pure_ctx fun hh => CtxC.comp (CtxC.letU8 (sigL_fap_W hG.toGlobD hop hg hl ?_)) hh.2
+      InvC.pure_ctx fun hh =>
+        CtxC.comp (CtxC.letU8 (sigL_fap_W hG.toGlobD hop hg (hl hh.1.1) ?_)) hh.2
     rw [hb, Bool.true_or]; rfl
   · split
     · rename_i hb hd
       refine InvC.bind InvC.freshVar fun s => InvC.bind (InvC.boolConv s) fun p =>
         InvC.bind (InvC.boxV hG) fun q =>
           InvC.bind (InvC.bindV_triv (by intro f a; constructor <;> (intro e; cases e))) fun u =>
-            InvC.pure_ctx fun hh => CtxC.comp (CtxC.letU8 (sigL_fap_W hG.toGlobD hop hg hl ?_))
-              (CtxC.comp hh.1.1.2 (CtxC.comp hh.1.2 hh.2))
+            InvC.pure_ctx fun hh =>
+              CtxC.comp (CtxC.letU8 (sigL_fap_W hG.toGlobD hop hg (hl hh.1.1.1.1) ?_)) (CtxC.comp hh.1.1.2 (CtxC.comp hh.1.2 hh.2))
       rw [hd, Bool.or_true]; rfl
     · rename_i hb hd
-      refine InvC.bindV fun _ x => sigL_fap_W hG.toGlobD hop hg hl ?_
+      refine InvC.bindV fun hh x => sigL_fap_W hG.toGlobD hop hg (hl hh) ?_
       simp only [Bool.not_eq_true] at hb hd
       rw [hb, hd]; rfl
 
@@ -540,37 +541,38 @@ theorem op_good {kn : Kername} (hk : kn ∈ S) {n : Nat} {op : NatOp}
   ⟨natOpOf_mem (natDirect_spec h).2, hG.ops kn hk op (natDirect_spec h).1 (natDirect_spec h).2,
     natDirect_ar' h⟩
 
-theorem InvC.appConst {kn : Kername} (hk : kn ∈ S) {ca cf : M (Ctx × Atom)}
-    (ha : InvC lenv D True (QC lenv D) ca) (hf : InvC lenv D True (QC lenv D) cf) :
-    InvC lenv D H (QC lenv D) (N.appConst kn ca cf) := by
-  unfold N.appConst
+/-- What the compilation of the arguments of the spine `t` establishes. -/
+def QArgs (D : Array (Decl .impure)) (t : LBTerm) (p : Ctx × List FVarId) : Prop :=
+  CtxC D p.1 ∧ p.2.length = spineLen t
+
+/-- One more argument of a spine. -/
+theorem InvC.argSnoc {f a : LBTerm} {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)}
+    (hs : InvC lenv D True (QArgs D f) cs) (ha : InvC lenv D True (QC lenv D) ca) :
+    InvC lenv D H (QArgs D (.app f a)) (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  refine InvC.bind hs.any fun q0 => InvC.bind ha.any fun q =>
+    InvC.bind (InvC.mat hG (fun hh => hh.2)) fun r => ?_
+  obtain ⟨c0, xs⟩ := q0
+  obtain ⟨c2, x⟩ := r
+  exact InvC.pure fun hh => ⟨show CtxC D (c0 ∘ c2) from CtxC.comp hh.1.1.2.1 hh.2, by
+    have := hh.1.1.2.2
+    simp only [List.length_append, List.length_cons, List.length_nil, spineLen] at this ⊢
+    omega⟩
+
+theorem InvC.appNat {f : LBTerm} (hc : ∀ kn ∈ constsOf f, kn ∈ S)
+    {cs : M (Ctx × List FVarId)} {ca cf : M (Ctx × Atom)}
+    (hs : InvC lenv D True (QArgs D f) cs) (ha : InvC lenv D True (QC lenv D) ca)
+    (hf : InvC lenv D True (QC lenv D) cf) : InvC lenv D H (QC lenv D) (N.appNat f cs ca cf) := by
+  unfold N.appNat
   refine InvC.read_bind ?_
   split
   · rename_i op hop
-    refine InvC.bind ha.any fun q => InvC.bind (InvC.mat hG (fun hh => hh.2)) fun r => ?_
-    obtain ⟨c2, x⟩ := r
-    refine InvC.bind (InvC.natCall hG ?_ ?_ ?_) fun u =>
-      InvC.pure_qc fun hh => ⟨CtxC.comp hh.1.2 hh.2, trivial⟩
-    · exact (op_good hG hk hop).1
-    · exact (op_good hG hk hop).2.1
-    · simp [(op_good hG hk hop).2.2]
-  · exact InvC.appGenK hG hf ha
-
-
-theorem InvC.appConst2 {kn : Kername} (hk : kn ∈ S) {c0 ca cf : M (Ctx × Atom)}
-    (h0 : InvC lenv D True (QC lenv D) c0) (ha : InvC lenv D True (QC lenv D) ca)
-    (hf : InvC lenv D True (QC lenv D) cf) : InvC lenv D H (QC lenv D) (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
-  refine InvC.read_bind ?_
-  split
-  · rename_i op hop
-    refine InvC.bind h0.any fun q0 => InvC.bind (InvC.mat hG (fun hh => hh.2)) fun r0 => ?_
-    obtain ⟨c0', x0⟩ := r0
-    refine InvC.bind ha.any fun q => InvC.bind (InvC.mat hG (fun hh => hh.2)) fun r => ?_
-    obtain ⟨c2, x⟩ := r
-    exact InvC.bind (InvC.natCall hG (op_good hG hk hop).1 (op_good hG hk hop).2.1
-      (by simp [(op_good hG hk hop).2.2])) fun u =>
-      InvC.pure_qc fun hh => ⟨CtxC.comp hh.1.1.1.2 (CtxC.comp hh.1.2 hh.2), trivial⟩
+    obtain ⟨kn, hk, hd⟩ := natHead_direct hop
+    obtain ⟨h1, h2, h3⟩ := op_good hG (hc kn hk) hd
+    refine InvC.bind (InvC.argSnoc hG (a := .box) hs ha) fun r => ?_
+    obtain ⟨c2, xs⟩ := r
+    exact InvC.bind (InvC.natCall hG h1 h2 fun hh => by rw [hh.2.2, h3]; rfl) fun u =>
+      InvC.pure_qc fun hh => ⟨CtxC.comp hh.1.2.1 hh.2, trivial⟩
   · exact InvC.appGenK hG hf ha
 
 omit hG in
@@ -763,13 +765,8 @@ theorem compileTerm_C (Γ : List FVarId) :
   | .app f a, hc => by
     have ihf := compileTerm_C Γ f (fun kn hk => hc kn (by simp [constsOf, hk]))
     have iha := compileTerm_C Γ a (fun kn hk => hc kn (by simp [constsOf, hk]))
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]
-      exact InvC.appConst hG (hc kn (by simp [constsOf])) iha ihf
-    · have ih0 := compileTerm_C Γ a0 (fun kn hk => hc kn (by simp [constsOf, hk]))
-      rw [compileTerm_app_app_const]
-      exact InvC.appConst2 hG (hc kn (by simp [constsOf])) ih0 iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact InvC.appGenK hG ihf iha
+    have hcf : ∀ kn ∈ constsOf f, kn ∈ S := fun kn hk => hc kn (by simp [constsOf, hk])
+    rw [compileTerm_app]; exact InvC.appNat hG hcf (compileArgs_C Γ f hcf) iha ihf
   | .const kn, hc => by
     have hk : kn ∈ S := hc kn (by simp [constsOf])
     simp only [compileTerm]
@@ -890,6 +887,17 @@ theorem compileTerm_C (Γ : List FVarId) :
         obtain ⟨c, y⟩ := p
         exact InvC.pure_qc fun hh => ⟨hh.2, trivial⟩
       · exact InvC.throw' _
+termination_by t => sizeOf t
+
+theorem compileArgs_C (Γ : List FVarId) :
+    ∀ t, (∀ kn ∈ constsOf t, kn ∈ S) → InvC lenv D True (QArgs D t) (compileArgs Γ t)
+  | .app f a, hc => by
+    rw [compileArgs_app]
+    exact InvC.argSnoc hG (compileArgs_C Γ f (fun kn hk => hc kn (by simp [constsOf, hk])))
+      (compileTerm_C Γ a (fun kn hk => hc kn (by simp [constsOf, hk])))
+  | .box, _ | .bvar _, _ | .fvar _, _ | .prim _, _ | .lambda _ _, _ | .letIn _ _ _, _
+  | .const _, _ | .construct _ _ _, _ | .case _ _ _, _ | .proj _ _, _ | .fix _ _, _ => by
+    rw [compileArgs_nil Γ (by simp)]; exact InvC.pure fun _ => ⟨CtxC.id, rfl⟩
 termination_by t => sizeOf t
 
 theorem compileAlts_C (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId) (c : Nat) :

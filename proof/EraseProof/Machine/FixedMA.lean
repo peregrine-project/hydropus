@@ -160,7 +160,7 @@ theorem fixedMA_const {c : Name} {us : List Level} (ha : σ.isAtom c = true)
     omega
   | kernelOp hk hlen =>
     obtain ⟨rfl, rfl, -⟩ := SrcDefeq.spine_const hx.symm
-    have := (kernelOp_ar hk).1
+    have := kernelOp_ar hk
     simp at hlen; omega
   | atom ha' => subst hx; simp [SrcAtom] at ha'
   | beta | zeta | proj | projProp | lit | appCong | mdata | natSucc | kernelOpApp => cases hx
@@ -193,7 +193,7 @@ theorem fixedMA_kernelConst {c : Name} {us : List Level} {op : NatOp} (hk : kern
   | kernelOp hk' hlen =>
     obtain ⟨rfl, rfl, -⟩ := SrcDefeq.spine_const hx.symm
     rw [hk] at hk'; cases hk'
-    have := (kernelOp_ar hk).1
+    have := kernelOp_ar hk
     simp at hlen; omega
   | atom ha' => subst hx; simp [SrcAtom] at ha'
   | beta | zeta | proj | projProp | lit | appCong | mdata | natSucc | kernelOpApp => cases hx

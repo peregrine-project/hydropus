@@ -66,7 +66,7 @@ theorem vdecide_asm_fwd {L : List (GBlk ρ)} (hL : LOK L) (hB : BEnv ρ) {ζ : S
     den E (MR hm hi ρ) H ν0 Ctx.nil t Fin.elim0 = den E (MR hm hi ρ) H ν0 Ctx.nil ttrue Fin.elim0 := by
   obtain ⟨w, hw⟩ := erS_runs_asm hm hi hL hB hA A hty hfr hu
   have hwt := hfwd w hw
-  have : w = vtrue := Test.LBEval.deterministic hwt hev
+  have : w = vtrue := NaturalModel.SetModel.Real.Ev.det hwt hev
   subst this
   have h := hA.inv hm hi hL hB
   exact vdecide_asm hm hi hL hB hA A (pfL_ok h.1) hty hfr hu hfo hw

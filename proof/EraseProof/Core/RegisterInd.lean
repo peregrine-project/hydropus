@@ -863,8 +863,9 @@ theorem register_inductive_ok {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Bi
     rw [hs₀] at hr
     cases hr
     have hx' : LenvExt st.gdecls ((bk, .inductiveDecl mib) :: s₁.gdecls) := by rw [hg₁]; exact hx
-    refine ⟨⟨fun c kn hc => ?_, fun T r' hT => ?_, fun d hd => ?_, fun T r' hT ivT hfT n hn => ?_,
-      fun kn cb b hl hb => ?_⟩, hx', hc₁, ?_, hk₀⟩
+    refine ⟨⟨⟨fun c kn hc => ?_, fun T r' hT => ?_, fun d hd => ?_, fun T r' hT ivT hfT n hn => ?_,
+      fun kn cb b hl hb => ?_⟩, by unfold BlocksWhole; rw [show s₁.constants = st.constants from hc₁]; exact hok.blocks⟩,
+      hx', hc₁, ?_, hk₀⟩
     · rw [show s₁.constants = st.constants from hc₁] at hc
       obtain ⟨hk, ci, cb, hf, hem, hl, hd, hb⟩ := hok.registered c kn hc
       exact ⟨hk, ci, cb, hf, hem, lookupConst_ext hx' hl, hd, fun b h => (hb b h).ext hx'⟩

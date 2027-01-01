@@ -13,7 +13,8 @@ conditions on the term (`satT`, `wfix`) and on the environment (closed bodies, `
 
 The proof is an induction on the evaluation by substitution, for open terms in an environment whose
 values denote closed terms (`simG`). It proves two companion statements together with the main one:
-for an application spine, and for the argument of a partial application of a realised axiom.
+for an application spine, and for the arguments of a partial application of a realised axiom, of any
+arity.
 -/
 
 open Lean EraseProof EraseProof.TargetSubst EraseProof.TargetLift NaturalModel.LBEvalFuel AsmNat
@@ -365,66 +366,75 @@ theorem natOpOf_isSome_of_RNatS {c : Kername} {ar : Nat} {g : List LBTerm → Op
   obtain ⟨op, hop, -⟩ := RNatS_inv h
   simp [hop]
 
-/-- A realised axiom of arity `2` applied to one argument evaluates to the partial application. -/
-theorem evalS_partial {fl : WcbvFlags} {lenv : GlobalDeclarations} (hax : AxNoBody lenv)
-    {c : Kername} {op : NatOp} {a v : LBTerm} (hop : natOpOf c = some op) (har : op.ar = 2)
-    (h : LBEvalS RNatS fl lenv (.app (.const c) a) v) :
-    ∃ v1, LBEvalS RNatS fl lenv a v1 ∧ v = .app (.const c) v1 ∧ lookupConst lenv c = some ⟨none⟩ := by
-  have hn : (natOpOf c).isSome = true := by simp [hop]
-  cases h with
-  | box h1 _ => cases (evalS_const hax hn h1).1
-  | beta h1 => cases (evalS_const hax hn h1).1
-  | fix _ h1 => exact absurd (evalS_const hax hn h1).1 (mkApps_fix_ne (by simp [headOf]))
-  | fixValue _ h1 => exact absurd (evalS_const hax hn h1).1 (mkApps_fix_ne (by simp [headOf]))
-  | fix' _ h1 => cases (evalS_const hax hn h1).1
-  | construct _ _ h1 => exact absurd (evalS_const hax hn h1).1 (mkApps_ctor_ne (by simp [headOf]))
-  | appCong h1 h2 _ =>
-    obtain ⟨e, hl⟩ := evalS_const hax hn h1
-    rw [e] at h2
-    have : RNatS c = some (op.ar, gS op) := by
-      unfold RNatS; rw [show natOps.find? (fun op => toKername op.name == c) = natOpOf c from rfl,
-        hop]; rfl
-    simp [isRAxApp, headOf, hl, this] at h2
-  | axPartial h1 hl' hR' hlt ha =>
-    obtain ⟨e, hl⟩ := evalS_const hax hn h1
-    obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := []) e
-    exact ⟨_, ha, rfl, hl⟩
-  | axFull h1 hl' hR' hlen =>
-    obtain ⟨e, hl⟩ := evalS_const hax hn h1
-    obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := []) e
-    obtain ⟨op', hop', har', -⟩ := RNatS_inv hR'
-    rw [hop] at hop'; cases hop'
-    simp at hlen; omega
-  | atom h0 => simp [lbAtom] at h0
+theorem RNatS_of_natOpOf {c : Kername} {op : NatOp} (h : natOpOf c = some op) :
+    RNatS c = some (op.ar, gS op) := by
+  unfold RNatS
+  rw [show natOps.find? (fun op => toKername op.name == c) = natOpOf c from rfl, h]
+  rfl
 
-/-- The heads that `satH` allows beyond `satT`. -/
-theorem satH_cases {f : LBTerm} (h : satH f = true) :
-    satT f = true ∨ (∃ c, f = .const c ∧ (natOpOf c).isSome = true ∧ axAr c = 1) ∨
-      (∃ c a1, f = .app (.const c) a1 ∧ (natOpOf c).isSome = true ∧ axAr c = 2 ∧
-        satT a1 = true) := by
-  cases f with
-  | const c =>
-    simp only [satH, Bool.or_eq_true, beq_iff_eq] at h
-    cases hn : (natOpOf c).isNone
-    · rcases h with h | h
-      · rw [hn] at h; cases h
-      · right; left
-        exact ⟨c, rfl, by simpa [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using hn, h⟩
-    · left; simp [satT, hn]
-  | app g a1 =>
-    cases g with
-    | const c =>
-      simp only [satH, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-      obtain ⟨(h1 | h1) | h1, h2⟩ := h
-      · left; simp [satT, satH, h1, h2]
-      · left; simp [satT, satH, h1, h2]
-      · cases hn : (natOpOf c).isNone
-        · right; right
-          exact ⟨c, a1, rfl, by simpa [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using hn,
-            h1, h2⟩
-        · left; simp [satT, satH, hn, h2]
-    | _ => left; simpa [satT, satH] using h
-  | _ => left; simpa [satT, satH] using h
+/-- A realised axiom applied to fewer arguments than its arity evaluates to its application to
+their values. -/
+theorem evalS_partial {fl : WcbvFlags} {lenv : GlobalDeclarations} (hax : AxNoBody lenv)
+    {c : Kername} {op : NatOp} (hop : natOpOf c = some op) (as : List LBTerm) :
+    ∀ {v : LBTerm}, as.length < op.ar → LBEvalS RNatS fl lenv (mkApps (.const c) as) v →
+      ∃ vs, v = mkApps (.const c) vs ∧ List.Forall₂ (LBEvalS RNatS fl lenv) as vs ∧
+        lookupConst lenv c = some ⟨none⟩ := by
+  have hn : (natOpOf c).isSome = true := by simp [hop]
+  induction as using List.reverseRecOn with
+  | nil =>
+    intro v _ h
+    obtain ⟨rfl, hl⟩ := evalS_const hax hn h
+    exact ⟨[], rfl, .nil, hl⟩
+  | append_singleton as a ih =>
+    intro v hlt h
+    simp only [List.length_append, List.length_cons, List.length_nil] at hlt
+    have ih' : ∀ {w : LBTerm}, LBEvalS RNatS fl lenv (mkApps (.const c) as) w →
+        headOf w = .const c := fun hw => by
+      obtain ⟨vs, rfl, -⟩ := ih (by omega) hw
+      rw [headOf_mkApps]; rfl
+    rw [mkApps_append_single] at h
+    cases h with
+    | box h1 _ => cases ih' h1
+    | beta h1 => cases ih' h1
+    | fix _ h1 => have := ih' h1; rw [headOf_mkApps] at this; cases this
+    | fixValue _ h1 => have := ih' h1; rw [headOf_mkApps] at this; cases this
+    | fix' _ h1 => cases ih' h1
+    | construct _ _ h1 => have := ih' h1; rw [headOf_mkApps] at this; cases this
+    | appCong h1 h2 _ =>
+      obtain ⟨vs, rfl, -, hl⟩ := ih (by omega) h1
+      have := AsmNat.isRAxApp_mkApps (vs := vs) hl (RNatS_of_natOpOf hop)
+      simp [this] at h2
+    | axPartial h1 hl' hR' hlt' ha =>
+      obtain ⟨vs, e, hvs, hl⟩ := ih (by omega) h1
+      obtain ⟨rfl, rfl⟩ := mkApps_const_inj e
+      exact ⟨_, rfl, forall₂_append hvs (.cons ha .nil), hl⟩
+    | axFull h1 hl' hR' hlen =>
+      obtain ⟨vs, e, hvs, hl⟩ := ih (by omega) h1
+      obtain ⟨rfl, rfl⟩ := mkApps_const_inj e
+      have := forall₂_length hvs
+      obtain ⟨op', hop', har', -⟩ := RNatS_inv hR'
+      rw [hop] at hop'; cases hop'
+      omega
+    | atom h0 => simp [lbAtom] at h0
+
+/-- Substitution in an application spine of a constant. -/
+theorem substl_spine (ts : List LBTerm) (c : Kername) (as : List LBTerm) :
+    substl ts (mkApps (.const c) as) = mkApps (.const c) (as.map (substl ts)) := by
+  induction as using List.reverseRecOn with
+  | nil => exact substl_const' _ _
+  | append_singleton as a ih =>
+    rw [mkApps_append_single, substl_app', ih, List.map_append, List.map_singleton,
+      mkApps_append_single]
+
+/-- `evalS_partial` on a substitution instance. -/
+theorem evalS_partial_substl {fl : WcbvFlags} {lenv : GlobalDeclarations} (hax : AxNoBody lenv)
+    {c : Kername} {op : NatOp} {ts as : List LBTerm} {v : LBTerm} (hop : natOpOf c = some op)
+    (hlt : as.length < op.ar) (h : LBEvalS RNatS fl lenv (substl ts (mkApps (.const c) as)) v) :
+    ∃ vs, v = mkApps (.const c) vs ∧ vs.length = as.length ∧
+      lookupConst lenv c = some ⟨none⟩ := by
+  rw [substl_spine] at h
+  obtain ⟨vs, e, hvs, hl⟩ := evalS_partial hax hop _ (by simpa using hlt) h
+  exact ⟨vs, e, by rw [← forall₂_length hvs, List.length_map], hl⟩
 
 /-- A represented term is not headed by a constant. -/
 theorem ReprG.not_const {v : EVal} {c : Kername} {vs : List LBTerm}
@@ -546,13 +556,47 @@ def SG (lenv : GlobalDeclarations) (t v : LBTerm) : Prop :=
     t = mkApps (substl ts e) tas →
     ∃ vf rv, EvalEnv lenv ρ e vf ∧ ApplyChain lenv vf ws rv ∧ ReprG rv v ∧ SatV rv
 
-/-- The argument of a partial application of a realised axiom of arity `2`. -/
+/-- The arguments of a partial application of a realised axiom: they evaluate to values that denote
+the arguments of the λ□ value. -/
 def PH (lenv : GlobalDeclarations) (t v : LBTerm) : Prop :=
-  ∀ (ρ : List EVal) (ts : List LBTerm) (c : Kername) (a1 v1 : LBTerm),
-    (natOpOf c).isSome = true → List.Forall₂ ReprG ρ ts →
-    (∀ w ∈ ρ, SatV w) → closedn ρ.length a1 = true → wfix a1 = true → satT a1 = true →
-    t = substl ts (.app (.const c) a1) → v = .app (.const c) v1 →
-    ∃ va, EvalEnv lenv ρ a1 va ∧ ReprG va v1 ∧ SatV va
+  ∀ (ρ : List EVal) (ts : List LBTerm) (c : Kername) (as : List LBTerm),
+    (natOpOf c).isSome = true → as.length < axAr c → List.Forall₂ ReprG ρ ts →
+    (∀ w ∈ ρ, SatV w) → closedn ρ.length (mkApps (.const c) as) = true →
+    wfix (mkApps (.const c) as) = true → (∀ a ∈ as, satT a = true) →
+    t = substl ts (mkApps (.const c) as) →
+    ∃ vs ws, v = mkApps (.const c) vs ∧ List.Forall₂ (EvalEnv lenv ρ) as ws ∧
+      List.Forall₂ ReprG ws vs ∧ ∀ w ∈ ws, SatV w
+
+/-- `PH` holds of a term that is neither a constant nor an application. -/
+theorem PH_of_ne {lenv : GlobalDeclarations} {t v : LBTerm} (h1 : ∀ c, t ≠ .const c)
+    (h2 : ∀ f a, t ≠ .app f a) : PH lenv t v := by
+  intro ρ ts c as _ _ _ _ _ _ _ heq
+  rcases list_nil_or_snoc as with rfl | ⟨as', a, rfl⟩
+  · exact absurd (heq.trans (substl_const' _ _)) (h1 c)
+  · rw [mkApps_append_single, substl_app'] at heq
+    exact absurd heq (h2 _ _)
+
+/-- Arguments that evaluate to encodings of numbers give the judgement `NatArgs` of the spine. -/
+theorem natArgs_mkApps {lenv : GlobalDeclarations} {ρ : List EVal} {c : Kername} {op : NatOp}
+    (hl : lookupConst lenv c = some ⟨none⟩) (hop : natOpOf c = some op) (as : List LBTerm) :
+    ∀ {ws : List EVal} {vs : List LBTerm} {xs : List Nat}, List.Forall₂ (EvalEnv lenv ρ) as ws →
+      List.Forall₂ ReprG ws vs → (∀ w ∈ ws, SatV w) → vs.mapM decS = some xs →
+      NatArgs lenv ρ (mkApps (.const c) as) op xs := by
+  induction as using List.reverseRecOn with
+  | nil =>
+    intro ws vs xs h1 h2 _ hx
+    cases h1; cases h2; cases hx
+    exact .head hl hop
+  | append_singleton as a ih =>
+    intro ws vs xs h1 h2 hs hx
+    obtain ⟨ws', w, rfl, h1', ha⟩ := forall₂_snoc_inv h1.flip
+    obtain ⟨vs', v, rfl, h2', hr⟩ := forall₂_snoc_inv h2.flip
+    simp only [List.mapM_append, List.mapM_cons, List.mapM_nil, Option.bind_eq_bind,
+      Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
+    obtain ⟨ys, hys, zs, ⟨x, hx, _, rfl, rfl⟩, rfl⟩ := hx
+    rw [mkApps_append_single]
+    exact .arg (ih h1'.flip h2'.flip (fun u hu => hs u (by simp [hu])) hys) ha
+      (decV_of_decS hr (hs w (by simp)) hx)
 
 /-! ## The simulation steps -/
 
@@ -573,30 +617,15 @@ theorem bvar_caseG {lenv : GlobalDeclarations} {ρ : List EVal} {ts : List LBTer
 theorem head_not_ax {lenv : GlobalDeclarations} (hax : AxNoBody lenv) {ts : List LBTerm}
     {ef F f' : LBTerm} (hF : LBEvalS RNatS defaultFlags lenv F f')
     (hf' : AsmNat.isRAxApp RNatS lenv f' = false) (h1 : F = substl ts ef)
-    (hH : satH ef = true) : satT ef = true := by
-  rcases satH_cases hH with h | ⟨c, rfl, hn, -⟩ | ⟨c, a1, rfl, hn, har, -⟩
+    {k : Nat} (hH : satS k ef = true) : satT ef = true := by
+  rcases satS_cases hH with h | ⟨c, as, rfl, hn, hlt, -, -⟩
   · exact h
-  · rw [substl_const'] at h1
-    subst h1
-    obtain ⟨rfl, hl⟩ := evalS_const hax hn hF
+  · subst h1
     obtain ⟨op, hop⟩ := Option.isSome_iff_exists.mp hn
-    have hR : RNatS c = some (op.ar, gS op) := by
-      unfold RNatS; rw [show natOps.find? (fun op => toKername op.name == c) = natOpOf c from rfl,
-        hop]; rfl
-    have := AsmNat.isRAxApp_mkApps (vs := []) hl hR
-    simp [mkApps] at this
-    rw [this] at hf'; cases hf'
-  · rw [substl_app', substl_const'] at h1
-    subst h1
-    obtain ⟨op, hop⟩ := Option.isSome_iff_exists.mp hn
-    rw [axAr_of hop] at har
-    obtain ⟨v1, -, rfl, hl⟩ := evalS_partial hax hop har hF
-    have hR : RNatS c = some (op.ar, gS op) := by
-      unfold RNatS; rw [show natOps.find? (fun op => toKername op.name == c) = natOpOf c from rfl,
-        hop]; rfl
-    have := AsmNat.isRAxApp_mkApps (vs := [v1]) hl hR
-    simp [mkApps] at this
-    rw [this] at hf'; cases hf'
+    rw [axAr_of hop] at hlt
+    obtain ⟨vs, rfl, -, hl⟩ := evalS_partial_substl hax hop hlt hF
+    rw [AsmNat.isRAxApp_mkApps hl (RNatS_of_natOpOf hop)] at hf'
+    cases hf'
 
 /-- A rule whose conclusion is an application `app F a ⇓ res`, with the premises `F ⇓ f'` (a value
 that is not a realised-axiom spine) and `a ⇓ a'`, reduced to the application of the values. -/
@@ -610,7 +639,7 @@ theorem app_both {lenv : GlobalDeclarations} (hax : AxNoBody lenv) {F a f' a' re
     PG lenv (.app F a) res ∧ SG lenv (.app F a) res ∧ PH lenv (.app F a) res := by
   refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
     fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-    fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => ?_⟩
+    fun ρ ts c as hn hlt hr hsρ hc hw hs heq => ?_⟩
   · cases e with
     | bvar i => exact bvar_caseG hr hsρ hc hder heq
     | app ef ea =>
@@ -645,17 +674,16 @@ theorem app_both {lenv : GlobalDeclarations} (hax : AxNoBody lenv) {F a f' a' re
       · exact ihF.2 ρ ts e ws' _ hr hsρ hc hw hs hws' hsws' (by simp) h1
     obtain ⟨rv, ap, r, s⟩ := step rF wa r1 s1 hwa hswa
     exact ⟨vf, rv, d1, ch.snoc ap, r, s⟩
-  · substl_shape at heq
+  · rcases list_nil_or_snoc as with rfl | ⟨as', a1, rfl⟩
+    · cases heq.trans (substl_const' _ _)
+    rw [mkApps_append_single, substl_app'] at heq
     injection heq with h1 h2
     subst h1
-    obtain ⟨rfl, hl⟩ := evalS_const hax hn hF
     obtain ⟨op, hop⟩ := Option.isSome_iff_exists.mp hn
-    have hR : RNatS c = some (op.ar, gS op) := by
-      unfold RNatS; rw [show natOps.find? (fun op => toKername op.name == c) = natOpOf c from rfl,
-        hop]; rfl
-    have := AsmNat.isRAxApp_mkApps (vs := []) hl hR
-    simp [mkApps] at this
-    rw [this] at hf'; cases hf'
+    rw [axAr_of hop, List.length_append, List.length_singleton] at hlt
+    obtain ⟨vs, rfl, -, hl⟩ := evalS_partial_substl hax hop (Nat.lt_of_succ_lt hlt) hF
+    rw [AsmNat.isRAxApp_mkApps hl (RNatS_of_natOpOf hop)] at hf'
+    cases hf'
 
 /-- β: the closure of the head applied to the value of the argument. -/
 theorem apply_betaG {lenv : GlobalDeclarations} {vf wa : EVal} {na : BinderName}
@@ -856,37 +884,30 @@ theorem apply_ctorG {lenv : GlobalDeclarations} {vf wa : EVal} {ind : InductiveI
 
 /-! ## The simulation -/
 
-theorem gS_one {op : NatOp} {v r : LBTerm} (har : op.ar = 1) (h : gS op ([] ++ [v]) = some r) :
-    ∃ x, decS v = some x ∧ r = (op.f [x]).toLB := by
+theorem mapM_decS_length : ∀ {vs : List LBTerm} {xs : List Nat}, vs.mapM decS = some xs →
+    xs.length = vs.length
+  | [], _, h => by cases h; rfl
+  | v :: vs, xs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨_, _, ys, hys, rfl⟩ := h
+    simp [mapM_decS_length hys]
+
+/-- A result of the strict realizer function of an operation: the arguments decode to as many
+numbers as the arity, and the result is that of the operation on them. -/
+theorem gS_inv {op : NatOp} {vs : List LBTerm} {r : LBTerm} (h : gS op vs = some r) :
+    ∃ xs, vs.mapM decS = some xs ∧ vs.length = op.ar ∧ r = (op.f xs).toLB := by
   unfold gS at h
-  rw [if_pos (by simp [har])] at h
-  cases hx : decS v <;> simp [List.mapM_cons, hx] at h
-  exact ⟨_, rfl, h.symm⟩
-
-theorem gS_two {op : NatOp} {v1 v r : LBTerm} (har : op.ar = 2) (h : gS op ([v1] ++ [v]) = some r) :
-    ∃ x y, decS v1 = some x ∧ decS v = some y ∧ r = (op.f [x, y]).toLB := by
-  unfold gS at h
-  rw [if_pos (by simp [har])] at h
-  cases hx : decS v1 <;> cases hy : decS v <;> simp [List.mapM_cons, hx, hy] at h
-  exact ⟨_, _, rfl, rfl, h.symm⟩
-
-theorem toLB_ne_app (r : NatRes) (c : Kername) (v : LBTerm) : r.toLB ≠ .app (.const c) v := by
-  cases r with
-  | nat n =>
-    show enc n ≠ _
-    unfold enc
-    split
-    · simp [primN]
-    · simp [limbVal]
-  | bool b => show boolT b ≠ _; simp [boolT]
-  | dec b => show decT b ≠ _; simp [decT, mkApps]
-
-theorem natOpOf_of_RNatS' {c : Kername} {ar : Nat} {g : List LBTerm → Option LBTerm}
-    (h : RNatS c = some (ar, g)) : RNatS c = some (ar, g) ∧ (natOpOf c).isSome = true :=
-  ⟨h, natOpOf_isSome_of_RNatS h⟩
+  split at h
+  · rename_i hl
+    simp only [Option.map_eq_some_iff] at h
+    obtain ⟨xs, hx, rfl⟩ := h
+    exact ⟨xs, hx, hl, rfl⟩
+  · cases h
 
 /-- The simulation of `LBEvalS RNatS` in λ□env (`PG`), after CertiRocq's `wcbv_sim`,
-with the companions `SG` (application spines) and `PH` (the argument of a partial application of a realised axiom). -/
+with the companions `SG` (application spines) and `PH` (the arguments of a
+partial application of a realised axiom). -/
 theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvWfix lenv)
     (hsl : SatL lenv) (hax : AxNoBody lenv) (hres : AxResOK lenv)
     {t v : LBTerm} (h : LBEvalS RNatS defaultFlags lenv t v) :
@@ -902,7 +923,7 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | zeta h₁ h₂ ih₁ ih₂ =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by substl_shape at heq; cases heq⟩
+      PH_of_ne (by simp) (by simp)⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.zeta h₁ h₂) heq
       | letIn na eb0 eb1 =>
@@ -929,7 +950,7 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | iota h₀ h₁ h₂ h₃ h₄ h₅ h₆ ih₁ ih₂ =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by substl_shape at heq; cases heq⟩
+      PH_of_ne (by simp) (by simp)⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.iota h₀ h₁ h₂ h₃ h₄ h₅ h₆) heq
       | case ip ed ebrs =>
@@ -973,7 +994,7 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | iotaSing h₀ h₁ h₂ h₃ h₄ ih₁ ih₂ =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by substl_shape at heq; cases heq⟩
+      PH_of_ne (by simp) (by simp)⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.iotaSing h₀ h₁ h₂ h₃ h₄) heq
       | case ip ed ebrs =>
@@ -1022,7 +1043,11 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | delta h₁ h₂ h₃ ih =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by substl_shape at heq; cases heq⟩
+      fun ρ ts c as hn hlt hr hsρ hc hw hs heq => by
+        rcases list_nil_or_snoc as with rfl | ⟨as', a, rfl⟩
+        · cases heq.trans (substl_const' _ _)
+          rw [hax _ hn _ h₁] at h₂; cases h₂
+        · rw [mkApps_append_single, substl_app'] at heq; cases heq⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.delta h₁ h₂ h₃) heq
       | const kn =>
@@ -1038,7 +1063,7 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | proj h₀ h₁ h₂ h₃ h₄ h₅ ih₁ _ =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by substl_shape at heq; cases heq⟩
+      PH_of_ne (by simp) (by simp)⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.proj h₀ h₁ h₂ h₃ h₄ h₅) heq
       | proj p' ed =>
@@ -1061,7 +1086,7 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | projProp h₀ h₁ h₂ ih₁ =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by substl_shape at heq; cases heq⟩
+      PH_of_ne (by simp) (by simp)⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.projProp h₀ h₁ h₂) heq
       | proj p' ed =>
@@ -1094,7 +1119,7 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | prim =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by substl_shape at heq; cases heq⟩
+      PH_of_ne (by simp) (by simp)⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc .prim heq
       | prim p' =>
@@ -1108,8 +1133,8 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | atom h =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by
-        substl_shape at heq; subst heq; simp [lbAtom] at h⟩
+      PH_of_ne (fun c e => by subst e; simp [lbAtom] at h)
+        (fun f a e => by subst e; simp [lbAtom] at h)⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.atom h) heq
       | box => exact ⟨.box, .box, by substl_shape at heq; subst heq; exact .box, .box⟩
@@ -1142,7 +1167,11 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
   | axConst h₁ h₂ h₃ =>
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c a1 v1 hn hr hsρ hc hw hs heq hv => by substl_shape at heq; cases heq⟩
+      fun ρ ts c as hn hlt hr hsρ hc hw hs heq => by
+        rcases list_nil_or_snoc as with rfl | ⟨as', a, rfl⟩
+        · cases heq.trans (substl_const' _ _)
+          exact ⟨[], [], rfl, .nil, .nil, by simp⟩
+        · rw [mkApps_append_single, substl_app'] at heq; cases heq⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.axConst h₁ h₂ h₃) heq
       | const kn =>
@@ -1160,29 +1189,22 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
     rename_i f c vs ar g a v
     obtain ⟨op, hop, har, -⟩ := RNatS_inv h₃
     have hfail : ∀ (ρ : List EVal) (ts : List LBTerm) (ef : LBTerm), List.Forall₂ ReprG ρ ts →
-        (∀ w ∈ ρ, SatV w) → closedn ρ.length ef = true → wfix ef = true → satH ef = true →
+        (∀ w ∈ ρ, SatV w) → closedn ρ.length ef = true → wfix ef = true → satS 1 ef = true →
         f = substl ts ef → False := by
       intro ρ ts ef hr hsρ hc hw hH h1
-      rcases satH_cases hH with hs | ⟨c', rfl, hn, har'⟩ | ⟨c', a1, rfl, hn, har', hs1⟩
+      rcases satS_cases hH with hs | ⟨c', as, rfl, hn, hlt, hle, -⟩
       · obtain ⟨rF, -, r1, -⟩ := ih₁.1 ρ ts ef hr hsρ hc hw hs h1
         exact ReprG.not_const r1
-      · rw [substl_const'] at h1
-        subst h1
-        obtain ⟨e, -⟩ := evalS_const hax hn h₁
-        obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := []) e
-        rw [axAr_of hop] at har'
-        simp at h₄; omega
-      · rw [substl_app', substl_const'] at h1
-        subst h1
+      · subst h1
         obtain ⟨op', hop'⟩ := Option.isSome_iff_exists.mp hn
-        rw [axAr_of hop'] at har'
-        obtain ⟨v1, -, e, -⟩ := evalS_partial hax hop' har' h₁
-        obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs := vs) (vs' := [v1]) e
+        rw [axAr_of hop'] at hlt hle
+        obtain ⟨vs', e, hvs', -⟩ := evalS_partial_substl hax hop' hlt h₁
+        obtain ⟨rfl, rfl⟩ := mkApps_const_inj e
         rw [hop] at hop'; cases hop'
-        simp at h₄; omega
+        omega
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c' a1 v1 hn hr hsρ hc hw hs heq hv => ?_⟩
+      fun ρ ts c' as hn hlt hr hsρ hc hw hs heq => ?_⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.axPartial h₁ h₂ h₃ h₄ h₅) heq
       | app ef ea =>
@@ -1199,26 +1221,34 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
       injection heq with h1 h2
       rcases list_nil_or_snoc tas' with h' | ⟨tas'', ta', rfl⟩
       · subst h'
-        exact (hfail ρ ts e hr hsρ hc hw (satH_of_satT hs) h1).elim
+        exact (hfail ρ ts e hr hsρ hc hw (satS_of_satT hs) h1).elim
       · obtain ⟨ws', wa, rfl, hws', -⟩ := forall₂_snoc_inv hws
         obtain ⟨-, rF, -, -, r1, -⟩ := ih₁.2.1 ρ ts e ws' _ hr hsρ hc hw hs hws'
           (fun w hw' => hsws w (by simp [hw'])) (by simp) h1
         exact (ReprG.not_const r1).elim
-    · substl_shape at heq
+    · rcases list_nil_or_snoc as with rfl | ⟨as', a1, rfl⟩
+      · cases heq.trans (substl_const' _ _)
+      rw [mkApps_append_single, substl_app'] at heq
       injection heq with h1 h2
-      subst h1
-      obtain ⟨e, -⟩ := evalS_const hax hn h₁
-      obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := []) e
-      simp only [List.nil_append, mkApps] at hv
-      injection hv with _ hv
-      subst hv
-      exact ih₅.1 ρ ts a1 hr hsρ hc hw hs h2
+      rw [mkApps_append_single] at hc hw
+      simp only [closedn, Bool.and_eq_true] at hc
+      simp only [wfix, Bool.and_eq_true] at hw
+      rw [List.length_append, List.length_singleton] at hlt
+      obtain ⟨vs', ws, e, hws, hrs, hsws⟩ := ih₁.2.2 ρ ts c' as' hn (Nat.lt_of_succ_lt hlt) hr hsρ
+        hc.1 hw.1 (fun b hb => hs b (by simp [hb])) h1
+      obtain ⟨rfl, rfl⟩ := mkApps_const_inj e
+      obtain ⟨w, d, r, s⟩ := ih₅.1 ρ ts a1 hr hsρ hc.2 hw.2 (hs a1 (by simp)) h2
+      refine ⟨vs ++ [v], ws ++ [w], rfl,
+        forall₂_append hws (.cons d .nil), forall₂_append hrs (.cons r .nil), fun u hu => ?_⟩
+      rcases List.mem_append.mp hu with hu | hu
+      · exact hsws u hu
+      · rw [List.mem_singleton.mp hu]; exact s
   | axFull h₁ h₂ h₃ h₄ h₅ h₆ ih₁ ih₅ =>
     rename_i f c vs ar g a v r
     obtain ⟨op, hop, har, rfl⟩ := RNatS_inv h₃
     refine ⟨fun ρ ts e hr hsρ hc hw hs heq => ?_,
       fun ρ ts e ws tas hr hsρ hc hw hs hws hsws hne heq => ?_,
-      fun ρ ts c' a1 v1 hn hr hsρ hc hw hs heq hv => ?_⟩
+      fun ρ ts c' as hn hlt hr hsρ hc hw hs heq => ?_⟩
     · cases e with
       | bvar i => exact bvar_caseG hr hsρ hc (.axFull h₁ h₂ h₃ h₄ h₅ h₆) heq
       | app ef ea =>
@@ -1228,32 +1258,19 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
         simp only [wfix, Bool.and_eq_true] at hw
         simp only [satT, Bool.and_eq_true] at hs
         obtain ⟨va, da, ra, sa⟩ := ih₅.1 ρ ts ea hr hsρ hc.2 hw.2 hs.2 h2
-        rcases satH_cases hs.1 with hsf | ⟨c', rfl, hn, har'⟩ | ⟨c', a1, rfl, hn, har', hs1⟩
+        rcases satS_cases hs.1 with hsf | ⟨c', as, rfl, hn, hlt, -, has⟩
         · obtain ⟨rF, -, r1, -⟩ := ih₁.1 ρ ts ef hr hsρ hc.1 hw.1 hsf h1
           exact (ReprG.not_const r1).elim
-        · rw [substl_const'] at h1
-          subst h1
-          obtain ⟨e, -⟩ := evalS_const hax hn h₁
-          obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs' := []) e
-          have har1 : op.ar = 1 := by simp at h₄; omega
-          obtain ⟨x, hx, rfl⟩ := gS_one har1 h₆
-          have hdx := decV_of_decS ra sa hx
-          exact ⟨_, .natOp1 h₂ hop har1 da hdx (hres c op h₂ hop [x] (by simp [har1])),
-            reprG_resV _, satV_resV _⟩
-        · rw [substl_app', substl_const'] at h1
-          subst h1
-          obtain ⟨op', hop'⟩ := Option.isSome_iff_exists.mp hn
-          rw [axAr_of hop'] at har'
-          obtain ⟨v1, -, e, -⟩ := evalS_partial hax hop' har' h₁
-          obtain ⟨rfl, rfl⟩ := mkApps_const_inj (vs := vs) (vs' := [v1]) e
-          rw [hop] at hop'; cases hop'
-          simp only [closedn, Bool.and_eq_true] at hc
-          simp only [wfix, Bool.and_eq_true] at hw
-          obtain ⟨va1, d1, r1, s1⟩ := ih₁.2.2 ρ ts c a1 v1 hn hr hsρ hc.1.2 hw.1.2 hs1
-            (by rw [substl_app', substl_const']) rfl
-          obtain ⟨x, y, hx, hy, rfl⟩ := gS_two har' h₆
-          exact ⟨_, .natOp2 h₂ hop har' d1 (decV_of_decS r1 s1 hx) da (decV_of_decS ra sa hy)
-            (hres c op h₂ hop [x, y] (by simp [har'])), reprG_resV _, satV_resV _⟩
+        · obtain ⟨vs', ws, e, hws, hrs, hsws⟩ := ih₁.2.2 ρ ts c' as hn hlt hr hsρ hc.1 hw.1 has h1
+          obtain ⟨rfl, rfl⟩ := mkApps_const_inj e
+          obtain ⟨xs, hxs, hlen, rfl⟩ := gS_inv h₆
+          simp only [List.mapM_append, List.mapM_cons, List.mapM_nil, Option.bind_eq_bind,
+            Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hxs
+          obtain ⟨ys, hys, zs, ⟨x, hx, _, rfl, rfl⟩, rfl⟩ := hxs
+          have hyl := mapM_decS_length hys
+          rw [List.length_append, List.length_singleton] at hlen
+          exact ⟨_, .natOp (natArgs_mkApps h₂ hop as hws hrs hsws hys) da (decV_of_decS ra sa hx)
+            (by omega) (hres c op h₂ hop _ (by simp; omega)), reprG_resV _, satV_resV _⟩
       | _ => substl_shape at heq; cases heq
     · rcases list_nil_or_snoc tas with h | ⟨tas', ta, rfl⟩
       · exact absurd h hne
@@ -1267,12 +1284,17 @@ theorem simG {lenv : GlobalDeclarations} (hcl : BodiesClosedL lenv) (hwl : LenvW
         obtain ⟨-, rF, -, -, r1, -⟩ := ih₁.2.1 ρ ts e ws' _ hr hsρ hc hw hs hws'
           (fun w hw' => hsws w (by simp [hw'])) (by simp) h1
         exact (ReprG.not_const r1).elim
-    · simp only [gS] at h₆
-      split at h₆
-      · simp only [Option.map_eq_some_iff] at h₆
-        obtain ⟨xs, -, rfl⟩ := h₆
-        exact (toLB_ne_app _ c' v1 hv).elim
-      · cases h₆
+    · rcases list_nil_or_snoc as with rfl | ⟨as', a1, rfl⟩
+      · cases heq.trans (substl_const' _ _)
+      rw [mkApps_append_single, substl_app'] at heq
+      injection heq with h1 h2
+      subst h1
+      obtain ⟨op', hop'⟩ := Option.isSome_iff_exists.mp hn
+      rw [axAr_of hop', List.length_append, List.length_singleton] at hlt
+      obtain ⟨vs', e, hvs', -⟩ := evalS_partial_substl hax hop' (Nat.lt_of_succ_lt hlt) h₁
+      obtain ⟨rfl, rfl⟩ := mkApps_const_inj e
+      rw [hop] at hop'; cases hop'
+      omega
 
 /-- **λ□ to λ□env with realised `Nat` axioms**: a closed term that satisfies `satT`, `wfix`,
 evaluating in `LBEvalS RNatS defaultFlags` to `v`, evaluates in `PassB.N.EvalEnv` from the empty

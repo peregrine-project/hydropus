@@ -34,10 +34,10 @@ namespace LcnfProof.PassB5
 
 open LcnfProof.LBEnv
 
-/-- The structural erasure of any expression is a first-order λ□ term (constructor trees with `□`
-leaves). -/
-theorem foErase_foTerm (σ : EvalEnv) :
-    ∀ (e : Expr) (acc : List LBTerm), (∀ a ∈ acc, FOTerm a) → FOTerm (foErase σ e acc) := by
+/-- A property of `□` and of constructor trees holds of the structural erasure of any expression. -/
+theorem foErase_ind {P : LBTerm → Prop} (hbox : P .box)
+    (hctor : ∀ {ind : InductiveId} {c : Nat} {args : List LBTerm}, (∀ a ∈ args, P a) → P (mkApps (.construct ind c []) args)) (σ : EvalEnv) :
+    ∀ (e : Expr) (acc : List LBTerm), (∀ a ∈ acc, P a) → P (foErase σ e acc) := by
   intro e
   induction e with
   | app f a ihf iha =>
@@ -53,12 +53,18 @@ theorem foErase_foTerm (σ : EvalEnv) :
     rw [foErase]
     split
     · split
-      · exact .box
+      · exact hbox
       · split
-        · exact .ctor h
-        · exact .box
-    · exact .box
-  | _ => intro acc _; rw [foErase] <;> first | exact .box | (intros; contradiction)
+        · exact hctor h
+        · exact hbox
+    · exact hbox
+  | _ => intro acc _; rw [foErase] <;> first | exact hbox | (intros; contradiction)
+
+/-- The structural erasure of any expression is a first-order λ□ term (constructor trees with `□`
+leaves). -/
+theorem foErase_foTerm (σ : EvalEnv) :
+    ∀ (e : Expr) (acc : List LBTerm), (∀ a ∈ acc, FOTerm a) → FOTerm (foErase σ e acc) :=
+  foErase_ind .box .ctor σ
 
 /-- The condition of the guarded simulation on the λ□ program: every fixpoint definition of the
 main term and of every constant body has `principalArgIdx = 0` or begins with at least

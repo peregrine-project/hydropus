@@ -1,4 +1,4 @@
-import EraseProof.Spec
+import EraseProof.FixBlock
 import Asm.Nat.Enc
 
 /-!
@@ -51,10 +51,15 @@ namespace Pipeline.Spec
 `Decidable.intro` of a `Nat.beq` or `Nat.ble` and a proof: their value on literals is given by
 `SrcEvalMA` (`resExprA`, `Pipeline/Spec/MachineA.lean`); `SrcEvalM` gives them none (`resExpr`).
 The other operations of `natOpsN` (`Nat.succ`, `Nat.pred`, `Nat.blt`) are not in the table;
-`Nat.succ` has its own rule (`SrcEvalM.natSucc`). -/
+`Nat.succ` has its own rule (`SrcEvalM.natSucc`).
+
+The table also has the linked primitives `natOpsK`, of any arity. Lean's kernel has no literal rule for
+them: it unfolds their definitions. Their equation on literals (`OpEqAt`,
+`EraseProof/MachineEnv/Defeq.lean`) is a premise on each program that declares one, as it is for the
+other operations. -/
 def kernelOps : List NatOp :=
   [opAdd, opSub, opMul, opDiv, opMod, opPow, opGcd, opLand, opLor, opXor, opShiftLeft,
-   opShiftRight, opLog2, opBeq, opBle, opDecEq, opDecLt, opDecLe]
+   opShiftRight, opLog2, opBeq, opBle, opDecEq, opDecLt, opDecLe] ++ natOpsK
 
 /-- The operation of the kernel table named `c`. -/
 def kernelOp? (c : Name) : Option NatOp := kernelOps.find? (·.name == c)
@@ -380,20 +385,18 @@ inductive ErasesM {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (lps
       ErasesM E B lps σ Γ Δ (.const c us) (.fvar x)
   /-- A definition, not a recognized `casesOn`, erased through its compiled pre-definition `pre`,
   as its λ□ fixpoint (the form the unfolding of MetaRocq's `tFix` substitutes for the recursive calls): one
-  definition named after `c`, recursive-argument index 0, whose body abstracts the fix variable
-  `x` from an erasure of `pre` at the constant's levels `us`, in which `x` stands for the
-  constant's translation `t`; `pre` mentions the constant only at the definition's own level
-  parameters and translates at them; the body is closed, without free variables. Reference:
-  `erases_tFix` (`MR E/Extract.v:122`). -/
-  | constFix {x : FVarId} {b : LBTerm} {t : Metalean.Expr ζ lps.length 0} :
+  definition for each member of the block `ms` of `c` (`FixBlock`; one member for a definition that is
+  alone in its block), named after it, recursive-argument index 0, whose body abstracts the fix
+  variables of the block from an erasure of the member's pre-definition at the constant's levels `us`,
+  in which the fix variable of a member stands for the member's translation (`fixCtx`); the fixpoint is
+  closed, without free variables. Reference: `erases_tFix` (`MR E/Extract.v:122`). -/
+  | constFix {ms : List (FixMember ζ lps.length)} {i : Nat} {m : FixMember ζ lps.length} :
       findDecl σ.decls c = some ci → ci.isDefinition = true → σ.casesOn? c = none →
       σ.isAtom c = false → σ.axiomatized ci = false → σ.recPre? ci = some pre →
-      ConstAt c (ci.levelParams.map .param) pre →
-      (∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil [] pre p) →
-      TrM E B lps .nil [] (.const c us) t →
-      ErasesM E B lps σ .nil [(some x, .vfix t)] (Pure.instLevels ci.levelParams us pre) b →
-      closedn 1 (toBvar x 0 b) = true → (∀ y, hasFVar y (toBvar x 0 b) = false) →
-      ErasesM E B lps σ Γ Δ (.const c us) (.fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0)
+      FixBlock E B lps σ ci.levelParams us ms → ms[i]? = some m → m.name = c →
+      (∀ m' ∈ ms, ErasesM E B lps σ .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b) →
+      closedn 0 (.fix (fixDefs ms) i) = true → (∀ y, hasFVar y (.fix (fixDefs ms) i) = false) →
+      ErasesM E B lps σ Γ Δ (.const c us) (.fix (fixDefs ms) i)
   /-- `erases_tConstruct` (`:106`, `~~ isPropositional`) under applications, with the
   parameters. -/
   | ctor {as : List Expr} {as' : List LBTerm} :
@@ -556,11 +559,12 @@ end
 
 /-- A constant's λ□ body erases its Lean value: none for declarations without value and for
 remapped externs; for a definition erased through its compiled pre-definition `pre`
-(`EvalEnv.recPre?`), the λ□ fixpoint of one definition named after it, recursive-argument index 0,
-whose body abstracts the fix variable `x` from an erasure of `pre` in which `x` is a fix-variable
-local (`MLDecl.vfix`) standing for the constant's translation at its own level parameters, `pre`
-translating at them, closed and without free variables (`visitMutual`,
-`LeanToLambdaBox/Erasure.lean:1269`); an erasure of the value otherwise. Reference: MetaRocq's
+(`EvalEnv.recPre?`), the λ□ fixpoint of its block `ms` (`FixBlock`), with one definition for each
+member, recursive-argument index 0, whose body abstracts the fix variables of the block from an
+erasure of the member's pre-definition, in which the fix variable of a member is a local
+(`MLDecl.vfix`) standing for the member's translation at the block's level parameters, closed and
+without free variables (`visitMutual`, `LeanToLambdaBox/Erasure.lean:1269`); an erasure of the value
+otherwise. Reference: MetaRocq's
 `erases_constant_body` (`E/Extract.v:264`). -/
 def ErasesDeclM {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv)
     (ci : ConstantInfo) (cb : ConstantBody) : Prop :=
@@ -569,14 +573,13 @@ def ErasesDeclM {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : 
   | some v => (σ.axiomatized ci = true ∧ cb.cst_body = none) ∨
     (σ.axiomatized ci = false ∧ σ.recPre? ci = none ∧ ∃ b', cb.cst_body = some b' ∧
       ErasesM E B ci.levelParams σ .nil [] v b') ∨
-    (σ.axiomatized ci = false ∧ ∃ (pre : Expr) (x : FVarId) (b : LBTerm)
-      (t : Metalean.Expr ζ ci.levelParams.length 0), σ.recPre? ci = some pre ∧
-      cb.cst_body = some (.fix [⟨fixDefName ci.name, toBvar x 0 b, 0⟩] 0) ∧
-      ConstAt ci.name (ci.levelParams.map .param) pre ∧
-      (∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil [] pre p) ∧
-      TrM E B ci.levelParams .nil [] (.const ci.name (ci.levelParams.map .param)) t ∧
-      ErasesM E B ci.levelParams σ .nil [(some x, .vfix t)] pre b ∧
-      closedn 1 (toBvar x 0 b) = true ∧ ∀ y, hasFVar y (toBvar x 0 b) = false)
+    (σ.axiomatized ci = false ∧ ∃ (pre : Expr) (ms : List (FixMember ζ ci.levelParams.length)) (i : Nat)
+      (m : FixMember ζ ci.levelParams.length), σ.recPre? ci = some pre ∧
+      cb.cst_body = some (.fix (fixDefs ms) i) ∧
+      FixBlock E B ci.levelParams σ ci.levelParams (ci.levelParams.map .param) ms ∧
+      ms[i]? = some m ∧ m.name = ci.name ∧
+      (∀ m' ∈ ms, ErasesM E B ci.levelParams σ .nil (fixCtx ms) m'.pre m'.b) ∧
+      closedn 0 (.fix (fixDefs ms) i) = true ∧ ∀ y, hasFVar y (.fix (fixDefs ms) i) = false)
 
 /-- The λ□ environment contains erasures of the erased term's dependencies, transitively, incl.
 the inductive blocks of its constructors, cases and projections. Reference: MetaRocq's

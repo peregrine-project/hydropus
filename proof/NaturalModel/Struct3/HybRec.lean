@@ -29,7 +29,7 @@ is `CaseStrip.caseS` at λ-telescopes.
 namespace NaturalModel.Struct3.HybRec
 
 open EraseProof
-open NaturalModel.SetModel.Real (RParams ErParams Final Ev)
+open NaturalModel.SetModel.Real (RParams ErParams Final Ev Plain)
 open NaturalModel.EraseSim3 (lams lams_succ closedn_lams substlK)
 open NaturalModel.Struct3.CaseStrip (stripL stripL_some stripL_lams bvarsK)
 open NaturalModel.Struct3.EmitTLP (lbEqB lbEqB_sound)
@@ -156,8 +156,12 @@ theorem ev_caseB [hρ : GEnvC ρ iid N (fun c => k c + j c)] (hcl : LenvClosed �
     (bs : Fin N → LBTerm) (hxb : ∀ c, xs c = lams (k c + j c + j c) (liftN1 (j c) (bs c)))
     (hxsc : ∀ i, closedn 0 (xs i) = true) (hxs : ∀ i, Ev ρ (xs i) (vs i)) (hvs : ∀ i, Val ρ (vs i))
     (hw : Ev ρ m w) (htv : TV ρ iid k j w) {r : LBTerm}
-    (h : Ev ρ (mkApps (.app (recGPI iid N k j ar) m) (List.ofFn xs)) r) :
+    (h : Ev ρ (mkApps (.app (recGPI iid N k j ar) m) (List.ofFn xs)) r)
+    (hpl : Plain ρ := by plain) :
     Ev ρ (caseB iid k j bs m) r := by
+  obtain @⟨fl, lenv, pV, nV, sys⟩ := ρ
+  obtain rfl : sys = EvSys.lb _ _ := hpl
+  let ρ : RParams := ⟨fl, lenv, pV, nV⟩
   have hfl : ρ.fl.with_constructor_as_block = false := by rw [hρ.h.fl]; rfl
   obtain ⟨hwc, hwf⟩ := htv.closed_final
   cases htv with
@@ -248,7 +252,8 @@ theorem ev_caseH [hρ : GEnvC ρ iid N (fun c => k c + j c)] (hcl : LenvClosed �
     (hok : hybOK k j (List.ofFn xs) = true)
     (hxsc : ∀ i, closedn 0 (xs i) = true) (hxs : ∀ i, Ev ρ (xs i) (vs i)) (hvs : ∀ i, Val ρ (vs i))
     (hw : Ev ρ m w) (htv : TV ρ iid k j w) {r : LBTerm}
-    (h : Ev ρ (mkApps (.app (recGPI iid N k j ar) m) (List.ofFn xs)) r) :
+    (h : Ev ρ (mkApps (.app (recGPI iid N k j ar) m) (List.ofFn xs)) r)
+    (hpl : Plain ρ := by plain) :
     Ev ρ (caseH iid k j (List.ofFn xs) m) r := by
   obtain ⟨bs, hbs, he⟩ := caseH_eq (iid := iid) hok m
   rw [he]
@@ -365,7 +370,8 @@ variable {ρ : RParams} [hρ : GEnvC ρ iid N (fun c => k c + j c)]
 theorem hyb_ev (hcl : LenvClosed ρ.lenv) (xs vs : Fin N → LBTerm) (m w : LBTerm)
     (hxs : ∀ i, closedn 0 (xs i) = true) (hm : closedn 0 m = true) (hxv : ∀ i, Ev ρ (xs i) (vs i))
     (hvs : ∀ i, Val ρ (vs i)) (hmw : Ev ρ m w) (htv : TV ρ iid k j w) (r : LBTerm)
-    (h : Ev ρ (mkApps (.app (recGPI iid N k j (fun _ _ => 0)) m) (List.ofFn xs)) r) :
+    (h : Ev ρ (mkApps (.app (recGPI iid N k j (fun _ _ => 0)) m) (List.ofFn xs)) r)
+    (hpl : Plain ρ := by plain) :
     Ev ρ (hyb iid k j nm t cn fnames mis (List.ofFn xs) m) r := by
   unfold hyb
   split
@@ -382,7 +388,8 @@ theorem hyb_sub (hcl : LenvClosed ρ.lenv) (xs : List LBTerm) (m : LBTerm) (σ :
     (hp2 : ∃ w, Ev ρ (substl σ m) w ∧ TV ρ iid k j w)
     (hp3 : ∃ r₀, Ev ρ (mkApps (.app (recGPI iid N k j (fun _ _ => 0)) (substl σ m))
       (xs.map (substl σ))) r₀) (r : LBTerm)
-    (hr : Ev ρ (hyb iid k j nm t cn fnames mis (xs.map (substl σ)) (substl σ m)) r) :
+    (hr : Ev ρ (hyb iid k j nm t cn fnames mis (xs.map (substl σ)) (substl σ m)) r)
+    (hpl : Plain ρ := by plain) :
     Ev ρ (substl σ (hyb iid k j nm t cn fnames mis xs m)) r := by
   by_cases hl : xs.length = N
   · let xf : Fin N → LBTerm := fun c => substl σ (xs.get ⟨c.val, by omega⟩)
@@ -401,7 +408,7 @@ theorem hyb_sub (hcl : LenvClosed ρ.lenv) (xs : List LBTerm) (m : LBTerm) (σ :
     rw [hxs'] at h0 hr
     have hev0 := hyb_ev iid k j nm t cn fnames mis hfn hcl xf vs (substl σ m) w hxfc hmc
       (fun c => (hvs c).1) (fun c => (hvs c).2) hw htv r₀ h0
-    obtain rfl : r = r₀ := Test.LBEval.deterministic hr hev0
+    obtain rfl : r = r₀ := NaturalModel.SetModel.Real.Ev.det hr hev0
     unfold hyb
     split
     · rename_i hok
@@ -461,7 +468,8 @@ theorem Asm.snocH (b : GBlk ρ) (hb : b ∈ L) (har : ∀ c i, b.ar c i = 0)
     (law : FlatLaw b.ns b.Ns b.N b.fl) (flN : Nat → Nat → Nat)
     (hflN : ∀ s c, flN s.val c.val = (b.fl s c).val)
     (nm t : Lean.Name) (cn : Fin b.N → Lean.Name) (fnames : Fin b.N → List Lean.Name)
-    (hfn : ∀ c, (fnames c).length = b.k c + b.j c) (mis : Fin b.N → RecMinor) :
+    (hfn : ∀ c, (fnames c).length = b.k c + b.j c) (mis : Fin b.N → RecMinor)
+    (hpl : Plain ρ := by plain) :
     Asm hm hi L (E.snoc (.inductive I)) (H.snoc ((IndL hm hi L).sem E H I))
       (EpSnocH Ep b.iid b.k b.j flN nm t cn fnames mis) := by
   have := b.genv

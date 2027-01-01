@@ -27,9 +27,9 @@ theorem leanPure_at {s : FrontSrc} {p : FrontProg} (hcfg : s.cfg = cfgK) (hP : p
     (hv : p.view = s.view) (hcf : p.cfg = s.cfg) (he : p.e = s.e) (hF : FrontHyp p)
     (hM : EraseProof.Machine.MachineSrc p.E p.B p.lps p.σ) (hOp : OpTypes p.E p.B)
     (hf : frontEndB s = true) (hc : frontChecksCB s = true) :
-    ∀ (n₀ : Nat) (ds : Array (Decl .impure)), compileK4E n₀ p = .ok ds →
+    ∀ {o : Middle.Red.BoxOpts} (n₀ : Nat) (ds : Array (Decl .impure)), compileK4E n₀ p o = .ok ds →
       ∀ n, LeanMN.Eval p n → PureN.Eval ds n ∧ WfPure ds := by
-  intro n₀ ds hcp n hev
+  intro o n₀ ds hcp n hev
   simp only [frontEndB, Bool.and_eq_true] at hf
   obtain ⟨⟨g1, g2⟩, g4⟩ := hf
   exact pureAt_of_travAt (travMRStatementFNAt_of_checksC p hOp fun D hD => (by
@@ -63,7 +63,7 @@ theorem leanPure_of_gen {s : FrontSrc} (r : FrontOK s) {k' k'' : Nat} (hcfg : s.
     (hf : frontEndB s = true) (hc : frontChecksCB s = true) :
     ∃ p : FrontProg, p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.lps = [] ∧ p.e = s.e ∧
       FrontHyp p ∧
-      ∀ (n₀ : Nat) (ds : Array (Decl .impure)), compileK4E n₀ p = .ok ds →
+      ∀ {o : Middle.Red.BoxOpts} (n₀ : Nat) (ds : Array (Decl .impure)), compileK4E n₀ p o = .ok ds →
         ∀ n, LeanMN.Eval p n → PureN.Eval ds n ∧ WfPure ds := by
   obtain ⟨p, hP, hv, hcf, hl, he, hH⟩ := r
   exact ⟨p, hP, hv, hcf, hl, he, hH, leanPure_at hcfg hP hv hcf he hH
@@ -77,7 +77,7 @@ theorem leanPure_of_frontK {s : FrontSrc} {k tk k' : Nat} (hcfg : s.cfg = cfgK)
     (hf : frontEndB s = true) (hc : frontChecksCB s = true) :
     ∃ p : FrontProg, p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.lps = [] ∧ p.e = s.e ∧
       FrontHyp p ∧
-      ∀ (n₀ : Nat) (ds : Array (Decl .impure)), compileK4E n₀ p = .ok ds →
+      ∀ {o : Middle.Red.BoxOpts} (n₀ : Nat) (ds : Array (Decl .impure)), compileK4E n₀ p o = .ok ds →
         ∀ n, LeanMN.Eval p n → PureN.Eval ds n ∧ WfPure ds :=
   have ⟨r, _, h, ho⟩ := gen_of_front h ho
   leanPure_of_gen r hcfg h ho hf hc

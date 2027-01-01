@@ -173,14 +173,15 @@ theorem ConstsIn_getAppFn {p : Name → Prop} : ∀ {e : Expr} {c : Name} {us : 
   | .mdata .., _, _, _, he | .proj .., _, _, _, he => by simp [Expr.getAppFn] at he
 
 /-- What the closure reads from a declaration of the program is a name of the program: the names of
-its type, of a definition's or an opaque's value, its block members, the constructors and the
+its type, of a definition's or an opaque's value, its block members (those of a definition are the
+matter of `PreNames`), the constructors and the
 recursor of an inductive, the inductive of a constructor, and the inductive of a recursor, which
 its type mentions (`IndBlock.recMajor`). -/
 structure NamesClosed (P : List ConstantInfo) (ci : ConstantInfo) : Prop where
   type : NamesIn P ci.type
   defn : ∀ d, ci = .defnInfo d → NamesIn P d.value
   opq : ∀ o, ci = .opaqueInfo o → NamesIn P o.value
-  all : ∀ n ∈ ci.all, n ∈ P.map (·.name)
+  all : (∀ d, ci ≠ .defnInfo d) → ∀ n ∈ ci.all, n ∈ P.map (·.name)
   induct : ∀ iv, ci = .inductInfo iv → (∀ n ∈ iv.ctors, n ∈ P.map (·.name)) ∧
     ∃ R, .recInfo R ∈ P ∧ R.name = mkRecName iv.name
   ctor : ∀ cv, ci = .ctorInfo cv → cv.induct ∈ P.map (·.name)
@@ -204,7 +205,7 @@ theorem NamesClosed.mono {P P' : List ConstantInfo} (hs : ∀ x ∈ P, x ∈ P')
     (h : NamesClosed P ci) : NamesClosed P' ci := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   refine ⟨h1.mono hs, fun d hd => (h2 d hd).mono hs, fun o ho => (h3 o ho).mono hs,
-    fun n hn => names_mono hs (h4 n hn), fun iv hiv => ?_, fun cv hcv => names_mono hs (h6 cv hcv),
+    fun hd n hn => names_mono hs (h4 hd n hn), fun iv hiv => ?_, fun cv hcv => names_mono hs (h6 cv hcv),
     fun R hR => ?_, fun iv hiv n hn => ?_⟩
   · obtain ⟨hc, R, hR, hn⟩ := h5 iv hiv
     exact ⟨fun n hn => names_mono hs (hc n hn), R, hs _ hR, hn⟩
@@ -280,7 +281,7 @@ theorem ProgEnv.names_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, NamesClosed 
     intro ci hci
     rcases List.mem_cons.1 hci with rfl | hci
     · refine ⟨(TrM.namesIn hP ht).mono sub_cons, nofun, nofun,
-        fun n hn => ?_, nofun, nofun, nofun, nofun⟩
+        fun _ n hn => ?_, nofun, nofun, nofun, nofun⟩
       simp only [ConstantInfo.all, List.mem_singleton] at hn
       subst hn; exact List.mem_map_of_mem List.mem_cons_self
     · exact (ih ci hci).mono sub_cons
@@ -288,16 +289,14 @@ theorem ProgEnv.names_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, NamesClosed 
     intro ci hci
     rcases List.mem_cons.1 hci with rfl | hci
     · refine ⟨(TrM.namesIn hP ht).mono sub_cons, fun d hd => ?_, nofun,
-        fun n hn => ?_, nofun, nofun, nofun, nofun⟩
-      · cases hd; exact (TrM.namesIn hP hv).mono sub_cons
-      · simp only [ConstantInfo.all, hall, List.mem_singleton] at hn
-        subst hn; exact List.mem_map_of_mem List.mem_cons_self
+        fun hd => absurd rfl (hd _), nofun, nofun, nofun, nofun⟩
+      cases hd; exact (TrM.namesIn hP hv).mono sub_cons
     · exact (ih ci hci).mono sub_cons
   | thm hP _ _ hall _ ht _ ih =>
     intro ci hci
     rcases List.mem_cons.1 hci with rfl | hci
     · refine ⟨(TrM.namesIn hP ht).mono sub_cons, nofun, nofun,
-        fun n hn => ?_, nofun, nofun, nofun, nofun⟩
+        fun _ n hn => ?_, nofun, nofun, nofun, nofun⟩
       simp only [ConstantInfo.all, hall, List.mem_singleton] at hn
       subst hn; exact List.mem_map_of_mem List.mem_cons_self
     · exact (ih ci hci).mono sub_cons
@@ -305,7 +304,7 @@ theorem ProgEnv.names_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, NamesClosed 
     intro ci hci
     rcases List.mem_cons.1 hci with rfl | hci
     · refine ⟨(TrM.namesIn hP ht).mono sub_cons, nofun, fun o ho => ?_,
-        fun n hn => ?_, nofun, nofun, nofun, nofun⟩
+        fun _ n hn => ?_, nofun, nofun, nofun, nofun⟩
       · cases ho; exact (TrM.namesIn hP hv).mono sub_cons
       · simp only [ConstantInfo.all, hall, List.mem_singleton] at hn
         subst hn; exact List.mem_map_of_mem List.mem_cons_self
@@ -318,7 +317,7 @@ theorem ProgEnv.names_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, NamesClosed 
     rcases List.mem_append.1 hci with hm | hci
     · obtain ⟨T, t₀, hT, -, -⟩ := hct ci hm
       rcases IndBlock.mem_decls hm with ⟨s, rfl⟩ | ⟨s, k, rfl⟩ | ⟨s, rfl⟩
-      · refine ⟨TrM.namesIn hfull hT, nofun, nofun, fun n hn => ?_, nofun,
+      · refine ⟨TrM.namesIn hfull hT, nofun, nofun, fun _ n hn => ?_, nofun,
           nofun, fun R hR => ?_, nofun⟩
         · simp only [ConstantInfo.all, List.mem_singleton] at hn
           subst hn; exact nm _ hm
@@ -329,14 +328,14 @@ theorem ProgEnv.names_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, NamesClosed 
             exact ⟨s, rfl⟩
           · obtain ⟨x, dom, body, bi, us, hpk, hdom⟩ := hblk.recMajor s
             exact ConstsIn_getAppFn (ConstsIn_peelForalls hp hpk).1 hdom
-      · refine ⟨TrM.namesIn hfull hT, nofun, nofun, fun n hn => ?_, nofun,
+      · refine ⟨TrM.namesIn hfull hT, nofun, nofun, fun _ n hn => ?_, nofun,
           fun cv hcv => ?_, nofun, nofun⟩
         · simp only [ConstantInfo.all, List.mem_singleton] at hn
           subst hn; exact nm _ hm
         · cases hcv
           rw [(hblk.ctor s k).2.2.1]
           exact nm _ (block_mem.2.2 s)
-      · refine ⟨TrM.namesIn hfull hT, nofun, nofun, fun n hn => ?_, fun iv hiv => ?_,
+      · refine ⟨TrM.namesIn hfull hT, nofun, nofun, fun _ n hn => ?_, fun iv hiv => ?_,
           nofun, nofun, fun iv hiv n hn => ?_⟩
         · simp only [ConstantInfo.all, (hblk.ind s).2.2.1, List.mem_ofFn] at hn
           obtain ⟨t, rfl⟩ := hn
@@ -357,7 +356,7 @@ theorem ProgEnv.names_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, NamesClosed 
     rcases List.mem_append.1 hci with hm | hci
     · obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hm
       obtain ⟨T, t₀, hT, -, -⟩ := (hq q (List.mem_reverse.1 hq')).2.1
-      refine ⟨TrM.namesIn hfull hT, nofun, nofun, fun n hn => ?_,
+      refine ⟨TrM.namesIn hfull hT, nofun, nofun, fun _ n hn => ?_,
         nofun, nofun, nofun, nofun⟩
       simp only [ConstantInfo.all, List.mem_singleton] at hn
       subst hn; exact List.mem_map_of_mem hci
@@ -476,15 +475,98 @@ theorem PreDefsOK.namesIn (hP : ProgEnv P ζ E B) {view : EnvView} {cfg : Erasur
   obtain ⟨-, -, q, -, htr, -, -⟩ := hpre P₁ ci P₀ p hsplit hp
   exact TrM.namesIn hP htr
 
+/-- The names that the closure reads besides those of `NamesClosed` are names of the program: those of
+the compiled pre-definitions, and those of the blocks of the definitions. -/
+def PreNames (P : List ConstantInfo) (view : EnvView) (cfg : ErasureConfig) : Prop :=
+  (∀ ci ∈ P, ∀ p, preDef? view cfg ci = some p → NamesIn P p) ∧
+    ∀ d, ConstantInfo.defnInfo d ∈ P → ∀ n ∈ d.all, n ∈ P.map (·.name)
+
+theorem _root_.EraseProof.PreDefsB.names (hP : ProgEnv P ζ E B) {view : EnvView} {cfg : ErasureConfig}
+    (hpre : PreDefsB E B view cfg P) : PreNames P view cfg := by
+  refine ⟨fun ci hci p hp => ?_, fun d hd n hn => ?_⟩
+  · obtain ⟨-, -, -, -, -, -, -, -, q, -, htr, -, -⟩ := hpre.pre ci hci p hp
+    exact TrM.namesIn hP htr
+  · rcases hpre.single d hd with h | h
+    · rw [h, List.mem_singleton] at hn
+      exact hn ▸ List.mem_map_of_mem hd
+    · obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 h
+      obtain ⟨-, -, P₁, P₀, hP', hmem, -⟩ := hpre.pre _ hd p hp
+      obtain ⟨d', hd', -⟩ := hmem n hn
+      obtain ⟨h1, h2⟩ := findDecl_eq_some hd'
+      exact h2 ▸ List.mem_map_of_mem (hP' ▸ List.mem_append_left _ h1)
+
+theorem _root_.EraseProof.PreDefsOK.names (hP : ProgEnv P ζ E B) {view : EnvView} {cfg : ErasureConfig}
+    (hpre : PreDefsOK E B view cfg P) : PreNames P view cfg :=
+  (hpre.toB hP).names hP
+
+/-- What `compiledReads` reads of a definition with a compiled body: the names of its type and of the body, and its block. -/
+theorem compiledReads_ok {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo} {ns : List Name}
+    (h : compiledReads view cfg ci = .ok ns) :
+    declExclusion view cfg ci = .ok () ∧
+    ∃ ty ps, exprConsts cfg ci.type = .ok ty ∧ ns = ty ++ ps ++ ci.all ∧
+      (∀ p, preDef? view cfg ci = some p → exprConsts cfg p = .ok ps) ∧ (preDef? view cfg ci = none → ps = []) := by
+  unfold compiledReads at h
+  obtain ⟨_, h1, h⟩ := OracleWhnf.ok_of_bind h
+  obtain ⟨ty, hty, h⟩ := OracleWhnf.ok_of_bind h
+  refine ⟨h1, ty, ?_⟩
+  cases hp : preDef? view cfg ci with
+  | none => rw [hp] at h; cases h; exact ⟨[], hty, rfl, nofun, fun _ => rfl⟩
+  | some p =>
+    rw [hp] at h
+    obtain ⟨ps, hps, h⟩ := OracleWhnf.ok_of_bind h
+    cases h
+    exact ⟨ps, hty, rfl, fun _ hq => by cases hq; exact hps, nofun⟩
+
+/-- A definition with a compiled body is a definition, with such a body, not named `T.casesOn` and not in the path of a comparison. -/
+theorem compiledLeaf_iff {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo} :
+    compiledLeaf view cfg ci = true ↔ ∃ d, ci = .defnInfo d ∧ (preDef? view cfg ci).isSome = true ∧
+      (∀ T, d.name ≠ .str T "casesOn") ∧ d.name ∉ comparisonPath := by
+  cases ci with
+  | defnInfo d =>
+    unfold compiledLeaf
+    rw [Bool.and_eq_true, Bool.and_eq_true]
+    constructor
+    · rintro ⟨⟨h1, h2⟩, h3⟩
+      refine ⟨d, rfl, h1, fun T hT => ?_, by simpa using h3⟩
+      rw [hT] at h2; simp at h2
+    · rintro ⟨d', hd, h1, h2, h3⟩
+      cases hd
+      refine ⟨⟨h1, ?_⟩, by simpa using h3⟩
+      split
+      · rename_i T hT; exact absurd hT (h2 T)
+      · rfl
+  | _ => exact ⟨nofun, fun ⟨_, h, _⟩ => nomatch h⟩
+
+/-- Without `skip`, a step of the closure reads the kernel values. -/
+theorem closureStep_eq (view : EnvView) (cfg : ErasureConfig) (ci : ConstantInfo) :
+    closureStep view cfg ci = closureStepV view cfg ci := rfl
+
+/-- A step of the closure reads the kernel value, or is the step of a definition with a compiled body, of which it reads the type,
+that body and the block. -/
+theorem closureStep_cases {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo} {skip : Bool} {ns : List Name}
+    {ro : Option ConstantInfo} (h : closureStep view cfg ci skip = .ok (ns, ro)) :
+    closureStep view cfg ci = .ok (ns, ro) ∨
+      (compiledLeaf view cfg ci = true ∧ ro = none ∧ compiledReads view cfg ci = .ok ns) := by
+  by_cases hs : (skip && compiledLeaf view cfg ci) = true
+  · unfold closureStep at h
+    rw [ite_eq_left hs] at h
+    obtain ⟨ns', hns, h⟩ := OracleWhnf.ok_of_bind h
+    cases h
+    exact .inr ⟨(Bool.and_eq_true _ _ ▸ hs).2, rfl, hns⟩
+  · unfold closureStep at h
+    rw [ite_eq_right hs] at h
+    exact .inl h
+
 /-- On a declaration of the program whose compiled pre-definition, if any, has names of the
 program, a step of the closure reads names of the program and adds a companion of the program. -/
 theorem closureStep_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees view P)
     {cfg : ErasureConfig} {ci : ConstantInfo} (hci : ci ∈ P)
-    (hpn : ∀ p, preDef? view cfg ci = some p → NamesIn P p) {ns : List Name}
+    (hpn : PreNames P view cfg) {ns : List Name}
     {ro : Option ConstantInfo} (h : closureStep view cfg ci = .ok (ns, ro)) :
     (∀ n ∈ ns, n ∈ P.map (·.name)) ∧ ∀ r, ro = some r → r ∈ P := by
   have hc := ProgEnv.names_closed hP ci hci
-  unfold closureStep at h
+  rw [closureStep_eq] at h
+  unfold closureStepV at h
   obtain ⟨_, -, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨ty, hty, h⟩ := OracleWhnf.ok_of_bind h
   have hty' := hc.type.exprConsts hty
@@ -501,7 +583,7 @@ theorem closureStep_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAg
         rcases hn with hn | rfl | hn
         · exact hty' n hn
         · exact List.mem_map_of_mem hI
-        · exact hc.all n hn
+        · exact hpn.2 d hci n hn
       · cases hr; exact hR
     · obtain ⟨ps, hps, h⟩ : ∃ ps, (∀ n ∈ ps, n ∈ P.map (·.name)) ∧
           (do let __do_lift ← exprConsts cfg d.value
@@ -509,7 +591,7 @@ theorem closureStep_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAg
         rcases hp : preDef? view cfg (.defnInfo d) with _ | p <;> rw [hp] at h
         · exact ⟨[], nofun, h⟩
         · obtain ⟨ps, hps, h⟩ := OracleWhnf.ok_of_bind h
-          exact ⟨ps, (hpn p hp).exprConsts hps, h⟩
+          exact ⟨ps, (hpn.1 _ hci p hp).exprConsts hps, h⟩
       obtain ⟨vs, hvs, h⟩ := OracleWhnf.ok_of_bind h
       cases h
       have hv' := (hc.defn d rfl).exprConsts hvs
@@ -519,13 +601,13 @@ theorem closureStep_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAg
       · exact hty' n hn
       · exact hv' n hn
       · exact hps n hn
-      · exact hc.all n hn
+      · exact hpn.2 d hci n hn
   | thmInfo t =>
     cases h
     refine ⟨fun n hn => ?_, fun r hr => nomatch hr⟩
     rcases List.mem_append.1 hn with hn | hn
     · exact hty' n hn
-    · exact hc.all n hn
+    · exact hc.all nofun n hn
   | opaqueInfo o =>
     obtain ⟨vs, hvs, h⟩ := OracleWhnf.ok_of_bind h
     cases h
@@ -535,7 +617,7 @@ theorem closureStep_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAg
     rcases hn with (hn | hn) | hn
     · exact hty' n hn
     · exact hv' n hn
-    · exact hc.all n hn
+    · exact hc.all nofun n hn
   | inductInfo iv =>
     cases h
     obtain ⟨hctors, R, hR, hRn⟩ := hc.induct iv rfl
@@ -543,7 +625,7 @@ theorem closureStep_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAg
     · simp only [List.mem_append] at hn
       rcases hn with (hn | hn) | hn
       · exact hty' n hn
-      · exact hc.all n hn
+      · exact hc.all nofun n hn
       · exact hctors n hn
     · split at hr
       · rename_i r' hv
@@ -567,6 +649,30 @@ theorem closureStep_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAg
   | axiomInfo _ | quotInfo _ =>
     cases h
     exact ⟨hty', fun r hr => nomatch hr⟩
+
+/-- The names that `compiledReads` reads of a definition of the program are names of the program. -/
+theorem compiledReads_sub (hP : ProgEnv P ζ E B) {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo} (hci : ci ∈ P)
+    (hpn : PreNames P view cfg) (hl : compiledLeaf view cfg ci = true) {ns : List Name} (h : compiledReads view cfg ci = .ok ns) :
+    ∀ n ∈ ns, n ∈ P.map (·.name) := by
+  obtain ⟨d, rfl, hp, -⟩ := compiledLeaf_iff.1 hl
+  obtain ⟨-, ty, ps, hty, rfl, hps, -⟩ := compiledReads_ok h
+  obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 hp
+  intro m hm
+  rcases List.mem_append.1 hm with hm | hm
+  · rcases List.mem_append.1 hm with hm | hm
+    · exact (ProgEnv.names_closed hP _ hci).type.exprConsts hty m hm
+    · exact (hpn.1 _ hci p hp).exprConsts (hps p hp) m hm
+  · exact hpn.2 d hci m hm
+
+/-- `closureStep_sub`, whether or not the step reads the kernel value of a definition with a compiled body. -/
+theorem closureStep_subS (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees view P)
+    {cfg : ErasureConfig} {ci : ConstantInfo} (hci : ci ∈ P)
+    (hpn : PreNames P view cfg) {skip : Bool} {ns : List Name}
+    {ro : Option ConstantInfo} (h : closureStep view cfg ci skip = .ok (ns, ro)) :
+    (∀ n ∈ ns, n ∈ P.map (·.name)) ∧ ∀ r, ro = some r → r ∈ P := by
+  rcases closureStep_cases h with h1 | ⟨hl, rfl, h1⟩
+  · exact closureStep_sub hP hview hci hpn h1
+  · exact ⟨compiledReads_sub hP hci hpn hl h1, nofun⟩
 
 /-- The names `companionSiblings` adds are declarations of the program. -/
 theorem companionSiblings_sub (hP : ProgEnv P ζ E B) {view : EnvView} {cfg : ErasureConfig}
@@ -596,18 +702,18 @@ theorem dropKnown_sub {view : EnvView} {cfg : ErasureConfig} {acc : List Constan
 /-- A run of the closure from declarations and names of the program returns declarations of the
 program, when the compiled pre-definitions of the program have names of the program. -/
 theorem closure_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees view P)
-    {cfg : ErasureConfig} (hpn : ∀ ci ∈ P, ∀ p, preDef? view cfg ci = some p → NamesIn P p) :
+    {cfg : ErasureConfig} (hpn : PreNames P view cfg) :
     ∀ {f : Nat} {todo : List Name} {acc : List ConstantInfo}
-    {cases : List Name} {res : List ConstantInfo × List Name},
-    closure view cfg f todo acc cases = .ok res → (∀ ci ∈ acc, ci ∈ P) →
+    {cases : List Name} {skip : Bool} {res : List ConstantInfo × List Name},
+    closure view cfg f todo acc cases skip = .ok res → (∀ ci ∈ acc, ci ∈ P) →
     (∀ n ∈ todo, n ∈ P.map (·.name)) → ∀ ci ∈ res.1, ci ∈ P
-  | 0, todo, acc, cases, res, h, hacc, _ => by
+  | 0, todo, acc, cases, skip, res, h, hacc, _ => by
     rw [closure] at h
     obtain ⟨todo', -, h⟩ := OracleWhnf.ok_of_bind h
     split at h
     · cases h; exact hacc
     · cases h
-  | f + 1, todo, acc, cases, res, h, hacc, htodo => by
+  | f + 1, todo, acc, cases, skip, res, h, hacc, htodo => by
     rw [closure] at h
     obtain ⟨todo', hd, h⟩ := OracleWhnf.ok_of_bind h
     have hsub := dropKnown_sub hd
@@ -628,7 +734,7 @@ theorem closure_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees
         · rw [ite_eq_left hname] at h; cases h
         rw [ite_eq_right hname] at h
         obtain ⟨⟨ns, ro⟩, hcs, h⟩ := OracleWhnf.ok_of_bind h
-        obtain ⟨hns, hro⟩ := closureStep_sub hP hview hciP (hpn ci hciP) hcs
+        obtain ⟨hns, hro⟩ := closureStep_subS hP hview hciP hpn hcs
         have hacc' : ∀ cj ∈ ci :: acc, cj ∈ P := by
           intro cj hcj
           rcases List.mem_cons.1 hcj with rfl | hcj
@@ -662,6 +768,18 @@ theorem closure_sub (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees
               · exact companionSiblings_sub hP hrP m hm
               · exact htl m hm
 
+/-- The result of the fragment test is that of one of its two attempts. -/
+theorem collectDeps_with {view : EnvView} {cfg : ErasureConfig} {e : Expr} {decls : List ConstantInfo}
+    (h : collectDeps view cfg e = .ok decls) : ∃ skip, collectDepsWith skip view cfg e = .ok decls := by
+  unfold collectDeps at h
+  split at h
+  · split at h
+    · rename_i h'
+      cases h
+      exact ⟨true, h'⟩
+    · cases h
+  · exact ⟨false, h⟩
+
 end CollectSub
 
 open CollectSub in
@@ -670,14 +788,15 @@ pre-definitions are well formed (port of `L4 Core/Scope.lean:279`). -/
 theorem collectDeps_sub {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
     {P decls : List ConstantInfo} {lps : List Name} {e : Expr}
     {t : Metalean.Expr ζ lps.length 0} {view : EnvView} {cfg : ErasureConfig}
-    (henv : ProgEnv P ζ E B) (hview : ViewAgrees view P) (hpre : PreDefsOK E B view cfg P)
+    (henv : ProgEnv P ζ E B) (hview : ViewAgrees view P) (hpre : PreDefsB E B view cfg P)
     (he : TrM E B lps .nil [] e t) (h : collectDeps view cfg e = .ok decls) :
     SubEnv decls P := by
-  unfold collectDeps at h
+  obtain ⟨skip, h⟩ := collectDeps_with h
+  unfold collectDepsWith at h
   obtain ⟨cs, hcs, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨⟨ds, cases⟩, hcl, h⟩ := OracleWhnf.ok_of_bind h
   have hds : ∀ ci ∈ ds, ci ∈ P :=
-    closure_sub henv hview (fun _ hci _ hp => PreDefsOK.namesIn henv hpre hci hp) hcl nofun
+    closure_sub henv hview (hpre.names henv) hcl nofun
       ((TrM.namesIn henv he).exprConsts hcs)
   have hdecls : decls = ds := by
     dsimp only at h

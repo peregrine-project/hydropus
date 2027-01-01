@@ -13,34 +13,28 @@ open Lean EraseProof LcnfProof.LBEnv AsmNat
 
 namespace LcnfProof.PassB.N
 
-/-- The head of a `natOp1` redex. -/
-def natOp1? (lenv : GlobalDeclarations) : LBTerm → Option NatOp
-  | .const c =>
-    match lookupConst lenv c with
-    | some { cst_body := none } =>
-      match natOpOf c with
-      | some op => if op.ar = 1 then some op else none
+/-- The numbers of the arguments of an application spine, evaluated by `ev`. -/
+def natArgsF (ev : LBTerm → Option EVal) : LBTerm → Option (List Nat)
+  | .app f a =>
+    match natArgsF ev f, ev a with
+    | some xs, some va =>
+      match decV va with
+      | some x => some (xs ++ [x])
       | none => none
-    | _ => none
-  | _ => none
+    | _, _ => none
+  | .box | .bvar _ | .fvar _ | .prim _ | .const _ | .lambda _ _ | .letIn _ _ _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => some []
 
-/-- The head of a `natOp2` redex and its first argument. -/
-def natOp2? (lenv : GlobalDeclarations) : LBTerm → Option (NatOp × LBTerm)
-  | .app (.const c) a =>
-    match lookupConst lenv c with
-    | some { cst_body := none } =>
-      match natOpOf c with
-      | some op => if op.ar = 2 then some (op, a) else none
-      | none => none
-    | _ => none
-  | _ => none
-
-theorem natOp1?_spec {lenv : GlobalDeclarations} {f : LBTerm} {op : NatOp}
-    (h : natOp1? lenv f = some op) :
-    ∃ c, f = .const c ∧ lookupConst lenv c = some ⟨none⟩ ∧ natOpOf c = some op ∧ op.ar = 1 := by
-  unfold natOp1? at h
-  split at h
-  · rename_i c
+/-- On the spine of an operation of the table, `natArgsF` gives the judgement `NatArgs`; the arity
+is the number of arguments with those that follow the spine. -/
+theorem natArgsF_sound {lenv : GlobalDeclarations} {ρ : List EVal} {ev : LBTerm → Option EVal}
+    (hev : ∀ t v, ev t = some v → EvalEnv lenv ρ t v) :
+    ∀ {f : LBTerm} {op : NatOp} {xs : List Nat} {n : Nat}, spineOp lenv f n = some op →
+      natArgsF ev f = some xs → NatArgs lenv ρ f op xs ∧ op.ar = xs.length + n
+  | .const c, op, xs, n, h, hx => by
+    simp only [natArgsF, Option.some.injEq] at hx
+    subst hx
+    simp only [spineOp, natDirect?] at h
     split at h
     · rename_i hl
       split at h
@@ -48,31 +42,25 @@ theorem natOp1?_spec {lenv : GlobalDeclarations} {f : LBTerm} {op : NatOp}
         split at h
         · rename_i har
           cases h
-          exact ⟨c, rfl, hl, hop, har⟩
+          exact ⟨.head hl hop, by simpa using har⟩
         · cases h
       · cases h
     · cases h
-  · cases h
-
-theorem natOp2?_spec {lenv : GlobalDeclarations} {f a : LBTerm} {op : NatOp}
-    (h : natOp2? lenv f = some (op, a)) :
-    ∃ c, f = .app (.const c) a ∧ lookupConst lenv c = some ⟨none⟩ ∧ natOpOf c = some op ∧
-      op.ar = 2 := by
-  unfold natOp2? at h
-  split at h
-  · rename_i c a'
-    split at h
-    · rename_i hl
-      split at h
-      · rename_i op' hop
-        split at h
-        · rename_i har
-          cases h
-          exact ⟨c, rfl, hl, hop, har⟩
-        · cases h
-      · cases h
-    · cases h
-  · cases h
+  | .app f a, op, xs, n, h, hx => by
+    simp only [natArgsF] at hx
+    split at hx
+    · rename_i ys va hf ha
+      split at hx
+      · rename_i x hd
+        cases hx
+        obtain ⟨hs, har⟩ := natArgsF_sound hev (f := f) (n := n + 1) (by simpa [spineOp] using h) hf
+        exact ⟨.arg hs (hev _ _ ha) hd, by simp [har]; omega⟩
+      · cases hx
+    · cases hx
+  | .box, _, _, _, h, _ | .bvar _, _, _, _, h, _ | .fvar _, _, _, _, h, _
+  | .prim _, _, _, _, h, _ | .lambda _ _, _, _, _, h, _ | .letIn _ _ _, _, _, _, h, _
+  | .construct _ _ _, _, _, _, h, _ | .case _ _ _, _, _, _, h, _ | .proj _ _, _, _, _, h, _
+  | .fix _ _, _, _, _, h, _ => by simp [spineOp] at h
 
 /-- `ResOK` as a Boolean. -/
 def resOKB (lenv : GlobalDeclarations) : NatRes → Bool
@@ -140,23 +128,15 @@ def evalF : Nat → GlobalDeclarations → List EVal → LBTerm → Option EVal
       | some v0 => evalF n lenv (v0 :: ρ) b1
       | none => none
     | .app f a =>
-      match natOp1? lenv f, natOp2? lenv f with
-      | some op, _ =>
-        match evalF n lenv ρ a with
-        | some va =>
+      match natHead lenv f with
+      | some op =>
+        match natArgsF (evalF n lenv ρ) f, evalF n lenv ρ a with
+        | some xs, some va =>
           match decV va with
-          | some x => if resOKB lenv (op.f [x]) then some (resV (op.f [x])) else none
+          | some x => if resOKB lenv (op.f (xs ++ [x])) then some (resV (op.f (xs ++ [x]))) else none
           | none => none
-        | none => none
-      | none, some (op, a1) =>
-        match evalF n lenv ρ a1, evalF n lenv ρ a with
-        | some va, some vb =>
-          match decV va, decV vb with
-          | some x, some y =>
-            if resOKB lenv (op.f [x, y]) then some (resV (op.f [x, y])) else none
-          | _, _ => none
         | _, _ => none
-      | none, none =>
+      | none =>
         match evalF n lenv ρ f, evalF n lenv ρ a with
         | some vf, some va => applyF n lenv vf va
         | _, _ => none
@@ -259,29 +239,16 @@ theorem evalF_applyF_sound : ∀ n : Nat,
       | app f a =>
         simp only [evalF] at h
         split at h
-        · rename_i op _ h1
-          obtain ⟨c, rfl, hl, hop, har⟩ := natOp1?_spec h1
+        · rename_i op h1
           split at h
-          · rename_i va ha
+          · rename_i xs va hxs ha
             split at h
             · rename_i x hx
               split at h
               · rename_i hok
                 cases h
-                exact .natOp1 hl hop har (ihE _ _ _ _ ha) hx (resOKB_sound hok)
-              · cases h
-            · cases h
-          · cases h
-        · rename_i op a1 h1 h2
-          obtain ⟨c, rfl, hl, hop, har⟩ := natOp2?_spec h2
-          split at h
-          · rename_i va vb ha hb
-            split at h
-            · rename_i x y hx hy
-              split at h
-              · rename_i hok
-                cases h
-                exact .natOp2 hl hop har (ihE _ _ _ _ ha) hx (ihE _ _ _ _ hb) hy (resOKB_sound hok)
+                obtain ⟨hs, har⟩ := natArgsF_sound (ihE lenv ρ) h1 hxs
+                exact .natOp hs (ihE _ _ _ _ ha) hx har (resOKB_sound hok)
               · cases h
             · cases h
           · cases h

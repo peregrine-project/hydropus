@@ -1,6 +1,7 @@
 import EraseProof.MachineEnv.Eval
 import EraseProof.MachineEnv.Assembly
 import Middle.FrontProg.Closed.InstData
+import Middle.FrontProg.EnvLit.EnvCheck
 import Middle.FrontProg.EnvLit.Gen
 
 /-!

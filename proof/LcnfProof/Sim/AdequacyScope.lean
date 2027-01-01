@@ -145,22 +145,28 @@ theorem fvar_fv {xs : List FVarId} {x : FVarId} (h : xs.contains x = true) : FVI
   · rfl
   · rw [fvarId_beq_iff] at hyx; subst hyx; exact absurd (by simpa using h) hy
 
-theorem natTerm_fv {xs : List FVarId} {n : Nat} : FVIn xs (natTerm n) := fun _ _ => rfl
+theorem natTerm_fv {xs : List FVarId} {n : Nat} : FVIn xs (natTerm n) := fun y _ => noFV_natTerm n y
+
+theorem NatLitT.fv {Γ : Ctx} {xs : List FVarId} (hH : ∀ c h, Γ.H c h → FVIn xs h) {n : Nat} {t : LBTerm} (h : NatLitT Γ n t) : FVIn xs t := by
+  induction h with
+  | small => exact natTerm_fv
+  | split ha hs _ ih =>
+    intro y hy
+    simp only [hasFVar, Bool.or_eq_false_iff]
+    exact ⟨⟨hH _ _ ha y hy, ⟨hH _ _ hs y hy, ih y hy⟩, natTerm_fv y hy⟩, natTerm_fv y hy⟩
 
 theorem TrLetX.fv {Γ : Ctx} {Xc : Name → Prop} {xs : List FVarId} (hH : ∀ c h, Γ.H c h → FVIn xs h)
     {v : LetValue .pure} {t : LBTerm} (h : TrLetX Γ Xc v t) (hs : scopedL xs v = true) : FVIn xs t := by
   cases h with
-  | natLit | strLit | erased | zero => exact fun _ _ => rfl
-  | natSplit _ _ ha hs' =>
-    intro y hy
-    simp only [hasFVar, Bool.or_eq_false_iff]
-    exact ⟨⟨hH _ _ ha y hy, ⟨hH _ _ hs' y hy, rfl⟩, rfl⟩, rfl⟩
+  | natLit h => exact NatLitT.fv hH h
+  | strLit | erased => exact fun _ _ => rfl
+  | zero => exact natTerm_fv
   | proj => intro y hy; exact fvar_fv (by simpa [scopedL] using hs) y hy
   | ctor | ctorX => exact FVIn.mkApps (fun _ _ => rfl) (argsT_fv (by simpa [scopedL] using hs))
   | succ hh =>
     intro y hy
     simp only [hasFVar, Bool.or_eq_false_iff]
-    refine ⟨⟨hH _ _ hh y hy, argT_fv ?_ y hy⟩, rfl⟩
+    refine ⟨⟨hH _ _ hh y hy, argT_fv ?_ y hy⟩, natTerm_fv y hy⟩
     simpa [scopedL] using hs
   | global _ _ hh => exact FVIn.mkApps (hH _ _ hh) (argsT_fv (by simpa [scopedL] using hs))
   | fvar =>

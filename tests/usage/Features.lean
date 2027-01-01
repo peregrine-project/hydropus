@@ -152,6 +152,11 @@ def monads : Nat := Id.run do
 def strings : Nat := "hello".length
 def chars : Nat := 'a'.toNat
 def arrays : Nat := (#[1, 2, 3].push 4).size
+def bytes : Nat := ((ByteArray.empty.push 200).push 100).data.foldl (fun s b => s + b.toNat) 0
+def arrayMap : Nat := ((#[1, 2, 3].map (· * 2)).foldl (· + ·) 0)
+def negatives : Nat := (sumTo (fun i => ((i : Int) - 3).natAbs) 6)
+@[noinline] def less (a b : Float) : Bool := a < b
+def floats : Nat := if less (Float.ofBits 4613937818241073152) (Float.ofBits 4616189618054758400) then 1 else 0
 def quotients : Nat := Quot.lift (r := fun _ _ : Nat => False) (fun n => n) (fun _ _ h => h.elim) (Quot.mk _ 5)
 axiom unknown : Nat
 noncomputable def axioms : Nat := unknown + 1
@@ -198,4 +203,8 @@ open Features
 #guard strings == 5
 #guard chars == 97
 #guard arrays == 4
+#guard bytes == 300
+#guard arrayMap == 12
+#guard negatives == 9
+#guard floats == 1
 #guard quotients == 5

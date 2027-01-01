@@ -1,4 +1,6 @@
+import EraseProof.MachineEnv.SubShl
 import Middle.ComposeK.Iface19.EnvRS.Gen
+import Middle.ComposeK.Iface19.EnvRS.OpsC -- only for the order (memory), see `OpsModH`
 
 /-! # The environment of the benchmark `rbmap_beans`: `Nat.beq`, `Nat.sub`
 

@@ -50,7 +50,7 @@ theorem compR_fwd {ρ : RParams} {R : LBTerm → Prop} {A B : LBTerm} (hf : ∀ 
   unfold CompR at h ⊢
   obtain ⟨w, hw⟩ := h.1
   refine ⟨⟨w, hf w hw⟩, fun r hr => ?_⟩
-  have e : r = w := Test.LBEval.deterministic hr (hf w hw)
+  have e : r = w := NaturalModel.SetModel.Real.Ev.det hr (hf w hw)
   rw [e]
   exact h.2 w hw
 

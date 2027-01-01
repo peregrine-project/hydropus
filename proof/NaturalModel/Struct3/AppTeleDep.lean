@@ -69,7 +69,7 @@ theorem comp_appTele (hE : EnvWF E) (HS : HeadSound E M H ν0) {n : Nat} {Γ : C
     have C := ih hΓΔ' hP' hl' hγ' hW
     show CompR ρ _ (.app (appWs k (Fin.init ws) W) (ws (Fin.last k)))
     exact compR_app ρ C.1 ⟨_, hv.1.1⟩ fun wf wa hwf hwa => by
-      obtain rfl : wa = ws (Fin.last k) := Test.LBEval.deterministic hwa hv.1.1
+      obtain rfl : wa = ws (Fin.last k) := NaturalModel.SetModel.Real.Ev.det hwa hv.1.1
       exact comp_app_val hE HS hΓΔ' ht he hl hγ' (C.2 wf hwf).2 hv hr
 
 variable (E M H ρ S) in

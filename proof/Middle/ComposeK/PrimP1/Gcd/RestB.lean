@@ -1,3 +1,4 @@
+import EraseProof.MachineEnv.NECheck
 import Middle.ComposeK.Iface18.EnvGcd.Gen4
 
 /-! # The environment of `gcdMain`: the first-order checks

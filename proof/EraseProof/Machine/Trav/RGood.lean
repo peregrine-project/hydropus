@@ -26,7 +26,7 @@ theorem erasePureD_rgood_plain {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : B
     {view : EnvView} {cfg : ErasureConfig} {lenv : GlobalDeclarations} {tb : Option LBTerm}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
+    (hpre : PreDefsB E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
     (he : TrM E B lps .nil List.nil e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hcol : collectDeps view cfg e = .ok decls) (hm : cfg.nat = .machine)
     (hpa : cfg.extern = .preferAxiom) (hax : AxDeclOK E B (evalEnvOf view cfg decls))
@@ -110,7 +110,7 @@ theorem erasePureD_machineLenv_plain {ζ : Metalean.Sigs} {E : Metalean.Env ζ} 
     {view : EnvView} {cfg : ErasureConfig} {lenv : GlobalDeclarations} {tb : Option LBTerm}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
+    (hpre : PreDefsB E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
     (he : TrM E B lps .nil List.nil e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hcol : collectDeps view cfg e = .ok decls) (hpa : cfg.extern = .preferAxiom)
     (hax : AxDeclOK E B (evalEnvOf view cfg decls))

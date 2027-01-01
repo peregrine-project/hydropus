@@ -35,7 +35,7 @@ Reference: none. -/
 theorem etaTotal_restrict {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
     {P decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConfig}
     (henv : ProgEnv P ζ E B) (hsub : SubEnv decls P)
-    (hcl : DepClosedA decls (axiomatized view cfg)) (hC : CasesShapeOK P) :
+    (hcl : DepClosedA decls (valueUnread view cfg)) (hC : CasesShapeOK P) :
     EtaTotal (evalEnvOf view cfg decls) := by
   refine etaTotal_of_progEnv henv hsub ?_
   intro c ci iv hci hiv _ _ _

@@ -49,7 +49,7 @@ theorem stay_value_of_ordered (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Exp
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) {fuel : Nat} :
     ∀ v, ci.value? (allowOpaque := true) = some v →
       ∀ {sb st₂ : ErasureState} {tc' : TravCtx} {p₀ p₂ : PureState} {t : LBTerm},
@@ -59,11 +59,12 @@ theorem stay_value_of_ordered (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Exp
       st₂.constants[c]? = none := by
   intro v hv sb st₂ tc' p₀ p₂ t hc hok hnew hrun
   obtain ⟨hext, hnd, hbool⟩ := frame_sides hG
-  have hN := axBranch_natIntX hrax hall hint (axBranch_of_none hdum0)
+  have hN := axBranch_natIntX hrax hall (axBranch_of_none hdum0)
   have hX := not_reaches_natIntX hcX hN
-  obtain ⟨T, hXT, hTc, hvT, hcT⟩ := hT_of_noReach hX (hv_of_ordered hG hM.pre (hN _ (.inl rfl)) hdum0
-    hci hthm hv)
-  have hR := regIn_scopeTA (pc := ⟨decls, view⟩) (σ := evalEnvOf view cfg decls) hXT hTc hnat rfl
+  obtain ⟨T, hXT, hTc, hvT, hcT⟩ := hT_of_noReach hX (hv_of_ordered hG (hM.pre.toB hG.prog)
+    (hN _ (.inl rfl)) hdum0 hci
+    (hM.pre.single_of (findDecl_eq_some (hG.sub _ (findDecl_eq_some hci).1)).1) hthm hv)
+  have hR := regIn_scopeTA (pc := ⟨decls, view⟩) (σ := evalEnvOf view cfg decls) hXT hTc hnat hint rfl
     hirr hext hnd hbool (fun n ci hci iv hiv => hG.idx n ci iv hci hiv) fuel v hvT
   exact stay_of_regScope (regScopeN_of_regIn hR) (fun h => h.elim hcT (not_natRegX_of hcX hcr))
     hc hok hnew hrun
@@ -76,7 +77,7 @@ theorem stay_pre_of_ordered (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr 
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) {fuel : Nat}
     {p : Lean.Expr} (hp : preDef? view cfg ci = some p) :
       ∀ {sb st₂ : ErasureState} {tc' : TravCtx} {p₀ p₂ : PureState} {t : LBTerm},
@@ -86,15 +87,17 @@ theorem stay_pre_of_ordered (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr 
       st₂.constants[c]? = none := by
   intro sb st₂ tc' p₀ p₂ t hfb hc hok hnew hrun
   obtain ⟨hext, hnd, hbool⟩ := frame_sides hG
-  have hN := axBranch_natIntX hrax hall hint (axBranch_of_none hdum0)
+  have hN := axBranch_natIntX hrax hall (axBranch_of_none hdum0)
   have hX := not_reaches_natIntX hcX hN
   have hpT : InT (fun d => (fun d => ¬ Reaches ⟨decls, view⟩ cfg d c) d ∨ d = c) p := by
     intro d hd
     by_cases hdc : d = c
     · exact .inr hdc
-    · exact .inl (hp_of_ordered hG hM.pre (hN _ (.inl rfl)) hdum0 hci hp d hd hdc)
+    · exact .inl (hp_of_ordered hG (hM.pre.toB hG.prog) (hN _ (.inl rfl)) hdum0 hci hp d hd
+        (hM.pre.not_mem_all (findDecl_eq_some (hG.sub _ (findDecl_eq_some hci).1)).1 hp
+          (findDecl_eq_some hci).2 hdc))
   have hR := regIn_preScope (pc := ⟨decls, view⟩) (σ := evalEnvOf view cfg decls) (c := c) hX
-    tClosedA_notReach hnat rfl hirr hext hnd hbool (fun n ci hci iv hiv => hG.idx n ci iv hci hiv)
+    tClosedA_notReach hnat hint rfl hirr hext hnd hbool (fun n ci hci iv hiv => hG.idx n ci iv hci hiv)
     fuel p hpT
   exact stay_of_regScope (C := fun tc => tc.config = cfg ∧ BindsFix c tc.fixvars)
     (regScopeN_of_regIn hR) (fun h => h.elim (fun h' => h' (.refl c)) (not_natRegX_of hcX hcr))
@@ -118,7 +121,7 @@ theorem mutualSpecNR_of_ordered (hG : CoreEnvM E B P decls view cfg) {Q : Lean.E
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) {fuel : Nat}
     (ih : ∀ e, ExprSpecNR E B view cfg decls R Q fuel e) {c : Name} (hcX : ¬ NatIntX c)
     (hcr : c ≠ ``Nat.rec) :

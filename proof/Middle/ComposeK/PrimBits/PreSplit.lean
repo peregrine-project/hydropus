@@ -1,4 +1,4 @@
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.FrontProg.Closed.FrontCheck
 
 /-!
 # The check of the earlier definitions in parts
@@ -10,7 +10,7 @@ does. So the kernel can check the steps in separate theorems.
 Counterpart: none.
 -/
 
-open Lean Erasure EraseProof Middle.FrontProg.Inst Middle.FrontProg.Closed
+open Lean Erasure EraseProof Middle.FrontProg.Closed
 open EraseProof.ProgModel EraseProof.ProgModel.Gen EraseProof.ProgModel.SlowF EraseProof.ProgModel.QEnv
 open Metalean (Env EnvWF Sigs)
 
@@ -34,18 +34,28 @@ def preAtB (P : List ConstantInfo) (i : Nat) : Bool :=
   | [] => true
   | ci :: Q => preOneB k tk E B hE view cfg ci Q
 
-theorem preDefsCheck_cons {ci : ConstantInfo} {Q : List ConstantInfo}
-    (hQ : (preDefsCheck k tk E B hE view cfg Q).toBool = true) (h : preOneB k tk E B hE view cfg ci Q = true) :
-    (preDefsCheck k tk E B hE view cfg (ci :: Q)).toBool = true := by
+theorem preDefsCheckR_cons {ci : ConstantInfo} {Q : List ConstantInfo}
+    (hQ : (preDefsCheckR k tk E B hE view cfg Q).toBool = true) (h : preOneB k tk E B hE view cfg ci Q = true) :
+    (preDefsCheckR k tk E B hE view cfg (ci :: Q)).toBool = true := by
   unfold preOneB at h
-  unfold preDefsCheck
+  unfold preDefsCheckR
   grind [Except.toBool]
 
-/-- **`preDefsCheck` from its steps.** -/
-theorem preDefsCheck_of_parts : ∀ {P : List ConstantInfo}, (∀ i < P.length, preAtB k tk E B hE view cfg P i = true) →
-    (preDefsCheck k tk E B hE view cfg P).toBool = true
+theorem preDefsCheckR_of_parts : ∀ {P : List ConstantInfo}, (∀ i < P.length, preAtB k tk E B hE view cfg P i = true) →
+    (preDefsCheckR k tk E B hE view cfg P).toBool = true
   | [], _ => rfl
-  | _ :: _, h => preDefsCheck_cons k tk E B hE view cfg
-      (preDefsCheck_of_parts fun i hi => h (i + 1) (Nat.succ_lt_succ hi)) (h 0 (Nat.zero_lt_succ _))
+  | _ :: _, h => preDefsCheckR_cons k tk E B hE view cfg
+      (preDefsCheckR_of_parts fun i hi => h (i + 1) (Nat.succ_lt_succ hi)) (h 0 (Nat.zero_lt_succ _))
+
+/-- **`preDefsCheck` from its steps**, for a program in which every definition is alone in its block. -/
+theorem preDefsCheck_of_parts {P : List ConstantInfo} (hs : singleBlocksC P = true)
+    (h : ∀ i < P.length, preAtB k tk E B hE view cfg P i = true) : (preDefsCheck k tk E B hE view cfg P).toBool = true := by
+  have h' := preDefsCheckR_of_parts k tk E B hE view cfg h
+  unfold preDefsCheck
+  rw [dite_eq_left hs]
+  revert h'
+  cases preDefsCheckR k tk E B hE view cfg P
+  · exact id
+  · exact fun _ => rfl
 
 end Middle.Prim.Bits

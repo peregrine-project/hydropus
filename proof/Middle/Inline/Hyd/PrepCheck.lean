@@ -60,7 +60,7 @@ theorem firstOk_ok {α : Type} {step : Nat → Except String α} {fs : List Nat}
 /-- A definition whose new value is equal by definition to the old one. -/
 theorem good_defn {ζ : Sigs} {E : Env ζ} {B : Binds ζ} {hP : ProgEnv P ζ E B} {hE : EnvWF E} (H : Good F ⟨ζ, E, B, hP, hE⟩) {v : DefinitionVal}
     {t e e' : Metalean.Expr ζ v.levelParams.length 0} (hn : findDecl P v.name = none) (hl : v.levelParams.Nodup) (hs : v.safety = .safe)
-    (ha : v.all = [v.name]) (ht : TrM E B v.levelParams .nil List.nil v.type t)
+    (ha : v.name ∈ v.all) (ht : TrM E B v.levelParams .nil List.nil v.type t)
     (he : TrM E B v.levelParams .nil List.nil v.value e) (he' : TrM E B v.levelParams .nil List.nil (F v) e') (hty : ∃ l, E[.nil] ⊢ t : .sort l) (hq : E[.nil] ⊢ e ≡ e' : t) (hwf) :
     Good F (⟨_, _, _, .defn hP hn hl hs ha ht he, hwf⟩ : GEnv (.defnInfo v :: P)) := by
   obtain ⟨E', hP', hE', hR, hL⟩ := H
@@ -69,10 +69,10 @@ theorem good_defn {ζ : Sigs} {E : Env ζ} {B : Binds ζ} {hP : ProgEnv P ζ E B
     (trM_envRepl hR he'), .snoc hE' (entryWF_envRepl' hR hent'), (envRepl_snoc_def hq).trans (envRepl_snoc hR _),
     (envRepl_snoc hL _).trans (envRepl_snoc_def hq.symm)⟩
 
-theorem good_stepDecl {g : GEnv P} (H : Good F g) {ci : ConstantInfo} (hci : ∀ v, ci = .defnInfo v → F v = v.value) {f : Nat}
-    {g' : GEnv (ci :: P)} (h : stepDeclD g ci f = .ok g') : Good F g' := by
+theorem good_stepDecl {g : GEnv P} {K : EraseProof.MachineEnv.Arith.OpsK g.E g.B} (H : Good F g) {ci : ConstantInfo}
+    (hci : ∀ v, ci = .defnInfo v → F v = v.value) {f : Nat} {g' : GEnv (ci :: P)} (h : stepDeclK g K ci f = .ok g') : Good F g' := by
   obtain ⟨E', hP', hE', hR, hL⟩ := id H
-  unfold stepDeclD at h
+  unfold stepDeclK at h
   cases ci with
   | axiomInfo v =>
     simp only at h
@@ -128,6 +128,16 @@ theorem good_stepBlockW {k : Nat} {g : GEnv P} (H : Good F g) {name : Name} {ι 
     (fun ci hci => of_decide_eq_true (List.all_eq_true.mp hlp ci hci)) hB' (indBlock_envRepl hR' (indBlock_of_D hib))
     (fun ci h => constTyped_envRepl hR' (hct ci h))
 
+/-- A block of several inductive types. -/
+theorem good_stepBlockM {k : Nat} {g : GEnv P} (H : Good F g) {ds : List BlockData} {g' : GEnv (declsM ds ++ P)}
+    (h : stepBlockM k g ds = .ok g') : Good F g' := by
+  unfold stepBlockM at h
+  split at h
+  · rename_i g₁ hg
+    cases h
+    exact Good.cast (congrArg (· ++ P) (declsM_eq ds)) (good_stepBlockW H hg)
+  · cases h
+
 theorem good_stepQuot {k : Nat} {g : GEnv P} (H : Good F g) {qi ql qm qt : QuotVal} {g'} (h : stepQuot k g qi ql qm qt = .ok g') :
     Good F g' := by
   obtain ⟨E', hP', hE', hR, hL⟩ := id H
@@ -162,16 +172,16 @@ abbrev ConvIn (E : Env ζ) (B : Binds ζ) (lps : List Name) {n : Nat} (Γ : Ctx 
     TrM E B lps Γ Δ ty r.1 ∧ TrM E B lps Γ Δ e r.2.1 ∧ TrM E B lps Γ Δ e' r.2.2.1 ∧ E[Γ] ⊢ r.1 : .sort r.2.2.2 ∧
       E[Γ] ⊢ r.2.1 ≡ r.2.2.1 : r.1}
 
-/-- The comparison in a context. -/
-def convBase (hE : EnvWF E) (f : Nat) {n : Nat} (Γ : Ctx ζ lps.length 0 n) (hΓ : E[Γ] ⊢ ok) (Δ : MLCtx ζ lps.length n)
+/-- The comparison in a context, with the built-in functions `F`. -/
+def convBase (hE : EnvWF E) (F : EraseProof.ProgModel.SlowC.Fast E) (f : Nat) {n : Nat} (Γ : Ctx ζ lps.length 0 n) (hΓ : E[Γ] ⊢ ok) (Δ : MLCtx ζ lps.length n)
     (ty e e' : Lean.Expr) : Option (ConvIn E B lps Γ Δ ty e e') :=
-  match trR (B := B) (chkD f) hE f Γ hΓ Δ ty, trR (B := B) (chkD f) hE f Γ hΓ Δ e, trR (B := B) (chkD f) hE f Γ hΓ Δ e' with
+  match trR (B := B) (chkA F f) hE f Γ hΓ Δ ty, trR (B := B) (chkA F f) hE f Γ hΓ Δ e, trR (B := B) (chkA F f) hE f Γ hΓ Δ e' with
   | some ⟨t, ht⟩, some ⟨v, hv⟩, some ⟨v', hv'⟩ =>
-    match (chkD f).checkIsType hE hΓ t with
+    match (chkA F f).checkIsType hE hΓ t with
     | .ok ⟨l, h⟩ =>
-      match (chkD f).checkAgainst hE hΓ v t ⟨l, h⟩, (chkD f).checkAgainst hE hΓ v' t ⟨l, h⟩ with
+      match (chkA F f).checkAgainst hE hΓ v t ⟨l, h⟩, (chkA F f).checkAgainst hE hΓ v' t ⟨l, h⟩ with
       | .ok ⟨hvt⟩, .ok ⟨hvt'⟩ =>
-        match (chkD f).isDefEq hE hΓ t v v' hvt hvt' with
+        match (chkA F f).isDefEq hE hΓ t v v' hvt hvt' with
         | .ok ⟨hq⟩ => some ⟨(t, v, v', l), ht, hv, hv', h, hq⟩
         | .error _ => none
       | _, _ => none
@@ -179,12 +189,13 @@ def convBase (hE : EnvWF E) (f : Nat) {n : Nat} (Γ : Ctx ζ lps.length 0 n) (h�
   | _, _, _ => none
 
 /-- **The comparison, with the literals `ks` as variables in all three terms** (`Lazy.declLits`). -/
-def convLits (hE : EnvWF E) (hord : OrdOK B) {ηN : Metalean.Head ζ (.inductive natSig)} (hN : NatHead B ηN) (f : Nat) :
+def convLits (hE : EnvWF E) (hord : OrdOK B) {ηN : Metalean.Head ζ (.inductive natSig)} (hN : NatHead B ηN) (F : EraseProof.ProgModel.SlowC.Fast E)
+    (f : Nat) :
     (ks : List Nat) → {n : Nat} → (Γ : Ctx ζ lps.length 0 n) → E[Γ] ⊢ ok → (Δ : MLCtx ζ lps.length n) →
       (ty e e' : Lean.Expr) → Option (ConvIn E B lps Γ Δ ty e e')
-  | [], _, Γ, hΓ, Δ, ty, e, e' => convBase hE f Γ hΓ Δ ty e e'
+  | [], _, Γ, hΓ, Δ, ty, e, e' => convBase hE F f Γ hΓ Δ ty e e'
   | j :: ks, _, Γ, hΓ, Δ, ty, e, e' =>
-    match convLits hE hord hN f ks (Γ.snoc (natTyM ηN)) (.snoc hΓ (natTyM_typ ηN Γ)) (Δ.pushLam none) (absLit j ty 0)
+    match convLits hE hord hN F f ks (Γ.snoc (natTyM ηN)) (.snoc hΓ (natTyM_typ ηN Γ)) (Δ.pushLam none) (absLit j ty 0)
         (absLit j e 0) (absLit j e' 0) with
     | some ⟨(t, v, v', l), ht, hv, hv', htl, hq⟩ =>
       some ⟨(t.inst (natLitM ηN j), v.inst (natLitM ηN j), v'.inst (natLitM ηN j), l), by
@@ -197,13 +208,40 @@ def convLits (hE : EnvWF E) (hord : OrdOK B) {ηN : Metalean.Head ζ (.inductive
         Defeq.inst_congr hq (SlowW.natLitM_typedL ηN j)⟩
     | none => none
 
-/-- **Two closed terms of a closed type, equal by definition.** -/
-def convAt (henv : ProgEnv P ζ E B) (hE : EnvWF E) (f : Nat) (lps : List Name) (ty e e' : Lean.Expr) :
-    Option (ConvIn E B lps .nil List.nil ty e e') :=
+/-- `convLits` with compact numerals (`Lazy.declTwo`). -/
+def convTwo (henv : ProgEnv P ζ E B) (hE : EnvWF E) {ηN : Metalean.Head ζ (.inductive natSig)} (hN : NatHead B ηN) (f : Nat) (ks : List Nat)
+    {n : Nat} (Γ : Ctx ζ lps.length 0 n) (hΓ : E[Γ] ⊢ ok) (Δ : MLCtx ζ lps.length n) (ty e e' : Lean.Expr)
+    (K : EraseProof.MachineEnv.Arith.OpsK E B := .new opsPar hE) : Option (ConvIn E B lps Γ Δ ty e e') :=
+  have hord := henv.metaOrderOK
+  match EraseProof.MachineEnv.Arith.ar? opsPar hE hN.1 K with
+  | none => none
+  | some A =>
+    let F := fastD henv hE hN A f
+    let tr := fun x => twoLits (natHead_ar hN A) (trR (B := B) (chkA F f) hE f) ks Γ hΓ Δ x
+    match tr ty, tr e, tr e' with
+    | some ⟨(a, b), hb, h⟩, some ⟨(v, w), hw, h1⟩, some ⟨(v', w'), hw', h2⟩ =>
+      match (chkA F f).checkIsType hE hΓ a with
+      | .ok ⟨l, ha⟩ =>
+        match (chkA F f).checkAgainst hE hΓ v a ⟨l, ha⟩, (chkA F f).checkAgainst hE hΓ v' a ⟨l, ha⟩ with
+        | .ok ⟨hv⟩, .ok ⟨hv'⟩ =>
+          match (chkA F f).isDefEq hE hΓ a v v' hv hv' with
+          | .ok ⟨hq⟩ =>
+            have ht := h.cv hE hΓ ha
+            have hww := Defeq.defeqDF ht (((h1.cv hE hΓ hv).symm.trans hq).trans (h2.cv hE hΓ hv'))
+            some ⟨(b, w, w', l), trM_of_two hord hΓ hb ht.right, trM_of_two hord hΓ hw hww.left, trM_of_two hord hΓ hw' hww.right, ht.right, hww⟩
+          | .error _ => none
+        | _, _ => none
+      | .error _ => none
+    | _, _, _ => none
+
+/-- **Two closed terms of a closed type, equal by definition.** `K`: the equations of the operations on `Nat`, here and below. -/
+def convAt (henv : ProgEnv P ζ E B) (hE : EnvWF E) (f : Nat) (lps : List Name) (ty e e' : Lean.Expr)
+    (K : EraseProof.MachineEnv.Arith.OpsK E B := .new opsPar hE) : Option (ConvIn E B lps .nil List.nil ty e e') :=
   match natHead? B with
-  | some ⟨_, hN⟩ => orUnary f (bigLits litSmall e' (bigLits litSmall e (bigLits litSmall ty List.nil))) fun ks =>
-      convLits hE henv.metaOrderOK hN f ks .nil ctxWF_nil List.nil ty e e'
-  | none => convBase hE f .nil ctxWF_nil List.nil ty e e'
+  | some ⟨_, hN⟩ => orForms f (bigLits litSmall e' (bigLits litSmall e (bigLits litSmall ty List.nil)))
+      (fun f ks => convLits hE henv.metaOrderOK hN (fastL henv hE hN f K) f ks .nil ctxWF_nil List.nil ty e e')
+      fun f ks => convTwo henv hE hN f ks .nil ctxWF_nil List.nil ty e e' K
+  | none => convBase hE .none f .nil ctxWF_nil List.nil ty e e'
 
 /-- Two translated terms of one type that are equal by definition. -/
 abbrev TermsIn (E : Env ζ) (B : Binds ζ) (lps : List Name) {n : Nat} (Γ : Ctx ζ lps.length 0 n) (Δ : MLCtx ζ lps.length n)
@@ -212,15 +250,15 @@ abbrev TermsIn (E : Env ζ) (B : Binds ζ) (lps : List Name) {n : Nat} (Γ : Ctx
     TrM E B lps Γ Δ e r.1 ∧ TrM E B lps Γ Δ e' r.2 ∧ ∃ T, E[Γ] ⊢ r.1 ≡ r.2 : T}
 
 /-- The comparison of two terms without a given type. -/
-def termsBase (hE : EnvWF E) (f : Nat) {n : Nat} (Γ : Ctx ζ lps.length 0 n) (hΓ : E[Γ] ⊢ ok) (Δ : MLCtx ζ lps.length n)
+def termsBase (hE : EnvWF E) (F : EraseProof.ProgModel.SlowC.Fast E) (f : Nat) {n : Nat} (Γ : Ctx ζ lps.length 0 n) (hΓ : E[Γ] ⊢ ok) (Δ : MLCtx ζ lps.length n)
     (e e' : Lean.Expr) : Option (TermsIn E B lps Γ Δ e e') :=
-  match trR (B := B) (chkD f) hE f Γ hΓ Δ e, trR (B := B) (chkD f) hE f Γ hΓ Δ e' with
+  match trR (B := B) (chkA F f) hE f Γ hΓ Δ e, trR (B := B) (chkA F f) hE f Γ hΓ Δ e' with
   | some ⟨v, hv⟩, some ⟨v', hv'⟩ =>
-    match (chkD f).infer hE hΓ v with
+    match (chkA F f).infer hE hΓ v with
     | .ok ⟨T, h⟩ =>
-      match (chkD f).checkAgainst hE hΓ v' T h.regular with
+      match (chkA F f).checkAgainst hE hΓ v' T h.regular with
       | .ok ⟨h'⟩ =>
-        match (chkD f).isDefEq hE hΓ T v v' h h' with
+        match (chkA F f).isDefEq hE hΓ T v v' h h' with
         | .ok ⟨hq⟩ => some ⟨(v, v'), hv, hv', T, hq⟩
         | .error _ => none
       | .error _ => none
@@ -228,12 +266,13 @@ def termsBase (hE : EnvWF E) (f : Nat) {n : Nat} (Γ : Ctx ζ lps.length 0 n) (h
   | _, _ => none
 
 /-- The same with the literals `ks` as variables. -/
-def termsLits (hE : EnvWF E) (hord : OrdOK B) {ηN : Metalean.Head ζ (.inductive natSig)} (hN : NatHead B ηN) (f : Nat) :
+def termsLits (hE : EnvWF E) (hord : OrdOK B) {ηN : Metalean.Head ζ (.inductive natSig)} (hN : NatHead B ηN) (F : EraseProof.ProgModel.SlowC.Fast E)
+    (f : Nat) :
     (ks : List Nat) → {n : Nat} → (Γ : Ctx ζ lps.length 0 n) → E[Γ] ⊢ ok → (Δ : MLCtx ζ lps.length n) →
       (e e' : Lean.Expr) → Option (TermsIn E B lps Γ Δ e e')
-  | [], _, Γ, hΓ, Δ, e, e' => termsBase hE f Γ hΓ Δ e e'
+  | [], _, Γ, hΓ, Δ, e, e' => termsBase hE F f Γ hΓ Δ e e'
   | j :: ks, _, Γ, hΓ, Δ, e, e' =>
-    match termsLits hE hord hN f ks (Γ.snoc (natTyM ηN)) (.snoc hΓ (natTyM_typ ηN Γ)) (Δ.pushLam none) (absLit j e 0)
+    match termsLits hE hord hN F f ks (Γ.snoc (natTyM ηN)) (.snoc hΓ (natTyM_typ ηN Γ)) (Δ.pushLam none) (absLit j e 0)
         (absLit j e' 0) with
     | some ⟨(v, v'), hv, hv', hq⟩ =>
       some ⟨(v.inst (natLitM ηN j), v'.inst (natLitM ηN j)), by
@@ -247,32 +286,58 @@ def termsLits (hE : EnvWF E) (hord : OrdOK B) {ηN : Metalean.Head ζ (.inductiv
         exact ⟨_, Defeq.inst_congr hq (SlowW.natLitM_typedL ηN j)⟩⟩
     | none => none
 
+/-- `termsLits` with compact numerals. -/
+def termsTwo (henv : ProgEnv P ζ E B) (hE : EnvWF E) {ηN : Metalean.Head ζ (.inductive natSig)} (hN : NatHead B ηN) (f : Nat) (ks : List Nat)
+    {n : Nat} (Γ : Ctx ζ lps.length 0 n) (hΓ : E[Γ] ⊢ ok) (Δ : MLCtx ζ lps.length n) (e e' : Lean.Expr)
+    (K : EraseProof.MachineEnv.Arith.OpsK E B := .new opsPar hE) : Option (TermsIn E B lps Γ Δ e e') :=
+  have hord := henv.metaOrderOK
+  match EraseProof.MachineEnv.Arith.ar? opsPar hE hN.1 K with
+  | none => none
+  | some A =>
+    let F := fastD henv hE hN A f
+    let tr := fun x => twoLits (natHead_ar hN A) (trR (B := B) (chkA F f) hE f) ks Γ hΓ Δ x
+    match tr e, tr e' with
+    | some ⟨(v, w), hw, h1⟩, some ⟨(v', w'), hw', h2⟩ =>
+      match (chkA F f).infer hE hΓ v with
+      | .ok ⟨T, hv⟩ =>
+        match (chkA F f).checkAgainst hE hΓ v' T hv.regular with
+        | .ok ⟨hv'⟩ =>
+          match (chkA F f).isDefEq hE hΓ T v v' hv hv' with
+          | .ok ⟨hq⟩ =>
+            have hww := ((h1.cv hE hΓ hv).symm.trans hq).trans (h2.cv hE hΓ hv')
+            some ⟨(w, w'), trM_of_two hord hΓ hw hww.left, trM_of_two hord hΓ hw' hww.right, T, hww⟩
+          | .error _ => none
+        | .error _ => none
+      | .error _ => none
+    | _, _ => none
+
 /-- **Two closed terms that are equal by definition.** -/
-def termsAt (henv : ProgEnv P ζ E B) (hE : EnvWF E) (f : Nat) (lps : List Name) (e e' : Lean.Expr) :
-    Option (TermsIn E B lps .nil List.nil e e') :=
+def termsAt (henv : ProgEnv P ζ E B) (hE : EnvWF E) (f : Nat) (lps : List Name) (e e' : Lean.Expr)
+    (K : EraseProof.MachineEnv.Arith.OpsK E B := .new opsPar hE) : Option (TermsIn E B lps .nil List.nil e e') :=
   match natHead? B with
-  | some ⟨_, hN⟩ => orUnary f (bigLits litSmall e' (bigLits litSmall e List.nil)) fun ks =>
-      termsLits hE henv.metaOrderOK hN f ks .nil ctxWF_nil List.nil e e'
-  | none => termsBase hE f .nil ctxWF_nil List.nil e e'
+  | some ⟨_, hN⟩ => orForms f (bigLits litSmall e' (bigLits litSmall e List.nil))
+      (fun f ks => termsLits hE henv.metaOrderOK hN (fastL henv hE hN f K) f ks .nil ctxWF_nil List.nil e e')
+      fun f ks => termsTwo henv hE hN f ks .nil ctxWF_nil List.nil e e' K
+  | none => termsBase hE .none f .nil ctxWF_nil List.nil e e'
 
 end
 
 /-! ## The fold -/
 
 /-- **A definition with the new value `F v`.** -/
-def stepDefC (F : DefinitionVal → Lean.Expr) (g : GEnv P) (v : DefinitionVal) (f : Nat) :
-    Except String {g' : GEnv (.defnInfo v :: P) // Good F g → Good F g'} :=
+def stepDefC (F : DefinitionVal → Lean.Expr) (g : GEnv P) (K : EraseProof.MachineEnv.Arith.OpsK g.E g.B) (v : DefinitionVal) (f : Nat) :
+    Except String {g' : GEnv (.defnInfo v :: P) // (Good F g → Good F g') ∧ EraseProof.MachineEnv.Arith.Ext g.E g.B g'.E g'.B} :=
   if hf : (findDecl P v.name).isNone = true then
   if hn : v.levelParams.Nodup then
   if hs : safeB v.safety = true then
-  if ha : v.all = [v.name] then
-    match convAt g.henv g.hwf f v.levelParams v.type v.value (F v) with
+  if ha : v.name ∈ v.all then
+    match convAt g.henv g.hwf f v.levelParams v.type v.value (F v) K with
     | some ⟨_, ht, he, he', hty, hq⟩ =>
       .ok ⟨⟨_, _, _, .defn g.henv (Option.isNone_iff_eq_none.mp hf) hn (safe_of_B hs) ha ht he, .snoc g.hwf (.def ⟨_, hty⟩ hq.left)⟩,
         fun H => good_defn (hP := g.henv) (hE := g.hwf) H (Option.isNone_iff_eq_none.mp hf) hn (safe_of_B hs) ha ht he he'
-          ⟨_, hty⟩ hq _⟩
+          ⟨_, hty⟩ hq _, .mk _ _ (g.henv.set_ext (Option.isNone_iff_eq_none.mp hf) _)⟩
     | none => .error s!"definition {v.name}: the new value is not equal by definition to the old one, or not typed"
-  else .error s!"definition {v.name}: recursive (all)"
+  else .error s!"definition {v.name}: not in its block"
   else .error s!"definition {v.name}: not safe"
   else .error s!"definition {v.name}: level parameters"
   else .error s!"definition {v.name}: name not fresh"
@@ -283,11 +348,15 @@ def withProof {α : Type} (x : Except String α) : Except String {a : α // x = 
   | .ok a => .ok ⟨a, rfl⟩
   | .error e => .error e
 
-/-- **The environment of the user's program, and that the new values keep it**: `Lazy.buildEnvD` with a comparison at each definition that has
+/-- The equations of the operations after a step that gave `g'`, with the proof about `g'`. -/
+def keepOps {F : DefinitionVal → Lean.Expr} {Q : List ConstantInfo} {g : GEnvK P} (g' : GEnv Q) (h : EraseProof.MachineEnv.Arith.Ext g.1.E g.1.B g'.E g'.B)
+    (H : Good F g') : {g : GEnvK Q // Good F g.1} := ⟨⟨g', g.2.next opsPar h g'.hwf⟩, H⟩
+
+/-- **The environment of the user's program, and that the new values keep it**: `Lazy.buildEnvK` with a comparison at each definition that has
 a new value. -/
 def buildC (new : Name → Option Lean.Expr) (fs : List Nat) :
-    (fuel : Nat) → (P : List ConstantInfo) → Except String {g : GEnv P // Good (valOf new) g}
-  | _, [] => .ok ⟨⟨_, _, _, .nil, .nil⟩, .nil, .nil, .nil, EnvRepl.refl _, EnvRepl.refl _⟩
+    (fuel : Nat) → (P : List ConstantInfo) → Except String {g : GEnvK P // Good (valOf new) g.1}
+  | _, [] => .ok ⟨⟨⟨_, _, _, .nil, .nil⟩, .new opsPar .nil⟩, .nil, .nil, .nil, EnvRepl.refl _, EnvRepl.refl _⟩
   | 0, _ :: _ => .error "fuel"
   | fuel + 1, .recInfo rv :: rest =>
     match splitCtors rest with
@@ -295,50 +364,61 @@ def buildC (new : Name → Option Lean.Expr) (fs : List Nat) :
       match buildC new fs fuel P' with
       | .ok ⟨g, H⟩ =>
         if hN : iv.name = ``Nat ∧ cvs.length = 2 then
-          match withProof (firstOk (fun f => stepNat (SlowW.wOff + f) g ⟨iv, cvs, rv⟩ hN.2) fs) with
+          match withProof (firstOk (fun f => stepNat (SlowW.wOff + f) g.1 ⟨iv, cvs, rv⟩ hN.2) fs) with
           | .ok ⟨g', hg⟩ =>
             have heq : IndBlock.decls (ι := natSig) (fun _ => iv)
                 (fun _ c => ctorAt ⟨iv, cvs, rv⟩ c.val) (fun _ => rv) ++ P' = .recInfo rv :: rest := by
               rw [natDecls_eq ⟨iv, cvs, rv⟩ hN.2, hr]; simp
-            .ok ⟨⟨g'.ζ, g'.E, g'.B, heq ▸ g'.henv, g'.hwf⟩,
-              Good.cast heq (have ⟨_, h⟩ := firstOk_ok hg; good_stepBlockW H h)⟩
+            .ok (keepOps (g := g) ⟨g'.ζ, g'.E, g'.B, heq ▸ g'.henv, g'.hwf⟩ (have ⟨_, h⟩ := firstOk_ok hg; ext_stepBlockW h)
+              (Good.cast heq (have ⟨_, h⟩ := firstOk_ok hg; good_stepBlockW H h)))
           | .error e => .error e
         else
-        match withProof (firstOk (fun f => stepBlock (SlowW.wOff + f) g ⟨iv, cvs, rv⟩) fs) with
+        match withProof (firstOk (fun f => stepBlock (SlowW.wOff + f) g.1 ⟨iv, cvs, rv⟩) fs) with
         | .ok ⟨g', hg⟩ =>
           have heq : IndBlock.decls (IsOf ⟨iv, cvs, rv⟩) (CsOf ⟨iv, cvs, rv⟩) (RsOf ⟨iv, cvs, rv⟩) ++ P' =
               .recInfo rv :: rest := by rw [decls_eq, hr]; simp
-          .ok ⟨⟨g'.ζ, g'.E, g'.B, heq ▸ g'.henv, g'.hwf⟩,
-            Good.cast heq (have ⟨_, h⟩ := firstOk_ok hg; good_stepBlockW H h)⟩
+          .ok (keepOps (g := g) ⟨g'.ζ, g'.E, g'.B, heq ▸ g'.henv, g'.hwf⟩ (have ⟨_, h⟩ := firstOk_ok hg; ext_stepBlockW h)
+            (Good.cast heq (have ⟨_, h⟩ := firstOk_ok hg; good_stepBlockW H h)))
         | .error e => .error e
       | .error e => .error e
-    | _ => .error s!"recursor {rv.name}: not a single-sort block"
+    | _ =>
+      match splitBlock (.recInfo rv :: rest) with
+      | some ⟨(ds, P'), hr⟩ =>
+        match buildC new fs fuel P' with
+        | .ok ⟨g, H⟩ =>
+          match withProof (firstOk (fun f => stepBlockM (SlowW.wOff + f) g.1 ds) fs) with
+          | .ok ⟨g', hg⟩ => .ok (keepOps (g := g) ⟨g'.ζ, g'.E, g'.B, hr ▸ g'.henv, g'.hwf⟩ (have ⟨_, h⟩ := firstOk_ok hg; ext_stepBlockM h)
+              (Good.cast hr (have ⟨_, h⟩ := firstOk_ok hg; good_stepBlockM H h)))
+          | .error e => .error e
+        | .error e => .error e
+      | none => .error s!"recursor {rv.name}: not at the head of a block of inductive types"
   | fuel + 1, .quotInfo qi :: .quotInfo ql :: .quotInfo qm :: .quotInfo qt :: P' =>
     match buildC new fs fuel P' with
     | .ok ⟨g, H⟩ =>
-      match withProof (firstOk (fun f => stepQuot (SlowW.wOff + f) g qi ql qm qt) fs) with
-      | .ok ⟨g', hg⟩ => .ok ⟨g', have ⟨_, h⟩ := firstOk_ok hg; good_stepQuot H h⟩
+      match withProof (firstOk (fun f => stepQuot (SlowW.wOff + f) g.1 qi ql qm qt) fs) with
+      | .ok ⟨g', hg⟩ => .ok (keepOps (g := g) g' (have ⟨_, h⟩ := firstOk_ok hg; ext_stepQuot h)
+          (have ⟨_, h⟩ := firstOk_ok hg; good_stepQuot H h))
       | .error e => .error e
     | .error e => .error e
   | fuel + 1, .defnInfo v :: P' =>
     match buildC new fs fuel P' with
     | .ok ⟨g, H⟩ =>
       match hv : new v.name with
-      | some _ => match firstOk (stepDefC (valOf new) g v) fs with
-        | .ok g' => .ok ⟨g'.1, g'.2 H⟩
+      | some _ => match firstOk (stepDefC (valOf new) g.1 g.2 v) fs with
+        | .ok g' => .ok (keepOps (g := g) g'.1 g'.2.2 (g'.2.1 H))
         | .error e => .error e
-      | none => match withProof (firstOk (stepDeclD g (.defnInfo v)) fs) with
-        | .ok ⟨g', hg⟩ => .ok ⟨g', have ⟨_, h⟩ := firstOk_ok hg
-            good_stepDecl H (fun v' he => by cases he; simp [valOf, hv]) h⟩
+      | none => match withProof (firstOk (stepDeclK g.1 g.2 (.defnInfo v)) fs) with
+        | .ok ⟨g', hg⟩ => .ok (keepOps (g := g) g' (have ⟨_, h⟩ := firstOk_ok hg; ext_stepDecl h) (have ⟨_, h⟩ := firstOk_ok hg
+            good_stepDecl H (fun v' he => by cases he; simp [valOf, hv]) h))
         | .error e => .error e
     | .error e => .error e
   | fuel + 1, ci :: P' =>
     match buildC new fs fuel P' with
     | .ok ⟨g, H⟩ =>
       if hci : ci.isDefinition = true then .error s!"{ci.name}: a definition" else
-      match withProof (firstOk (stepDeclD g ci) fs) with
-      | .ok ⟨g', hg⟩ => .ok ⟨g', have ⟨_, h⟩ := firstOk_ok hg
-          good_stepDecl H (fun v he => by subst he; exact absurd rfl hci) h⟩
+      match withProof (firstOk (stepDeclK g.1 g.2 ci) fs) with
+      | .ok ⟨g', hg⟩ => .ok (keepOps (g := g) g' (have ⟨_, h⟩ := firstOk_ok hg; ext_stepDecl h) (have ⟨_, h⟩ := firstOk_ok hg
+          good_stepDecl H (fun v he => by subst he; exact absurd rfl hci) h))
       | .error e => .error e
     | .error e => .error e
 
@@ -419,6 +499,78 @@ def slotsCheckC (henv : ProgEnv P ζ E B) (hE : EnvWF E) (fs : List Nat) (view v
         else .error s!"the new program: pre-definition of {ci.name}: constants or levels"
         else .error s!"pre-definition of {ci.name}: constants or levels"
 
+/-- The conditions of `PreDefsB.pre` on the compiled body `pre` of `ci` that type no term: `ci` is in its block, whose members are definitions of
+the program with a compiled body each, and the body has the members at their own levels and declarations older than the block. -/
+def blockConstsB (view : EnvView) (cfg : ErasureConfig) (P : List ConstantInfo) (ci : ConstantInfo) (pre : Lean.Expr) : Bool :=
+  decide (ci.name ∈ ci.all ∧ ci.all.Nodup) && (ci.all.all fun g => memberB view cfg (cutAfter ci.all P).1 ci g) &&
+    constsInB (fun c => ci.all.contains c || (findDecl (cutAfter ci.all P).2 c).isSome) pre &&
+      ci.all.all fun g => constAtB g (ci.levelParams.map .param) pre
+
+theorem preCondB_of_slot {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo} {pre : Lean.Expr} (hp : preDef? view cfg ci = some pre)
+    (h : blockConstsB view cfg P ci pre = true) {t v : Metalean.Expr ζ ci.levelParams.length 0}
+    (ht : TrM E B ci.levelParams .nil List.nil ci.type t) (hv : TrM E B ci.levelParams .nil List.nil pre v) (hvt : E[.nil] ⊢ v : t) :
+    PreCondB E B view cfg P ci := by
+  intro pre' h'
+  rw [hp] at h'
+  cases h'
+  simp only [blockConstsB, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨hs, hm⟩, hc⟩, ha⟩ := h
+  exact ⟨hs.1, hs.2, _, _, cutAfter_eq ci.all P, fun g hg => memberB_sound (List.all_eq_true.1 hm g hg),
+    constsIn_of_B (fun c h => by simp only [Bool.or_eq_true, List.contains_iff_mem] at h; exact h) hc,
+    fun g hg => constAt_of_B (List.all_eq_true.1 ha g hg), _, _, hv, ht, hvt⟩
+
+/-- `slotsCheckC` for a program with blocks of several functions (`Lazy.preDefsCheckB`). -/
+def slotsCheckB (henv : ProgEnv P ζ E B) (hE : EnvWF E) (fs : List Nat) (view view' : EnvView) (cfg : ErasureConfig) :
+    (Q : List ConstantInfo) → Except String (PLift ((∀ ci ∈ Q, PreCondB E B view cfg P ci) ∧ (∀ ci ∈ Q, PreCondB E B view' cfg P ci) ∧
+      SlotsOK E B view view' cfg Q))
+  | [] => .ok ⟨⟨fun _ h => (nomatch h), fun _ h => (nomatch h), fun _ h => (nomatch h)⟩⟩
+  | ci :: Q =>
+    match slotsCheckB henv hE fs view view' cfg Q with
+    | .error e => .error e
+    | .ok ⟨⟨hQ, hQ', hS⟩⟩ =>
+      match hp : preDef? view cfg ci, hp' : preDef? view' cfg ci with
+      | none, none => .ok ⟨⟨List.forall_mem_cons.mpr ⟨fun pre h => (by rw [hp] at h; cases h), hQ⟩,
+          List.forall_mem_cons.mpr ⟨fun pre h => (by rw [hp'] at h; cases h), hQ'⟩, List.forall_mem_cons.mpr ⟨.inl ⟨hp, hp'⟩, hS⟩⟩⟩
+      | none, some _ => .error s!"compiled body of {ci.name}: only the new program has one"
+      | some _, none => .error s!"compiled body of {ci.name}: the new program has none"
+      | some a, some b =>
+        if ha : blockConstsB view cfg P ci a = true then
+        if hb : blockConstsB view' cfg P ci b = true then
+          match firstOk (fun f => orErr "" (convAt henv hE f ci.levelParams ci.type a b)) fs with
+          | .ok ⟨(t, v, v', _), ht, hv, hv', _, hq⟩ =>
+            .ok ⟨⟨List.forall_mem_cons.mpr ⟨preCondB_of_slot hp ha ht hv hq.left, hQ⟩,
+              List.forall_mem_cons.mpr ⟨preCondB_of_slot hp' hb ht hv' hq.right, hQ'⟩,
+              List.forall_mem_cons.mpr ⟨.inr ⟨a, b, hp, hp', t, v, v', ht, hv, hv', hq⟩, hS⟩⟩⟩
+          | .error _ =>
+            match firstOk (fun f => orErr "not translated or not typed" (declAt henv hE f ci.levelParams ci.type a)) fs with
+            | .error e => .error s!"pre-definition of {ci.name}: {e}"
+            | .ok _ => .error s!"compiled body of {ci.name}: the new body is not equal by definition to the old one, or not typed"
+        else .error s!"the new program: pre-definition of {ci.name}: its block, constants or levels"
+        else .error s!"pre-definition of {ci.name}: its block, constants or levels"
+
+theorem preDefsB_of_blocks {view : EnvView} {cfg : ErasureConfig} (hb : blockDefsB view cfg P = true)
+    (h : ∀ ci ∈ P, PreCondB E B view cfg P ci) : PreDefsB E B view cfg P :=
+  ⟨fun _ hd => (blockDefsB_sound hb hd).imp id (·.1), fun _ hd => (blockDefsB_sound hb hd).imp (fun h => by rw [h]; rfl) (·.2), h⟩
+
+theorem preDefsB_of_single {view : EnvView} {cfg : ErasureConfig} (henv : ProgEnv P ζ E B) (hs : singleBlocksC P = true)
+    (h : PreConds E B view cfg P) : PreDefsB E B view cfg P :=
+  PreDefsOK.toB ⟨singleBlocks_of_C hs, fun P₁ ci P₀ pre h' hp => h P₁ ci P₀ pre h' hp⟩ henv
+
+/-- **The check of the compiled bodies of a program**: `slotsCheckC` if every function is alone in its block, else `slotsCheckB`. -/
+def slotsCheckD (henv : ProgEnv P ζ E B) (hE : EnvWF E) (fs : List Nat) (view view' : EnvView) (cfg : ErasureConfig) :
+    Except String (PLift (PreDefsB E B view cfg P ∧ PreDefsB E B view' cfg P ∧ SlotsOK E B view view' cfg P)) :=
+  if hs : singleBlocksC P = true then
+    match slotsCheckC henv hE fs view view' cfg P with
+    | .error e => .error e
+    | .ok ⟨⟨h, h', hS⟩⟩ => .ok ⟨⟨preDefsB_of_single henv hs h, preDefsB_of_single henv hs h', hS⟩⟩
+  else if hb : blockDefsB view cfg P = true then
+    if hb' : blockDefsB view' cfg P = true then
+      match slotsCheckB henv hE fs view view' cfg P with
+      | .error e => .error e
+      | .ok ⟨⟨h, h', hS⟩⟩ => .ok ⟨⟨preDefsB_of_blocks hb h, preDefsB_of_blocks hb' h', hS⟩⟩
+    else .error "the new program: a member of a block of several functions has no compiled pre-definition, is a `casesOn`, or is a type or a proof"
+  else .error "a block of several functions: a member has no compiled pre-definition, is a `casesOn`, or is a type or a proof"
+
 end
 
 /-! ## The front -/
@@ -431,22 +583,22 @@ structure StepOK (p : Pipeline.FrontProg) (F : DefinitionVal → Lean.Expr) (e' 
 
 /-- **The front of the user's program with the check of the step.** `view'` and `e'` are the view and the main term of the new program. -/
 def frontGenC (fs : List Nat) (u : FrontSrc) (new : Name → Option Lean.Expr) (view' : EnvView) (e' : Lean.Expr) :
-    Except String {r : FrontOK u // StepOK r.1 (valOf new) e' ∧ PreDefsOK r.1.E r.1.B view' r.1.cfg r.1.P ∧
+    Except String {r : FrontOK u // StepOK r.1 (valOf new) e' ∧ PreDefsB r.1.E r.1.B view' r.1.cfg r.1.P ∧
       SlotsOK r.1.E r.1.B r.1.view view' r.1.cfg r.1.P} :=
   match buildC new fs u.P.length u.P with
   | .error e => .error e
-  | .ok ⟨g, H⟩ =>
+  | .ok ⟨⟨g, K⟩, H⟩ =>
     if hv : viewNamesB u.view u.names = true then
-      match slotsCheckC g.henv g.hwf fs u.view view' u.cfg u.P with
+      match slotsCheckD g.henv g.hwf fs u.view view' u.cfg with
       | .error e => .error e
       | .ok ⟨⟨hpre, hpre', hS⟩⟩ =>
         match firstOk (fun f => orErr "main term: not typed, or the new one is not equal by definition"
-            (termsAt g.henv g.hwf f List.nil u.e e')) fs with
+            (termsAt g.henv g.hwf f List.nil u.e e' K)) fs with
         | .error e => .error e
         | .ok ⟨(t, t'), ht, ht', hq⟩ =>
           .ok ⟨⟨⟨u.P, g.ζ, g.E, g.B, u.view, u.cfg, [], u.e, t⟩, rfl, rfl, rfl, rfl, rfl,
-            ⟨g.henv, g.hwf, viewAgrees_of_B hv, fun P₁ ci P₀ pre h hp => hpre P₁ ci P₀ pre h hp, ht, hq.imp fun _ h => h.left⟩⟩,
-            ⟨H, t', hq.choose, ht', hq.choose_spec⟩, fun P₁ ci P₀ pre h hp => hpre' P₁ ci P₀ pre h hp, hS⟩
+            ⟨g.henv, g.hwf, viewAgrees_of_B hv, hpre, ht, hq.imp fun _ h => h.left⟩⟩,
+            ⟨H, t', hq.choose, ht', hq.choose_spec⟩, hpre', hS⟩
     else .error "view: names"
 
 end Middle.Inline.Hyd.Prep

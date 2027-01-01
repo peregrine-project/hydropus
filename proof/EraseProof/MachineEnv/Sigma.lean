@@ -98,9 +98,10 @@ theorem repr_ne_of_not_digit {n : Nat} {s : String} {ch : Char} (hc : ch ∈ s.t
   have := Nat.isDigit_of_mem_toDigits (by decide) (by decide) this
   rw [hd] at this; cases this
 
-/-- **`toKername` is injective at the name `s` in the namespace `Nat`** for an alphanumeric `s` with a character other than a
-digit. -/
-theorem toKername_inj_alnum {c c' : Name} {s : String} (hc : c = .str `Nat s)
+/-- **`toKername` is injective at the name `P.s`** for an alphanumeric `s` such that `P` and `s` have
+a character other than a digit. -/
+theorem toKername_inj_alnum {c c' : Name} {P s : String} (hc : c = .str (.str .anonymous P) s)
+    (hP : (P.toList.any fun ch => !ch.isDigit) = true)
     (hs : (s.toList.all fun ch => ch.isAlphanum && ch != '_') = true)
     (hd : (s.toList.any fun ch => !ch.isDigit) = true)
     (h : toKername c' = toKername c) : c' = c := by
@@ -115,9 +116,11 @@ theorem toKername_inj_alnum {c c' : Name} {s : String} (hc : c = .str `Nat s)
     apply String.toList_injective
     rw [toList_cleanIdent]
     exact flatMap_escape_alnum s.toList hs'
-  have hN : ∀ k : Nat, k.repr ≠ "Nat" := fun k =>
-    repr_ne_of_not_digit (ch := 'N') (by decide) (by decide)
-  have hmp : ∀ n : Name, toModPath n = toModPath `Nat → n = `Nat := by
+  have hN : ∀ k : Nat, k.repr ≠ P := fun k => by
+    obtain ⟨p, hp, hpd⟩ := List.any_eq_true.1 hP
+    exact repr_ne_of_not_digit hp (by simpa using hpd)
+  have hmp : ∀ n : Name, toModPath n = toModPath (.str .anonymous P) →
+      n = .str .anonymous P := by
     intro n hn
     cases n with
     | anonymous => simp [toModPath] at hn
@@ -149,14 +152,27 @@ theorem toKername_inj_alnum {c c' : Name} {s : String} (hc : c = .str `Nat s)
     rw [hcl] at h2
     exact absurd h2 (repr_ne_of_not_digit hch hdig')
 
+/-- The name has the form `P.s` of `toKername_inj_alnum`. -/
+def plainNameB : Name → Bool
+  | .str (.str .anonymous P) s =>
+    (P.toList.any fun ch => !ch.isDigit) && (s.toList.all fun ch => ch.isAlphanum && ch != '_') &&
+      s.toList.any fun ch => !ch.isDigit
+  | _ => false
+
+theorem toKername_inj_plain {c c' : Name} (hc : plainNameB c = true)
+    (h : toKername c' = toKername c) : c' = c := by
+  unfold plainNameB at hc
+  split at hc
+  · simp only [Bool.and_eq_true] at hc
+    exact toKername_inj_alnum rfl hc.1.1 hc.1.2 hc.2 h
+  · cases hc
+
 /-- **The kernel table's names have injective kernames.** -/
 theorem toKername_inj_table {c c' : Name} {op : NatOp} (hk : kernelOp? c = some op)
     (h : toKername c' = toKername c) : c' = c := by
   obtain ⟨hmem, rfl⟩ := kernelOp?_some hk
-  simp only [kernelOps, List.mem_cons, List.not_mem_nil, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl <;>
-  exact toKername_inj_alnum rfl (by decide) (by decide) h
+  have hall : (kernelOps.all fun op => plainNameB op.name) = true := by decide
+  exact toKername_inj_plain (List.all_eq_true.1 hall op hmem) h
 
 /-! ## The check -/
 
@@ -286,7 +302,7 @@ theorem machineSigma_of_B (h : machineSigmaB view cfg decls = true) :
     rw [hci] at this
     simpa using this
   · have hc : c = ``Nat.rec :=
-      toKername_inj_alnum (c := ``Nat.rec) (s := "rec") rfl (by decide) (by decide) hkn
+      toKername_inj_plain (c := ``Nat.rec) (by decide) hkn
     subst hc
     simp only [evalEnvOf] at hci
     cases ci <;> simp [natRecKnB, hci] at hR ⊢

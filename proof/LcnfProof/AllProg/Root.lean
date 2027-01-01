@@ -17,8 +17,8 @@ that evaluation. The file also states the relation between the λ□ program of 
   clock (the run that the check `lcnfCheck` already performs).
 * `lcnf_front_typed`, `lcnf_front_typedS`: from `lcnfCheck` (the decided hypotheses `checkAll` of
   `erase_lcnf_correct` and the success of the typed run), the translation and `rootNat? p = some m`,
-  the λ□ program of `lcnfCompile` evaluates to the 63-bit integer of `m` (`LBEvalPD` with
-  `natRealizer`), and, under the bridge check, strictly to `enc (m % 2 ^ 63)` (`LBEvalS RNatS`).
+  the λ□ program of `lcnfCompile` evaluates to the λ□ value `natTerm m` of `m` (`LBEvalPD` with
+  `natRealizer`), and, under the bridge check, strictly to `enc m` (`LBEvalS RNatS`).
   The proof is `erase_lcnf_correct_evalDeclTD` (the simulation of the LCNF semantics by λ□; no
   source evaluation and no `VCode` obligation); `hev` was needed only to connect the typed run to
   the kernel value, which the composite obtains from `ErasedAdequacy` instead.
@@ -61,7 +61,7 @@ theorem rootNat?_spec {p : LcnfProg} {m : Nat} (h : rootNat? p = some m) :
 /-- **The LCNF front without source evaluation.** If the decided hypotheses of the front hold
 (`lcnfCheck`), the translation returns `(F, lenv, main)` and the typed run of the root returns the
 number `m`, the λ□ program evaluates (deterministic semantics with the realised builtins) to the
-63-bit integer of `m`. -/
+λ□ value of `m`. -/
 theorem lcnf_front_typed {p : LcnfProg} {F : Name → Option ConstantInfo}
     {lenv : GlobalDeclarations} {main : LBTerm} {m : Nat} (hk : lcnfCheck p = true)
     (hf : lcnfCompile p = .ok (F, lenv, main)) (hr : rootNat? p = some m) :
@@ -83,17 +83,17 @@ theorem lcnf_front_typed {p : LcnfProg} {F : Name → Option ConstantInfo}
   exact hlb
 
 /-- **The LCNF front without source evaluation, into the strict binary semantics**: with the
-bridge check, the λ□ program evaluates strictly to `enc (m % 2 ^ 63)`. -/
+bridge check, the λ□ program evaluates strictly to `enc m`. -/
 theorem lcnf_front_typedS {p : LcnfProg} {F : Name → Option ConstantInfo}
     {lenv : GlobalDeclarations} {main : LBTerm} {m : Nat} (hk : lcnfCheck p = true)
     (hf : lcnfCompile p = .ok (F, lenv, main)) (hb : bridgeChk (F, lenv, main) = true)
     (hr : rootNat? p = some m) :
-    LBEvalS RNatS defaultFlags lenv main (enc (m % 2 ^ 63)) := by
+    LBEvalS RNatS defaultFlags lenv main (enc m) := by
   have hw := lcnf_front_typed hk hf hr
   obtain ⟨w, hw', hrel⟩ := natBridge.correct (p := (F, lenv, main)) (q := (lenv, main))
-    (v := natTerm m) hb rfl ⟨hw, .prim _⟩
+    (v := natTerm m) hb rfl ⟨hw, natTerm_foTerm m⟩
   change w = encT (natTerm m) at hrel
-  rw [hrel, encT_natTerm_mod] at hw'
+  rw [hrel, encT_natTerm] at hw'
   exact hw'
 
 /-! ## Unary numerals -/
@@ -161,14 +161,14 @@ theorem rootRelB_sound {kE : Nat} {iid : InductiveId} {lenvE : GlobalDeclaration
 
 /-- **The LCNF front at the kernel front's number.** If the kernel front's program evaluates to the
 numeral of `n` and the root relation holds, the λ□ program of `lcnfCompile` evaluates strictly to
-`enc (n % 2 ^ 63)`. -/
+`enc n`. -/
 theorem lcnf_front_rootS {p : LcnfProg} {F : Name → Option ConstantInfo}
     {lenv : GlobalDeclarations} {main : LBTerm} {kE : Nat} {iid : InductiveId}
     {lenvE : GlobalDeclarations} {tb : LBTerm} {n : Nat} (hk : lcnfCheck p = true)
     (hf : lcnfCompile p = .ok (F, lenv, main)) (hb : bridgeChk (F, lenv, main) = true)
     (hR : rootRelB kE iid lenvE tb p = true)
     (hev : LBEval defaultFlags lenvE tb (LM.Init.numL iid n)) :
-    LBEvalS RNatS defaultFlags lenv main (enc (n % 2 ^ 63)) :=
+    LBEvalS RNatS defaultFlags lenv main (enc n) :=
   lcnf_front_typedS hk hf hb (rootRelB_sound hR hev)
 
 end LcnfProof.AllProg

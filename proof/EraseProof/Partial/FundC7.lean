@@ -146,18 +146,15 @@ structure FundC7Open (K : Nat) (Alt : ∀ {n : Nat}, Metalean.Ctx ζ lps.length 
         ValRelC7 E B lps Rule σ C L (k - c) T₀ v vb
   /-- The `constFix` rule. -/
   constFix : ∀ {c : Name} {ci : ConstantInfo} {pre : Lean.Expr} {us : List Level} {x : Nat}
-    {Γ : Metalean.Ctx ζ lps.length 0 x} {Δ : MLCtx ζ lps.length x} {x_1 : FVarId}
-    {b : LBTerm} {t : Metalean.Expr ζ lps.length 0} (_ : findDecl σ.decls c = some ci)
+    {Γ : Metalean.Ctx ζ lps.length 0 x} {Δ : MLCtx ζ lps.length x} {ms : List (FixMember ζ lps.length)}
+    {i : Nat} {m : FixMember ζ lps.length} (_ : findDecl σ.decls c = some ci)
     (_ : ci.isDefinition = true) (_ : σ.casesOn? c = none) (_ : σ.isAtom c = false)
     (_ : σ.axiomatized ci = false) (_ : σ.recPre? ci = some pre)
-    (_ : ConstAt c (ci.levelParams.map Level.param) pre)
-    (_ : ∃ p, TrM E B ci.levelParams .nil [] pre p)
-    (_ : TrM E B lps .nil [] (.const c us) t)
-    (_ : Erases E B lps σ .nil [(some x_1, .vfix t)] (Pure.instLevels ci.levelParams us pre) b)
-    (_ : closedn 1 (toBvar x_1 0 b) = true) (_ : ∀ y, hasFVar y (toBvar x_1 0 b) = false),
-    FundC7S E B lps Rule σ C L K .nil [(some x_1, .vfix t)]
-        (Pure.instLevels ci.levelParams us pre) b →
-      FundC7S E B lps Rule σ C L K Γ Δ (.const c us) (.fix [⟨fixDefName c, toBvar x_1 0 b, 0⟩] 0)
+    (_ : FixBlockC E B lps σ ci.levelParams us ms) (_ : ms[i]? = some m) (_ : m.name = c)
+    (_ : ∀ m' ∈ ms, Erases E B lps σ .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b)
+    (_ : closedn 0 (.fix (fixDefs ms) i) = true) (_ : ∀ y, hasFVar y (.fix (fixDefs ms) i) = false),
+    (∀ m' ∈ ms, FundC7S E B lps Rule σ C L K .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b) →
+      FundC7S E B lps Rule σ C L K Γ Δ (.const c us) (.fix (fixDefs ms) i)
   /-- The `cases` rule. -/
   cases : ∀ {c : Name} {iv : InductiveVal} {us : List Level} {iid : InductiveId} {x : Nat}
     {Γ : Metalean.Ctx ζ lps.length 0 x} {Δ : MLCtx ζ lps.length x} {maj : Lean.Expr}

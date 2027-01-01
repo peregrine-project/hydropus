@@ -1,3 +1,4 @@
+import Middle.ComposeK.Iface18.CkptOps
 import Middle.ComposeK.Iface19.EnvCB.Gen5
 
 /-! # The environment of the benchmark `const_fold`: the other operations

@@ -99,7 +99,18 @@ theorem litDeclB_sound {L : GlobalDeclarations} (h : litDeclB L = true) : LitDec
 
 /-! ## The instance chains of `+` and `-` -/
 
-/-- `HAdd.hAdd`, `instHAdd`, `Add.add`, `instAddNat := Add.mk □ fK` (or the `HSub` chain), decided. -/
+/-- The operation in the body of `instAddNat`: `fK`, or `λ a b. fK a b`. The check compares the body with it. -/
+def opTerm (fK : Kername) : LBTerm → LBTerm
+  | .app _ (.lambda p (.lambda q _)) => etaT p q fK
+  | _ => .const fK
+
+theorem opTerm_cases (fK : Kername) (t : LBTerm) : opTerm fK t = .const fK ∨ ∃ p q, opTerm fK t = etaT p q fK := by
+  unfold opTerm
+  split
+  · exact .inr ⟨_, _, rfl⟩
+  · exact .inl rfl
+
+/-- `HAdd.hAdd`, `instHAdd`, `Add.add`, `instAddNat := Add.mk □ fK` with `opTerm` (or the `HSub` chain), decided. -/
 def chainDeclB (L : GlobalDeclarations) (hK ihK instNK fK : Kername) : Bool :=
   match bodyOf L hK, bodyOf L ihK, bodyOf L instNK with
   | some t1, some t2, some t3 =>
@@ -116,7 +127,7 @@ def chainDeclB (L : GlobalDeclarations) (hK ihK instNK fK : Kername) : Bool :=
               (.lambda na (.lambda nb (.app (.app (.app (.app (.const opK) .box) (.bvar 2)) (.bvar 1))
                 (.bvar 0))))))) &&
           lbEqB t4 (projFn (List.cons c1 List.nil) s2 ⟨p2.indType, 1, 0⟩) &&
-          lbEqB t3 (.app (.app (.construct p2.indType 0 List.nil) .box) (.const fK)) &&
+          lbEqB t3 (.app (.app (.construct p2.indType 0 List.nil) .box) (opTerm fK t3)) &&
           ctorIs L p1.indType 0 3 1 && ctorIs L p2.indType 0 1 1
         | _ => false
       | none => false
@@ -136,12 +147,12 @@ theorem chainDeclB_sound {L : GlobalDeclarations} {hK ihK instNK fK : Kername}
         · rename_i c1 s2 p2 _
           simp only [Bool.and_eq_true] at h
           obtain ⟨⟨⟨⟨⟨e1, e2⟩, e4⟩, e3⟩, hc1⟩, hc2⟩ := h
-          refine ⟨opK, p1.indType, p2.indType, b1, b2, b3, s1, c1, s2, i1, i2, na, nb, ?_, ?_, ?_, ?_,
+          refine ⟨opK, p1.indType, p2.indType, b1, b2, b3, s1, c1, s2, i1, i2, na, nb, opTerm fK t3, opTerm_cases fK t3, ?_, ?_, ?_, ?_,
             hc1, hc2⟩
           · rw [bodyOf_some h1, lbEqB_sound e1]
           · rw [bodyOf_some h2, lbEqB_sound e2]
           · rw [bodyOf_some h4, lbEqB_sound e4]
-          · rw [bodyOf_some h3, lbEqB_sound e3]
+          · exact (bodyOf_some h3).trans (congrArg (fun t => some (ConstantBody.mk (some t))) (lbEqB_sound e3))
         · cases h
       · cases h
     · cases h

@@ -11,7 +11,12 @@ import Middle.Inline.InlRel
 * a call is replaced by the body of the called function, for every function, also for one with join points and also for a
   recursive one;
 * a join point is replaced by its body at its jumps, or kept without some of its parameters;
-* a `let` whose value cannot run forever is left out, and so is a join point without jumps.
+* the first application in the body of a join point, with the values built before it, moves to the jumps (`push`), and its result is a
+  parameter. A path has at most one jump to the join point in either form, so it has the same application once, at the same place in the
+  order of calls: what comes between the jump and the application only builds values, and cannot run forever;
+* a `let` whose value cannot run forever is left out, and so is a join point without jumps;
+* a projection or a call that the target has computed before, with the same arguments, is replaced by that variable. No condition on the
+  called function is needed: the first call has returned, and a call with the same arguments returns the same value.
 
 The checker walks through the source `c` and the target `c'` together:
 
@@ -21,7 +26,7 @@ The checker walks through the source `c` and the target `c'` together:
   (`copy`, with `σ` at the definition);
 * `κ`: what a `return` of the source leads to: the end of the function (`ret`), the rest of the caller of an inlined function
   (`bind`), or a join point of the target that holds the rest of the caller (`jmp`);
-* `K`: facts about target variables; `B`: the target variables bound so far.
+* `K`: facts about target variables, with the `let` value that each was bound to; `B`: the target variables bound so far.
 
 **Hints.** Where the target has left out steps of the source, the checker has to know which step of the source a step of the
 target belongs to. The optimiser writes the name of the source variable in the `binderName` (`hint`). A wrong hint can only
@@ -49,8 +54,9 @@ inductive Sa where
   /-- it is `w` -/
   | cst (w : IVal)
 
-/-- Facts about target variables. -/
-abbrev Facts := List (FVarId × Sa)
+/-- Facts about target variables, the newest binding first: what is known of the value, and a `let` value that has this value in the **source**
+program. -/
+abbrev Facts := List (FVarId × Sa × LetValue .impure)
 
 /-- What is known of the source variables, the newest binding first. -/
 abbrev Sub := List (FVarId × Sa)
@@ -64,6 +70,9 @@ def Sub.get (σ : Sub) (x : FVarId) : Sa :=
 inductive JE where
   | out (j' : FVarId) (mask : List Bool)
   | copy (σ : Sub) (ps : List FVarId) (b : Cd)
+  /-- The target keeps it without the beginning of its body `b`, up to the first application (`splitApp`): the jumps do that part. The
+  mask is for the parameters, the variables of the beginning, and the result of the application. -/
+  | push (j' : FVarId) (mask : List Bool) (σ : Sub) (ps : List FVarId) (b : Cd)
 
 abbrev JS := List (FVarId × JE)
 
@@ -113,7 +122,13 @@ def ivEq : IVal → IVal → Bool
 def factOf (K : Facts) (x : FVarId) : Option Sa :=
   match K with
   | [] => none
-  | (y, f) :: K => if y == x then some f else factOf K x
+  | (y, f, _) :: K => if y == x then some f else factOf K x
+
+/-- A target variable that has the value of a `let` value with the property `p`. -/
+def eqVar (K : Facts) (p : LetValue .impure → Bool) : Option FVarId :=
+  match K with
+  | [] => none
+  | (y, _, e) :: K => if p e then some y else eqVar K p
 
 /-- `s` with the fact about it, if it is a target variable with one. -/
 def res (K : Facts) : Sa → Sa
@@ -168,7 +183,8 @@ def symProj (i : Nat) (s : Sa) (K : Facts) : Sv :=
     | some x' => .val (.oproj i x') .none
     | none => .sa .none
 
-def sym (σ : Sub) (K : Facts) : LetValue .impure → Sv
+/-- The symbolic value of a `let` value. -/
+def symV (σ : Sub) (K : Facts) : LetValue .impure → Sv
   | .lit l => .val (.lit l) (.cst (litVal l))
   | .erased => .sa (.ar .erased)
   | .ctor i as _ => symCtor i (as.toList.map (arMap σ))
@@ -195,6 +211,21 @@ def valEq : LetValue .impure → LetValue .impure → Bool
   | .sproj n o x _, .sproj n' o' x' _ => n == n' && o == o' && x == x'
   | .pap f as _, .pap f' as' _ => f == f' && asEq as.toList as'.toList
   | _, _ => false
+
+/-- The values besides calls that the optimiser shares: literals and projections. -/
+def isShared : LetValue .impure → Bool
+  | .lit _ => true
+  | .oproj .. => true
+  | .uproj .. => true
+  | .sproj .. => true
+  | _ => false
+
+/-- What is known of the value of `e`, of which `s` is known, if the target has no `let` for it: the target can have computed it before. -/
+def seen (K : Facts) (e : LetValue .impure) (s : Sa) : Sa :=
+  if isShared e then match eqVar K (valEq e) with
+    | some y => .ar (.fvar y)
+    | none => s
+  else s
 
 /-- The constants that the arguments are known to be. -/
 def cstArgs (K : Facts) : List Sa → Option (List IVal)
@@ -298,16 +329,24 @@ def chkRet (rec : Rc) (κ : Kt) (s : Sa) (K : Facts) (B : List FVarId) (c' : Cd)
   | .bind x k σ J κ => notKey J x && rec ((x, s) :: σ) J κ K B k c'
   | .jmp j' keep => jmpEq j' (if keep then [s] else []) c'
 
-/-- The source continues with `k` after `x` was bound to the value of the target variable `y`, of which `s` is known. -/
+/-- The source continues with `k` after `x` was bound to the value of the target variable of `d'`, of which `s` is known. -/
 def chkKeep (rec : Rc) (σ : Sub) (J : JS) (κ : Kt) (K : Facts) (B : List FVarId) (x : FVarId) (k : Cd)
-    (y : FVarId) (s : Sa) (k' : Cd) : Bool :=
-  !B.contains y && rec ((x, .ar (.fvar y)) :: σ) J κ ((y, s) :: K) (y :: B) k k'
+    (d' : LetDecl .impure) (s : Sa) (k' : Cd) : Bool :=
+  !B.contains d'.fvarId &&
+    rec ((x, .ar (.fvar d'.fvarId)) :: σ) J κ ((d'.fvarId, s, d'.value) :: K) (d'.fvarId :: B) k k'
+
+/-- What is known of the result of a builtin on known constants: the target variable that has it, or the constant. -/
+def seenC (K : Facts) : Option IVal → Sa
+  | none => .none
+  | some w => match eqVar K (cstEq (some w)) with
+    | some y => .ar (.fvar y)
+    | none => .cst w
 
 /-- An inlined call `x := f ss` before `k`; for a builtin, the target has left the call out. -/
 def chkInl (P : IProg) (rec : Rc) (σ : Sub) (J : JS) (κ : Kt) (K : Facts) (B : List FVarId) (x : FVarId) (k : Cd)
     (f : Name) (ss : List Sa) (c' : Cd) : Bool :=
   match P.decl? f with
-  | none => rec ((x, ((foldV P K f ss).map .cst).getD .none) :: σ) J κ K B k c'
+  | none => rec ((x, seenC K (foldV P K f ss)) :: σ) J κ K B k c'
   | some d => match d.value with
     | .extern _ => false
     | .code b => match bindA (declParams d) ss [] B c' with
@@ -324,33 +363,62 @@ def chkInl (P : IProg) (rec : Rc) (σ : Sub) (J : JS) (κ : Kt) (K : Facts) (B :
           else rec σb [] (.bind x k σ J κ) K B1 b c1
         | _ => rec σb [] (.bind x k σ J κ) K B1 b c1
 
+/-- The target has no `let` for the call `x := f ss`: it has computed the call before, or it has inlined it. -/
+def chkCall (P : IProg) (rec : Rc) (σ : Sub) (J : JS) (κ : Kt) (K : Facts) (B : List FVarId) (x : FVarId) (k : Cd)
+    (f : Name) (ss : List Sa) (c' : Cd) : Bool :=
+  match eqVar K (callEq f ss) with
+  | some y => rec ((x, .ar (.fvar y)) :: σ) J κ K B k c'
+  | none => chkInl P rec σ J κ K B x k f ss c'
+
 /-- `let x := e; k`. -/
 def chkLet (P : IProg) (rec : Rc) (σ : Sub) (J : JS) (κ : Kt) (K : Facts) (B : List FVarId) (x : FVarId)
     (e : LetValue .impure) (k c' : Cd) : Bool :=
-  notKey J x && match sym σ K e with
+  notKey J x && match symV σ K e with
   | .bad => false
   | .sa s => match c' with
     | .let d' k' =>
       if isErasedSa s && hint x d'.fvarId d'.binderName && isErased d'.value then
-        chkKeep rec σ J κ K B x k d'.fvarId .none k'
+        chkKeep rec σ J κ K B x k d' .none k'
       else rec ((x, s) :: σ) J κ K B k c'
     | _ => rec ((x, s) :: σ) J κ K B k c'
   | .val v s => match c' with
     | .let d' k' =>
-      if hint x d'.fvarId d'.binderName && valEq v d'.value then chkKeep rec σ J κ K B x k d'.fvarId s k'
-      else rec ((x, s) :: σ) J κ K B k c'
-    | _ => rec ((x, s) :: σ) J κ K B k c'
+      if hint x d'.fvarId d'.binderName && valEq v d'.value then chkKeep rec σ J κ K B x k d' s k'
+      else rec ((x, seen K v s) :: σ) J κ K B k c'
+    | _ => rec ((x, seen K v s) :: σ) J κ K B k c'
   | .app y as => match c' with
-    | .let d' k' => appEq y as d'.value && chkKeep rec σ J κ K B x k d'.fvarId .none k'
+    | .let d' k' => appEq y as d'.value && chkKeep rec σ J κ K B x k d' .none k'
     | _ => false
   | .call f ss => match c' with
     | .let d' k' =>
       if hint x d'.fvarId d'.binderName && callEq f ss d'.value then
-        chkKeep rec σ J κ K B x k d'.fvarId .none k'
+        chkKeep rec σ J κ K B x k d' .none k'
       else if hint x d'.fvarId d'.binderName && cstEq (foldV P K f ss) d'.value then
-        chkKeep rec σ J κ K B x k d'.fvarId (((foldV P K f ss).map .cst).getD .none) k'
-      else chkInl P rec σ J κ K B x k f ss c'
-    | _ => chkInl P rec σ J κ K B x k f ss c'
+        chkKeep rec σ J κ K B x k d' (((foldV P K f ss).map .cst).getD .none) k'
+      else chkCall P rec σ J κ K B x k f ss c'
+    | _ => chkCall P rec σ J κ K B x k f ss c'
+
+/-- The beginning of a body up to its first application, if only values are built before it: the variables that it binds, the last one for the
+result of the application, and the rest. -/
+def splitApp : Cd → Option (List FVarId × Cd)
+  | .let d k => match d.value with
+    | .fvar _ as => match as.toList with
+      | [] => none
+      | _ :: _ => some ([d.fvarId], k)
+    | .pap .. | .ctor .. | .lit _ | .erased | .oproj .. => (splitApp k).map fun r => (d.fvarId :: r.1, r.2)
+    | _ => none
+  | _ => none
+
+/-- `jp j ps := v; k`, where the target does the beginning of `v` at the jumps (`splitApp`): in the body `v'`, a parameter is the result of the
+application. -/
+def chkPushJp (rec : Rc) (σ : Sub) (J : JS) (κ : Kt) (K : Facts) (B : List FVarId) (j : FVarId) (ps : List FVarId)
+    (v k : Cd) (j' : FVarId) (ps' : List (Param .impure)) (v' k' : Cd) : Bool :=
+  match splitApp v with
+  | none => false
+  | some (xs, r) => match pairP false (ps ++ xs) ps' σ B with
+    | some (mask, σv, Bv) => (ps ++ xs).all (notKey J) && rec σv J κ K Bv r v' &&
+        rec ((j, .none) :: σ) ((j, .push j' mask σ ps v) :: J) κ K (j' :: B) k k'
+    | none => false
 
 /-- `jp j ps := v; k`. -/
 def chkJp (rec : Rc) (σ : Sub) (J : JS) (κ : Kt) (K : Facts) (B : List FVarId) (j : FVarId) (ps : List FVarId)
@@ -361,14 +429,39 @@ def chkJp (rec : Rc) (σ : Sub) (J : JS) (κ : Kt) (K : Facts) (B : List FVarId)
       !B.contains j' && match pairP false ps ps'.toList σ B with
         | some (mask, σv, Bv) => rec σv J κ K Bv v v' &&
             rec ((j, .none) :: σ) ((j, .out j' mask) :: J) κ K (j' :: B) k k'
-        | none => false
+        | none => chkPushJp rec σ J κ K B j ps v k j' ps'.toList v' k'
     else rec ((j, .none) :: σ) ((j, .copy σ ps v) :: J) κ K B k c'
   | _ => rec ((j, .none) :: σ) ((j, .copy σ ps v) :: J) κ K B k c'
+
+/-- The parameters `ps` bound to `ss`. -/
+def bindS : List FVarId → List Sa → Sub → Sub
+  | p :: ps, s :: ss, σ => bindS ps ss ((p, s) :: σ)
+  | _, _, σ => σ
+
+/-- The target does the source code `v` up to its first application, and that application, and then jumps to `j'`. `ss`: what is known of the
+arguments of the jump and of the variables that `v` has bound so far, in this order. -/
+def chkBegin (j' : FVarId) (mask : List Bool) (K : Facts) : Cd → Sub → List Sa → List FVarId → Cd → Bool
+  | .let d k, σ, ss, B, c' => match symV σ K d.value with
+    | .sa s => chkBegin j' mask K k ((d.fvarId, s) :: σ) (ss ++ [s]) B c'
+    | .val e s => match c' with
+      | .let d' k' =>
+        if hint d.fvarId d'.fvarId d'.binderName && valEq e d'.value then
+          !B.contains d'.fvarId && chkBegin j' mask K k ((d.fvarId, .ar (.fvar d'.fvarId)) :: σ) (ss ++ [.ar (.fvar d'.fvarId)])
+            (d'.fvarId :: B) k'
+        else chkBegin j' mask K k ((d.fvarId, s) :: σ) (ss ++ [s]) B c'
+      | _ => chkBegin j' mask K k ((d.fvarId, s) :: σ) (ss ++ [s]) B c'
+    | .app y as => match c' with
+      | .let d' k' => appEq y as d'.value && !B.contains d'.fvarId && jmpEq j' (sel mask (ss ++ [.ar (.fvar d'.fvarId)])) k'
+      | _ => false
+    | _ => false
+  | _, _, _, _, _ => false
 
 /-- `jmp j ss`. -/
 def chkJmp (rec : Rc) (J : JS) (κ : Kt) (K : Facts) (B : List FVarId) (j : FVarId) (ss : List Sa) (c' : Cd) : Bool :=
   match findJ J j with
   | none => false
+  -- without facts: a projection stays one, also where the jump passes a known constructor
+  | some (.push j' mask σj ps v, _) => chkBegin j' mask [] v (bindS ps ss σj) ss B c'
   | some (.out j' mask, _) => jmpEq j' (sel mask ss) c'
   | some (.copy σj ps v, Jt) => match bindA ps ss σj B c' with
     | some (σv, B1, c1) => ps.all (notKey Jt) && rec σv Jt κ K B1 v c1

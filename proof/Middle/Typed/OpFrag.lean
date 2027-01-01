@@ -444,7 +444,7 @@ theorem connectO (hL : LamOK fb ρ) (hE : EnvWF E) (hB : NatB B ηs) (henv : Pro
       by rw [hl]; exact .atom trivial, .atom rfl⟩
     obtain ⟨r, r', hr, er, er'⟩ := ih (.cons _ hΔ) (hΓ.snoc hd) hb' hY (.cons ha hγ)
     refine ⟨r, r', hr, by rw [inst_instLd_one g3 ha.closed]; exact er, ?_⟩
-    refine LBEval.beta (.atom rfl) (ha.tself hL) ?_
+    refine NaturalModel.SetModel.Real.Ev.beta (.atom rfl) (ha.tself hL) ?_
     rw [csubst_substl1 ha.tclosed δ _ g5]
     exact er'
   | app hs hf ha ih1 ih2 =>
@@ -585,7 +585,7 @@ theorem connectO (hL : LamOK fb ρ) (hE : EnvWF E) (hB : NatB B ηs) (henv : Pro
     obtain ⟨f2, x1, e4, e5, e6⟩ := (evalHyps_holds.appSplit _ _ _).1 e1
     obtain rfl := (hL.numF y).2 _ e2
     obtain rfl := (hL.numF x).2 _ e5
-    have e7 : f2 = opLam t r := Test.LBEval.deterministic e4 (.atom rfl)
+    have e7 : f2 = opLam t r := NaturalModel.SetModel.Real.Ev.det e4 (.atom rfl)
     subst e7
     exact (evalHyps_holds.appSplit _ _ _).2
       ⟨f1, _, (evalHyps_holds.appSplit _ _ _).2 ⟨_, _, ew, ea', e6⟩, eb', e3⟩
@@ -700,7 +700,7 @@ theorem connectO_nat (hL : LamOK fb ρ) (hE : EnvWF E) (hB : NatB B ηs) (henv :
   obtain rfl := otyped_nat hE hB henv hsub h ht hX
   obtain ⟨_, _, ⟨n, rfl, rfl⟩, h1, h2⟩ :=
     connectO (C := C) hL hE hB henv hsub hR hBD hpf hEp hlev h .nil .nil ht hX .nil
-  exact ⟨n, h1, fun w => ⟨fun hw => Test.LBEval.deterministic hw h2, fun e => e ▸ h2⟩⟩
+  exact ⟨n, h1, fun w => ⟨fun hw => NaturalModel.SetModel.Real.Ev.det hw h2, fun e => e ▸ h2⟩⟩
 
 end
 

@@ -504,7 +504,7 @@ theorem ErasesTD.erases {E : Metalean.Env ζ} {B : Binds ζ} {lps : List Name} {
   | letEC hv hty _ _ _ ihv ihb => exact .letE hv hty ihv ihb
   | app hns _ _ _ ihf iha => exact .app hns ihf iha
   | const h₁ h₂ h₃ _ _ => exact .const h₁ h₂ h₃
-  | constFix h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ _ => exact .constFix h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂
+  | constFix h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ _ => exact .constFix1 h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂
   | mdata _ ih => exact .mdata ih
   | box h => exact .box h
   | proj h₁ h₂ h₃ h₄ _ _ ih => exact .proj h₁ h₂ h₃ h₄ ih

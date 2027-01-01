@@ -1,3 +1,4 @@
+import EraseProof.Machine.NV.OpsRoot
 import EraseProof.MachineEnv.EvalAll
 
 /-!
@@ -52,9 +53,6 @@ def eCases : Lean.Expr := .app (.const ``k1nvCases List.nil) (.lit (.natVal 3))
 
 /-- `k1nvRec 2`. -/
 def eRec : Lean.Expr := .app (.const ``k1nvRec List.nil) (.lit (.natVal 2))
-
-/-- The four operations of `natMachineDeps` on `n`: `(n + 1) <<< 1 - 1`. -/
-def k1nvOps (n : Nat) : Nat := Nat.sub (Nat.shiftLeft (Nat.add n 1) 1) 1
 
 /-- The root of the program of `k1nvCases 3`. -/
 def k1nvCRoot (n : Nat) : Bool := Nat.beq (k1nvCases n) (k1nvOps n)

@@ -45,11 +45,12 @@ theorem ErasesDecl.toM_of (H : ToMHyp σ P) (hv : ValuesOK σ P) (hp : PresOK σ
     exact h
   · rename_i v hv'
     simp only [hv']
-    rcases h with h | ⟨h1, h2, b', h3, h4⟩ | ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6, h7, h8, h9⟩
+    rcases h with h | ⟨h1, h2, b', h3, h4⟩ | ⟨h1, pre, ms, i, m, h2, h3, h4, h5, h6, h7, h8⟩
     · exact .inl h
     · exact .inr (.inl ⟨h1, h2, b', h3, Erases.toM_of H h4 (hv c ci v hc hv' h1 h2)⟩)
-    · exact .inr (.inr ⟨h1, pre, x, b, t, h2, h3, h4, h5, h6,
-        Erases.toM_of H h7 (hp c ci pre hc h2), h8, h9⟩)
+    · refine .inr (.inr ⟨h1, pre, ms, i, m, h2, h3, h4.toBlock H.noSplit, h5, h6, fun m' hm' => ?_, h8⟩)
+      obtain ⟨ci', k1, k2, -⟩ := h4.decl m' hm'
+      exact Erases.toM_of H (h7 m' hm') (hp _ ci' m'.pre k1 k2)
 
 /-- **The dependencies of the `.peano` relation give `ErasesDepsM`** under the closure conditions
 of `P`. -/
@@ -78,7 +79,7 @@ a closed λ□ environment. -/
 theorem erasePureD_erasesM_plain {P decls : List ConstantInfo} {lps : List Name} {e : Lean.Expr}
     {view : EnvView} {cfg : ErasureConfig} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
+    (hpre : PreDefsB E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
     (he : TrM E B lps .nil List.nil e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hcol : collectDeps view cfg e = .ok decls)
     (hax : AxDeclOK E B (evalEnvOf view cfg decls))
@@ -100,21 +101,10 @@ theorem erasePureD_erasesM_plain {P decls : List ConstantInfo} {lps : List Name}
     hG.inj rfl hG.irr hG.phase hG.bn hax StateOK.empty ⟨_, _, hdecl⟩).1
   have hctx : CtxOK E B lps (.nil : Metalean.Ctx ζ lps.length 0 0) List.nil cfg { «config» := cfg } ps₁ :=
     ⟨.nil, fun _ h => (nomatch h), fun _ => rfl, fun _ _ => rfl, fun _ _ h => (nomatch h), rfl⟩
-  have hsc : ScopeOK view cfg decls (fun d => (findDecl decls d).isSome) := fun c hc => by
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.1 hc
-    refine ⟨ci, hci, fun v hv hthm hcs d hd => ?_⟩
-    rw [TravFrame.declView_value] at hv
-    rcases hq : preDef? view cfg ci with _ | q
-    · rw [hq] at hv
-      exact ConstsIn.nameOccurs (hG.value_consts hci hv hthm hcs).1 hd
-    · rw [hq] at hv
-      cases hv
-      have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone := by
-        simp [EvalEnv.casesOn?, (findDecl_eq_some hci).2, hcs]
-      exact ConstsIn.nameOccurs (hG.preRead ci (findDecl_eq_some hci).1 _ hq hcsn).1 hd
+  have hsc := hG.declScope.scopeOK fun _ h => h.2
   obtain ⟨her, hdeps, hgr⟩ :=
     (stepIH_of_stepsB stepsB_all hG travFuel).expr travFuel (Nat.le_refl _) e hctx
-    hsc (fun d _ hd => ⟨fun _ => ConstsIn.nameOccurs hcE hd.nameOccurs, fun h => (nomatch h)⟩)
+    hsc (fun d _ hd => ⟨fun _ => ⟨ConstsIn.nameOccurs hcE hd.nameOccurs, (collectDeps_r6 hcol).1 d hd.nameOccurs⟩, fun h => (nomatch h)⟩)
     (collectDeps_machineFree henv hview hpre he hcol).1
     (collectDeps_natPlain henv hview hpre he hcol).1 hrfE hok₁ he hty hvis
   have hP : NatPlainM cfg e :=
@@ -134,7 +124,7 @@ theorem erasePureD_axioms_plain {P decls : List ConstantInfo} {lps : List Name} 
     {view : EnvView} {cfg : ErasureConfig} {lenv : GlobalDeclarations} {tb : Option LBTerm}
     {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
+    (hpre : PreDefsB E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
     (he : TrM E B lps .nil List.nil e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hcol : collectDeps view cfg e = .ok decls) (hm : cfg.nat = .machine)
     (hpa : cfg.extern = .preferAxiom) (hax : AxDeclOK E B (evalEnvOf view cfg decls))
@@ -166,23 +156,12 @@ theorem erasePureD_axioms_plain {P decls : List ConstantInfo} {lps : List Name} 
     hext hnd ⟨_, _, hdecl⟩
   have hctx : CtxOK E B lps (.nil : Metalean.Ctx ζ lps.length 0 0) List.nil cfg { «config» := cfg } ps₁ :=
     ⟨.nil, fun _ h => (nomatch h), fun _ => rfl, fun _ _ => rfl, fun _ _ h => (nomatch h), rfl⟩
-  have hsc : ScopeOK view cfg decls (fun d => (findDecl decls d).isSome) := fun c hc => by
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.1 hc
-    refine ⟨ci, hci, fun v hv hthm hcs d hd => ?_⟩
-    rw [TravFrame.declView_value] at hv
-    rcases hq : preDef? view cfg ci with _ | q
-    · rw [hq] at hv
-      exact ConstsIn.nameOccurs (hG.value_consts hci hv hthm hcs).1 hd
-    · rw [hq] at hv
-      cases hv
-      have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone := by
-        simp [EvalEnv.casesOn?, (findDecl_eq_some hci).2, hcs]
-      exact ConstsIn.nameOccurs (hG.preRead ci (findDecl_eq_some hci).1 _ hq hcsn).1 hd
+  have hsc := hG.declScope.scopeOK fun _ h => h.2
   intro n hn
   have hl : lookupConst st₁.gdecls (toKername n) = some ⟨none⟩ := by
     rw [hg]; exact lookup_natAx hbs hn
   exact travKeeps_core hG hctx hsc
-    (fun d _ hd => ⟨fun _ => ConstsIn.nameOccurs hcE hd.nameOccurs, fun h => (nomatch h)⟩)
+    (fun d _ hd => ⟨fun _ => ⟨ConstsIn.nameOccurs hcE hd.nameOccurs, (collectDeps_r6 hcol).1 d hd.nameOccurs⟩, fun h => (nomatch h)⟩)
     (collectDeps_machineFree henv hview hpre he hcol).1
     (collectDeps_natPlain henv hview hpre he hcol).1 hrfE hok₁ he hty hvis hl
 

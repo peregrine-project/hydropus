@@ -1,3 +1,4 @@
+import EraseProof.Machine.Iface2.OpTypes
 import Middle.ComposeK.Iface18.EnvGcd.Gen4
 
 /-! # The environment of `gcdMain`: the types of the operations

@@ -66,15 +66,15 @@ theorem readback_bool {F : Name → Option ConstantInfo} (hF : RbOK F) (b : Bool
   · simp [boolV, readback, hF.1, readbackL, boolT, EraseProof.mkApps]
   · simp [boolV, readback, hF.2.1, readbackL, boolT, EraseProof.mkApps]
 
-/-- On a bounded result the readback of `natRealizer` read by `encT` is `RNatS`'s value. -/
-theorem encT_readback_res {F : Name → Option ConstantInfo} (hF : RbOK F) (r : NatRes)
-    (hb : resultBounded (ofRes r) = true) :
+theorem noLimbs_natTerm (n : Nat) : noLimbs (natTerm n) = true := by unfold natTerm; split <;> rfl
+
+/-- The readback of `natRealizer` read by `encT` is `RNatS`'s value. -/
+theorem encT_readback_res {F : Name → Option ConstantInfo} (hF : RbOK F) (r : NatRes) :
     encT (readback F (ofRes r)) = r.toLB ∧ noLimbs (readback F (ofRes r)) = true := by
   cases r with
   | nat m =>
-    simp only [ofRes, resultBounded, decide_eq_true_eq] at hb
     simp only [ofRes, readback, NatRes.toLB]
-    exact ⟨encT_natTerm hb, rfl⟩
+    exact ⟨encT_natTerm m, noLimbs_natTerm m⟩
   | bool b =>
     simp only [ofRes, NatRes.toLB]
     rw [readback_bool hF]
@@ -95,6 +95,13 @@ theorem decodeArg_nat {t : LBTerm} {a : Nat} (h : decodeArg t = some (.nat a)) :
     subst h
     rfl
   | box => simp [decodeArg] at h
+  | fix ds i =>
+    cases ds with
+    | nil =>
+      simp only [decodeArg, Option.some.injEq, Val.nat.injEq] at h
+      subst h
+      rfl
+    | cons => simp [decodeArg] at h
   | _ => simp [decodeArg] at h
 
 theorem mapM_decodeArg_nats : ∀ {ts : List LBTerm} {xs : List Nat},
@@ -151,30 +158,24 @@ theorem natRealizer_corr {F : Name → Option ConstantInfo} (hF : RbOK F) {c : K
       simp only [builtinNames, List.mem_cons, List.not_mem_nil, or_false] at hn
       rcases hn with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
         rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-    simp only [natPrims63, hns, Bool.false_eq_true, ite_false, hP, Option.map_some,
+    simp only [natPrimsS, hns, Bool.false_eq_true, ite_false, hP, Option.map_some,
       Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     refine ⟨gS op, hR, fun ts r hr => ?_⟩
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hr
-    obtain ⟨vs, hvs, v, hv, rfl⟩ := hr
-    obtain ⟨v0, hv0, hb⟩ := hv
-    split at hb
-    · rename_i hbd
-      simp only [Option.some.injEq] at hb
-      subst hb
-      obtain ⟨-, hshape⟩ := natPrims_shape hP
-      obtain ⟨hnats, -⟩ := hshape vs v0 hv0
-      obtain ⟨xs, rfl⟩ := nats_of_forall hnats
-      have hlen : xs.length = op.ar := by simpa using natPrims_len hP hv0
-      rw [hf xs hlen] at hv0
-      cases hv0
-      have hts := mapM_decodeArg_nats hvs
-      obtain ⟨he, hl⟩ := encT_readback_res hF (op.f xs) hbd
-      refine ⟨?_, hl⟩
-      rw [hts, he]
-      simp only [gS, List.length_map, hlen, ↓reduceIte, mapM_decS_enc, Option.map_some]
-    · cases hb
+    obtain ⟨vs, hvs, v, hv0, rfl⟩ := hr
+    obtain ⟨-, hshape⟩ := natPrims_shape hP
+    obtain ⟨hnats, -⟩ := hshape vs v hv0
+    obtain ⟨xs, rfl⟩ := nats_of_forall hnats
+    have hlen : xs.length = op.ar := by simpa using natPrims_len hP hv0
+    rw [hf xs hlen] at hv0
+    cases hv0
+    have hts := mapM_decodeArg_nats hvs
+    obtain ⟨he, hl⟩ := encT_readback_res hF (op.f xs)
+    refine ⟨?_, hl⟩
+    rw [hts, he]
+    simp only [gS, List.length_map, hlen, ↓reduceIte, mapM_decS_enc, Option.map_some]
 
 /-- The correspondence of two realizers that the bridge needs, on the axioms of `lenv`: every
 axiom realised by `R` is realised by `R'` with the same arity and the results read by `encT`
@@ -255,6 +256,13 @@ theorem isRAxApp_of_head {R R' : Realizer} {lenv : GlobalDeclarations} {t : LBTe
 
 variable {R R' : Realizer} {lenv : GlobalDeclarations}
 
+/-- A number of the run-time system is a value. -/
+theorem enc_eval (n : Nat) : LBEvalS R' defaultFlags lenv (enc n) (enc n) := by
+  unfold enc
+  split
+  · exact .prim
+  · exact .atom rfl
+
 /-- **The bridge**: a deterministic run with `R` from a term without the binder `limbs` is a strict
 run with `R'` of its binary reading, to the binary reading of the value, which has no binder
 `limbs` either. -/
@@ -304,16 +312,17 @@ theorem bridge (hc : RealCorr R R' lenv) (hE : EnvOK lenv) {t v : LBTerm}
     obtain ⟨e3, n3⟩ := ih3 (by
       simp only [noLimbs, Bool.and_eq_true]
       exact ⟨noLimbs_mkApps.mpr ⟨hfn, n1.2⟩, n2⟩)
-    rw [encT_mkApps] at e1
+    rw [encT_mkApps, encT_fix (ne_nil_of_cunfoldFix hu)] at e1
     simp only [encT, encT_mkApps] at e3
     exact ⟨.fix a0 e1 e2 (by rw [cunfoldFix_encTD hu, List.length_map]) e3, n3⟩
   | @fixValue f mfix idx argsv a av narg fn a0 _ _ hu hlt ih1 ih2 =>
     simp only [noLimbs, Bool.and_eq_true] at ht
     obtain ⟨e1, n1⟩ := ih1 ht.1
     obtain ⟨e2, n2⟩ := ih2 ht.2
-    rw [encT_mkApps] at e1
+    rw [encT_mkApps, encT_fix (ne_nil_of_cunfoldFix hu)] at e1
     refine ⟨?_, ?_⟩
     · simp only [encT, encT_mkApps]
+      rw [encT_fix (ne_nil_of_cunfoldFix hu)]
       exact .fixValue a0 e1 e2 (cunfoldFix_encTD hu) (by simpa using hlt)
     · simp only [noLimbs, Bool.and_eq_true]
       exact ⟨n1, n2⟩
@@ -323,6 +332,7 @@ theorem bridge (hc : RealCorr R R' lenv) (hE : EnvOK lenv) {t v : LBTerm}
     obtain ⟨e2, n2⟩ := ih2 ht.2
     have hfn : noLimbs fn = true := noLimbs_cunfoldFix (by simpa [noLimbs] using n1) hu
     obtain ⟨e3, n3⟩ := ih3 (by simp only [noLimbs, Bool.and_eq_true]; exact ⟨hfn, n2⟩)
+    rw [encT_fix (ne_nil_of_cunfoldFix hu)] at e1
     exact ⟨.fix' a0 e1 (cunfoldFix_encTD hu) e2 e3, n3⟩
   | @delta c decl body res hl hb _ ih =>
     obtain ⟨hs, hn⟩ := hE c decl body hl hb
@@ -356,10 +366,11 @@ theorem bridge (hc : RealCorr R R' lenv) (hE : EnvOK lenv) {t v : LBTerm}
     obtain ⟨e2, n2⟩ := ih2 ht.2
     have hcond' := hcond
     simp only [Bool.or_eq_false_iff] at hcond'
-    obtain ⟨⟨⟨⟨⟨-, -⟩, -⟩, -⟩, hp⟩, hra⟩ := hcond'
-    obtain ⟨sl, sf, sfa, sb, sc, sp, -⟩ := encT_shape hp
+    obtain ⟨⟨⟨⟨⟨-, hfx⟩, -⟩, -⟩, hp⟩, hra⟩ := hcond'
+    have hfx : isFixApp f' = false := hfx
+    obtain ⟨sl, sf, sfa, sb, sc, sp, -⟩ := encT_shape hp hfx
     refine ⟨.appCong e1 ?_ e2, by simp only [noLimbs, Bool.and_eq_true]; exact ⟨n1, n2⟩⟩
-    rw [sl, sf, sfa, sb, sc, sp, isRAxApp_encT hp,
+    rw [sl, sf, sfa, sb, sc, sp, isRAxApp_encT hp hfx,
       isRAxApp_of_head (LBEvalPD.head_ax hc.head hf) hra]
     simpa [hp, hra] using hcond
   | @prim p =>
@@ -367,12 +378,12 @@ theorem bridge (hc : RealCorr R R' lenv) (hE : EnvOK lenv) {t v : LBTerm}
     cases tg
     refine ⟨?_, rfl⟩
     simp only [encT]
-    unfold enc
-    split
-    · exact .prim
-    · exact .atom rfl
+    exact enc_eval _
   | atom a =>
-    exact ⟨.atom (lbAtom_encT a), ht⟩
+    refine ⟨?_, ht⟩
+    rcases lbAtom_encT a with h | ⟨n, h⟩
+    · exact .atom h
+    · rw [h]; exact enc_eval n
   | @axConst c ar g hl hR har =>
     obtain ⟨g', hR', -⟩ := hc.ax c ar g hl hR
     exact ⟨.axConst hl hR' har, rfl⟩
@@ -409,7 +420,8 @@ theorem headOf_readback (F : Name → Option ConstantInfo) (v : Val) (c : Kernam
     split
     · rw [headOf_mkApps]; simp [headOf]
     · simp [headOf]
-  | _ => simp [readback, natTerm, headOf]
+  | nat n => rw [readback]; unfold natTerm; split <;> simp [headOf]
+  | _ => simp [readback, headOf]
 
 /-- `RealCorr` for the realizer of the LCNF front and the strict realizer. -/
 theorem realCorr_nat {F : Name → Option ConstantInfo} (hF : RbOK F) :

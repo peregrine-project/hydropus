@@ -26,4 +26,7 @@ theorem log2_none : (powEqB 300 L0.E gen_log2A.props.2 L0.B && shrEqB 300 L0.E g
     BitFix.bitEqB 300 L0.E gen_log2A.props.2 L0.B ``Nat.xor bne) = true := by decide +kernel
 theorem log2_nogcd : (L0.B ``Nat.gcd).isNone = true := by decide +kernel
 
+/-- The program declares no linked primitive. -/
+theorem log2_noK : (AsmNat.natOpsK.all fun op => (L0.B op.name).isNone) = true := by decide +kernel
+
 end Middle.Prim.Log2

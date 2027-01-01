@@ -112,7 +112,7 @@ def ρDB : RParams := ⟨defaultFlags, lenvDB, fun _ _ => .box, fun _ _ => .box�
 theorem gDB : GEnvC ρDB iidDB 1 (fun c => (fun _ => 1) c + (fun _ => 0) c) :=
   ⟨⟨rfl, Erasure.nameToString `DB, fun _ => Erasure.nameToString `DB.mk, rfl⟩⟩
 
-theorem bEnvDB : BEnv ρDB := ⟨rfl, rfl⟩
+theorem bEnvDB : BEnv ρDB := ⟨rfl, rfl, rfl⟩
 
 theorem lenvClosedDB : LenvClosed ρDB.lenv := by
   intro kn cb b h hb

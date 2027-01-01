@@ -135,13 +135,23 @@ theorem boxLets_closed (ps : List FVarId) (t : LBTerm) (ht : closedn 0 t = true)
 theorem argT_closed (a : Arg .pure) : closedn 0 (argT a) = true := by
   cases a <;> rfl
 
-theorem closedn_natTerm (k n : Nat) : closedn k (natTerm n) = true := rfl
+theorem closedn_natTerm (k n : Nat) : closedn k (natTerm n) = true := by unfold natTerm; split <;> rfl
+
+theorem noFV_natTerm (n : Nat) : NoFV (natTerm n) := by unfold natTerm; split <;> exact fun _ => rfl
+
+theorem subst_natTerm (g : FVarId → LBTerm) (k : Nat) : subst g (natTerm k) = natTerm k := by unfold natTerm; split <;> rfl
+
+theorem NatLitT.closed {Γ : Ctx} (hH : ∀ c h, Γ.H c h → closedn 0 h = true) {n : Nat} {t : LBTerm} (h : NatLitT Γ n t) : closedn 0 t = true := by
+  induction h with
+  | small => exact closedn_natTerm _ _
+  | split ha hs _ ih => simp [closedn, hH _ _ ha, hH _ _ hs, closedn_natTerm, ih]
 
 theorem TrLetX.closed {Γ : Ctx} {X : Name → Prop} (hH : ∀ c h, Γ.H c h → closedn 0 h = true) {lv : LetValue .pure}
     {t : LBTerm} (h : TrLetX Γ X lv t) : closedn 0 t = true := by
   cases h with
-  | natLit | strLit | erased | zero => rfl
-  | natSplit _ _ ha hs => simp [closedn, hH _ _ ha, hH _ _ hs, closedn_natTerm]
+  | natLit h => exact h.closed hH
+  | strLit | erased => rfl
+  | zero => exact closedn_natTerm _ _
   | proj => rfl
   | ctor | ctorX =>
     rw [closedn_mkApps]; exact ⟨rfl, fun a ha => by
@@ -211,7 +221,7 @@ mutual
 theorem VX.closed (hH : ∀ c h, Γ.H c h → closedn 0 h = true) :
     ∀ {v : Val} {t : LBTerm}, VX Γ X v t → CF t
   | _, _, .erased => ⟨rfl, fun _ => rfl⟩
-  | _, _, .nat _ => ⟨rfl, fun _ => rfl⟩
+  | _, _, .nat => ⟨closedn_natTerm _ _, noFV_natTerm _⟩
   | _, _, .str => ⟨rfl, fun _ => rfl⟩
   | _, _, .ctor _ _ _ _ _ hl => by
     have := VLX.closed hH hl
@@ -284,11 +294,17 @@ theorem ctorApps_eval {ind : InductiveId} {cidx : Nat} {mib : MutualInductiveBod
       (by simp; omega) (hev a (.inr rfl))
 
 
+/-- A number evaluates to itself. -/
+theorem natTerm_eval (n : Nat) : Ev R lenv (natTerm n) (natTerm n) := by
+  unfold natTerm; split
+  · exact .prim
+  · exact .atom rfl
+
 mutual
 theorem VX.eval (henv : EnvOk Γ lenv) (hG : PrimOk Γ R lenv) :
     ∀ {v : Val} {t : LBTerm}, VX Γ X v t → Ev R lenv t t
   | _, _, .erased => .atom rfl
-  | _, _, .nat _ => .prim
+  | _, _, .nat => natTerm_eval _
   | _, _, .str => .atom rfl
   | _, _, .ctor hz hs htab hc hlen hl => by
     obtain ⟨mib, oib, cb, hlook, hnp, hnf, _⟩ := henv.ctor _ _ _ _ _ hc htab hz hs

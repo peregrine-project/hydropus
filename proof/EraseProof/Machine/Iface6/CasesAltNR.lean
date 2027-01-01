@@ -105,7 +105,8 @@ theorem visitCasesOnNR_spec (hG : CoreEnvM E B P decls view cfg)
     (hQaApp : ∀ f x, Qa f → Qa (.app f (.fvar x))) {f : Nat}
     (ih : ∀ j < f, ∀ e, ExprSpecNR E B view cfg decls R Q j e) {iv : InductiveVal}
     (hiv : findDecl decls iv.name = some (.inductInfo iv))
-    (hnm : cfg.nat = .machine → iv.name ≠ ``Nat ∧ iv.name ≠ ``Int)
+    (hnm : cfg.nat = .machine →
+      iv.name ≠ ``Nat ∧ (cfg.intCtors = false → iv.name ≠ ``Int))
     {m : Erasure.AssocMap Name (Nat × Lean.Expr)} {alts : List Lean.Expr}
     {lps : List Name} {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n} {Δ : MLCtx ζ lps.length n}
     {st st' : ErasureState} {tc : TravCtx} {ps ps' : PureState} {d r : LBTerm}
@@ -133,8 +134,13 @@ theorem visitCasesOnNR_spec (hG : CoreEnvM E B P decls view cfg)
   split at hrun
   · rename_i h1 h2
     exact ((hnm (by rw [← hctx.config]; exact h2)).1 h1).elim
-  · rename_i h1 h2
-    exact ((hnm (by rw [← hctx.config]; exact h2)).2 h1).elim
+  on_goal 1 =>
+    rename_i h1 h2
+    have hic : tc.config.intCtors = true := by
+      rw [hctx.config, ← Bool.not_eq_false]
+      exact fun h => (hnm (by rw [← hctx.config]; exact h2)).2 h h1
+    rw [runPure_read_bind, ite_eq_left hic] at hrun
+  all_goals
   rw [runPure_bind] at hrun
   obtain ⟨⟨⟨⟨indid, argmasks⟩, st₂⟩, ps₂⟩, hreg, hrun₂⟩ := OracleWhnf.ok_of_bind hrun
   clear hrun
@@ -244,7 +250,8 @@ theorem casesSatNR_case (hG : CoreEnvM E B P decls view cfg)
     (hq : Q (mkAppN (.const c us) as.toArray)) (hfu : FixUs tc lps (mkAppN (.const c us) as.toArray))
     (hok : StateOKMX E B (evalEnvOf view cfg decls) st) (hR : R st tc.fixvars)
     (he : TrM E B lps Γ Δ (mkAppN (.const c us) as.toArray) t) (ht : ∃ T, E[Γ] ⊢ t : T)
-    (hsat : ci.arity ≤ as.length) (hnm0 : c ≠ ``Nat.casesOn ∧ c ≠ ``Int.casesOn)
+    (hsat : ci.arity ≤ as.length)
+    (hnm0 : c ≠ ``Nat.casesOn ∧ (cfg.intCtors = false → c ≠ ``Int.casesOn))
     (hrun : (visitCases (m := PureM) j ci as.toArray).runPure st tc ⟨decls, view⟩ ps =
       .ok ((r, st'), ps')) :
     ErasesMR E B lps (evalEnvOf view cfg decls) Γ Δ (mkAppN (.const c us) as.toArray) r ∧
@@ -405,11 +412,12 @@ theorem casesSatNR_case (hG : CoreEnvM E B P decls view cfg)
   -- the alternatives and the `case`
   have hname : iv.name = ci.indName := (findDecl_eq_some hiv).2
   obtain ⟨⟨T₀, hc₀, hT₀⟩, -⟩ := casesInfo?_spec hci
-  have hnm' : iv.name ≠ ``Nat ∧ iv.name ≠ ``Int := by
-    refine ⟨fun h => hnm0.1 ?_, fun h => hnm0.2 ?_⟩
+  have hnm' : iv.name ≠ ``Nat ∧ (cfg.intCtors = false → iv.name ≠ ``Int) := by
+    refine ⟨fun h => hnm0.1 ?_, fun hi h => hnm0.2 hi ?_⟩
     · rw [hc₀, ← hT₀, ← hname, h]
     · rw [hc₀, ← hT₀, ← hname, h]
-  have hnm : cfg.nat = .machine → iv.name ≠ ``Nat ∧ iv.name ≠ ``Int := fun _ => hnm'
+  have hnm : cfg.nat = .machine → iv.name ≠ ``Nat ∧ (cfg.intCtors = false → iv.name ≠ ``Int) :=
+    fun _ => hnm'
   have hk : casesMajor iv + 1 + iv.ctors.length ≤ as.length := by
     rw [har] at hsat; exact hsat
   generalize halts' : (as.drop (casesMajor iv + 1)).take iv.ctors.length = altsL
@@ -474,8 +482,8 @@ theorem casesSatNR_case (hG : CoreEnvM E B P decls view cfg)
       hctx.nobv hmt hmty (hu m hm)
   have hnr := not_casesReduced (σ := evalEnvOf view cfg decls) (us := us) hG.prog hG.wf hG.sub
     hctx.wf hcs hd hsat' he hT hlev hC3
-  have hss := subsingleton_largeA (σ := evalEnvOf view cfg decls) hG.prog hG.wf hG.sub hG.deps
-    hG.idx hctx.wf hci hcs hd hlp hsat' he hT
+  have hss := subsingleton_large (σ := evalEnvOf view cfg decls) hG.prog hG.wf hG.sub
+    hctx.wf hcs hd hlp hsat' he hT
   have has : as = as.take (casesMajor iv) ++ [as[casesMajor iv]'hmlt] ++ altsL ++
       as.drop ci.arity := by
     rw [← halts', har, casesArity]

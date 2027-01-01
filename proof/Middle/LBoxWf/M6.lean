@@ -122,39 +122,30 @@ theorem deT_satU (htb : ∀ e ∈ tbl, natOpOf e.2 = none) :
     split
     · rename_i g e
       simp [satU, deargRef_op htb e]
-    · simp only [satU, Bool.and_eq_true]; exact ⟨deT_satHU htb f h.1, deT_satU htb a h.2⟩
+    · simp only [satU, Bool.and_eq_true]; exact ⟨deT_satSU htb f h.1, deT_satU htb a h.2⟩
   | .construct _ _ as, h => by simp only [satU, PG.deT] at h ⊢; exact deL_satU htb as h
   | .case _ d bs, h => by
     simp only [satU, PG.deT, Bool.and_eq_true] at h ⊢; exact ⟨deT_satU htb d h.1, deB_satU htb bs h.2⟩
   | .proj _ d, h => by simp only [satU, PG.deT] at h ⊢; exact deT_satU htb d h
   | .fix ds _, h => by simp only [satU, PG.deT] at h ⊢; exact deD_satU htb ds h
-theorem deT_satHU (htb : ∀ e ∈ tbl, natOpOf e.2 = none) :
-    ∀ t : LBTerm, satHU t = true → satHU (PG.deT L N tbl t) = true
-  | .box, h | .bvar _, h | .fvar _, h | .prim _, h | .const _, h => h
-  | .lambda _ b, h => by simp only [satHU, PG.deT] at h ⊢; exact deT_satU htb b h
-  | .letIn _ b c, h => by
-    simp only [satHU, PG.deT, Bool.and_eq_true] at h ⊢; exact ⟨deT_satU htb b h.1, deT_satU htb c h.2⟩
-  | .app f a, h => by
+theorem deT_satSU (htb : ∀ e ∈ tbl, natOpOf e.2 = none) :
+    ∀ (t : LBTerm) {k : Nat}, satSU k t = true → satSU k (PG.deT L N tbl t) = true
+  | .box, _, h | .bvar _, _, h | .fvar _, _, h | .prim _, _, h | .const _, _, h => h
+  | .lambda _ b, _, h => by simp only [satSU, PG.deT] at h ⊢; exact deT_satU htb b h
+  | .letIn _ b c, _, h => by
+    simp only [satSU, PG.deT, Bool.and_eq_true] at h ⊢; exact ⟨deT_satU htb b h.1, deT_satU htb c h.2⟩
+  | .app f a, _, h => by
+    simp only [satSU, Bool.and_eq_true] at h
     simp only [PG.deT]
     split
     · rename_i g e
-      simp [satHU, deargRef_op htb e]
-    · by_cases hc : ∃ c, f = .const c
-      · obtain ⟨c, hfc⟩ := hc
-        have h' : satHU (.app (.const c) a) = true := by rw [← hfc]; exact h
-        simp only [satHU, Bool.and_eq_true] at h'
-        have e : PG.deT L N tbl f = .const c := by rw [hfc]; rfl
-        rw [e]
-        simp only [satHU, Bool.and_eq_true]
-        exact ⟨h'.1, deT_satU htb a h'.2⟩
-      · have hf' : ∀ c, f ≠ .const c := fun c e => hc ⟨c, e⟩
-        rw [satHU_app_ne hf', Bool.and_eq_true] at h
-        exact satHU_app (deT_satHU htb f h.1) (deT_satU htb a h.2)
-  | .construct _ _ as, h => by simp only [satHU, PG.deT] at h ⊢; exact deL_satU htb as h
-  | .case _ d bs, h => by
-    simp only [satHU, PG.deT, Bool.and_eq_true] at h ⊢; exact ⟨deT_satU htb d h.1, deB_satU htb bs h.2⟩
-  | .proj _ d, h => by simp only [satHU, PG.deT] at h ⊢; exact deT_satU htb d h
-  | .fix ds _, h => by simp only [satHU, PG.deT] at h ⊢; exact deD_satU htb ds h
+      simp [satSU, axAr_none (deargRef_op htb e)]
+    · exact satSU_app (deT_satSU htb f h.1) (deT_satU htb a h.2)
+  | .construct _ _ as, _, h => by simp only [satSU, PG.deT] at h ⊢; exact deL_satU htb as h
+  | .case _ d bs, _, h => by
+    simp only [satSU, PG.deT, Bool.and_eq_true] at h ⊢; exact ⟨deT_satU htb d h.1, deB_satU htb bs h.2⟩
+  | .proj _ d, _, h => by simp only [satSU, PG.deT] at h ⊢; exact deT_satU htb d h
+  | .fix ds _, _, h => by simp only [satSU, PG.deT] at h ⊢; exact deD_satU htb ds h
 theorem deL_satU (htb : ∀ e ∈ tbl, natOpOf e.2 = none) :
     ∀ as : List LBTerm, satUL as = true → satUL (PG.deL L N tbl as) = true
   | [], _ => rfl

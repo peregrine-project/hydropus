@@ -39,14 +39,12 @@ inductive NatShape : Expr → Prop
   | zero {us : List Level} : NatShape (.const ``Nat.zero us)
   | succ {us : List Level} {a : Expr} : NatShape a → NatShape (.app (.const ``Nat.succ us) a)
 
-theorem srcErase_natShape : ∀ {a : Expr}, NatShape a → ∃ b, srcErase σ a [] = .prim ⟨.primInt, b⟩
-  | _, .lit n => ⟨_, by rw [srcErase]; rfl⟩
-  | _, .zero => ⟨_, by rw [srcErase, if_pos rfl, if_pos rfl]; rfl⟩
+theorem srcErase_natShape : ∀ {a : Expr}, NatShape a → ∃ n, srcErase σ a [] = natTerm n
+  | _, .lit n => ⟨_, by rw [srcErase]⟩
+  | _, .zero => ⟨_, by rw [srcErase, if_pos rfl, if_pos rfl]⟩
   | _, .succ h => by
-    obtain ⟨b, hb⟩ := srcErase_natShape h
-    refine ⟨b + 1, ?_⟩
-    rw [srcErase, srcErase, if_neg (by decide), if_pos rfl, hb]
-    rfl
+    obtain ⟨n, hn⟩ := srcErase_natShape h
+    exact ⟨n + 1, by rw [srcErase, srcErase, if_neg (by decide), if_pos rfl, hn, natTerm_succ]⟩
 
 /-- A term related to a number is a numeral. -/
 theorem natShape_of_vrel' : ∀ {s : Expr} {w : Val}, VRel σ s w → ∀ n, w = .nat n → NatShape s
@@ -96,7 +94,7 @@ theorem vrel_natShape {a : Expr} {w : Val} (ha : NatShape a) (h : VRel σ a w) :
     cases this
   | erased hb =>
     obtain ⟨b, hb'⟩ := srcErase_natShape (σ := σ) ha
-    rw [hb'] at hb; cases hb
+    rw [hb'] at hb; exact absurd hb (natTerm_ne_box _)
 
 /-- The builtin `Nat.add` of the program adds numbers (as `SuccOK` for `Nat.succ`). -/
 def AddOK (P : Prog) : Prop :=
@@ -1295,8 +1293,7 @@ theorem srcEval_casesX_inv {c : Name} {dv : DefinitionVal} {us : List Level} {iv
   | eta he =>
     rw [hsnoc] at hE
     obtain ⟨rfl, rfl, rfl⟩ := SimIota.mkAppN_inj hE
-    simp [EvalEnv.etaSpine?, hdef, specialArity, hcs, hlen] at he
-    exact absurd he.1 (by omega)
+    simp [EvalEnv.etaSpine?, hdef, specialArity, hcs, hlen] at he <;> exact absurd he.1 (by omega)
   | ctor hf =>
     rw [hsnoc] at hE
     obtain ⟨rfl, rfl, rfl⟩ := SimIota.mkAppN_inj hE

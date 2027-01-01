@@ -430,20 +430,24 @@ theorem realised (F : UFam T) (hw : F.w ≤ 64) (hT : TableIn F.ty F.w) : Realis
 
 /-! ## The tables of the five types -/
 
+/-- The fixed-width operations are operations of `natOps`. -/
+theorem uintOps_natOps {op : NatOp} (h : op ∈ uintOps) : op ∈ natOps :=
+  List.mem_append_left _ (List.mem_append_right _ h)
+
 /-- A table of `uintOpsS` is in `natOps` as it stands. -/
 theorem tableIn_at {ty : Name} {w : Nat} (h : ∀ op ∈ uintOpsAt ty w, op ∈ natOps) :
     TableIn ty w := fun op hop => ⟨op, h op hop, rfl, rfl, rfl⟩
 
 theorem tableIn_u8 : TableIn `UInt8 8 :=
-  tableIn_at fun _ h => List.mem_append_right _ (List.mem_append_right _
+  tableIn_at fun _ h => uintOps_natOps (List.mem_append_right _
     (List.mem_append_left _ (List.mem_append_left _ h)))
 
 theorem tableIn_u16 : TableIn `UInt16 16 :=
-  tableIn_at fun _ h => List.mem_append_right _ (List.mem_append_right _
+  tableIn_at fun _ h => uintOps_natOps (List.mem_append_right _
     (List.mem_append_left _ (List.mem_append_right _ h)))
 
 theorem tableIn_u32 : TableIn `UInt32 32 :=
-  tableIn_at fun _ h => List.mem_append_right _ (List.mem_append_right _
+  tableIn_at fun _ h => uintOps_natOps (List.mem_append_right _
     (List.mem_append_right _ h))
 
 /-- The operations of a list related position by position to those of another are related to one
@@ -476,10 +480,10 @@ theorem tableIn_of {ty : Name} (h : ∀ op ∈ uintOpsOf ty, op ∈ natOps) : Ta
   exact ⟨op', h op' hop', hr⟩
 
 theorem tableIn_u64 : TableIn `UInt64 64 :=
-  tableIn_of fun _ h => List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ h))
+  tableIn_of fun _ h => uintOps_natOps (List.mem_append_left _ (List.mem_append_left _ h))
 
 theorem tableIn_us : TableIn `USize 64 :=
-  tableIn_of fun _ h => List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ h))
+  tableIn_of fun _ h => uintOps_natOps (List.mem_append_left _ (List.mem_append_right _ h))
 
 /-- **The operations of `UInt8` are realised.** -/
 theorem realised_U8 : Realised famU8 := realised famU8 (by decide) tableIn_u8

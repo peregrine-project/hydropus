@@ -3,9 +3,9 @@ import LcnfProof.PassBN.SimLam
 /-!
 # Simulation of the realised `Nat` axioms
 
-The rules `EvalEnv.natOp1`/`natOp2` against the code that `compileTerm` emits for the saturated
-applications `c a` and `c a b`: the argument(s), then the direct call `let s := fap op.name xs`
-(`natCall`). The builtin (`CodeHyp.nat`, `gI op`) returns λpure's value `builtinRes (op.f xs)`;
+The rule `EvalEnv.natOp` against the code that `compileTerm` emits for a saturated application
+`c a₁ … aₙ`: the arguments from left to right (`compileArgs`, `ArgsSim`), then the direct call
+`let s := fap op.name xs` (`natCall`). The builtin (`CodeHyp.nat`, `gI op`) returns λpure's value `builtinRes (op.f xs)`;
 for a `Bool` result `boolConv` turns the scalar into pass B's object (`eval_boolConv`), for a
 `Decidable` result the object is wrapped in `Decidable.intro □ b □`. The value of the result
 variable is `natResI (op.f xs)` (`eval_natCall`), which represents the value `resV (op.f xs)` of
@@ -83,34 +83,13 @@ theorem CodeHyp.nat_arity (H : CodeHyp lenv P) {op : NatOp} (hop : op ∈ natOps
 
 /-! ## The direct call -/
 
-/-- The kind of an operation's result: `Bool` for `boolOpNames`, `Decidable` for `decOpNames`,
-`Nat` otherwise. -/
-theorem natOp_kind {op : NatOp} (hop : op ∈ natOps) {ns : List Nat} (hl : ns.length = op.ar) :
-    (boolOpNames.contains op.name = true → ∃ b, op.f ns = .bool b) ∧
-    (boolOpNames.contains op.name = false → decOpNames.contains op.name = true →
-      ∃ b, op.f ns = .dec b) ∧
-    (boolOpNames.contains op.name = false → decOpNames.contains op.name = false →
-      ∃ n, op.f ns = .nat n) := by
-  rcases natOps_mem hop with hop | hop
-  swap
-  · rcases uintOps_shape hop with ⟨n, g, rfl, hn⟩ | ⟨n, g, rfl, hn⟩ | ⟨n, g, rfl, hn⟩
-    · refine ⟨fun h => ?_, fun _ h => ?_, fun _ _ => opU2_f n g ns⟩
-      · rw [opU2_name, uNat_bool hn] at h; cases h
-      · rw [opU2_name, uNat_dec hn] at h; cases h
-    · refine ⟨fun h => ?_, fun _ h => ?_, fun _ _ => opU1_f n g ns⟩
-      · rw [opU1_name, uNat_bool hn] at h; cases h
-      · rw [opU1_name, uNat_dec hn] at h; cases h
-    · refine ⟨fun h => ?_, fun _ _ => opUD_f n g hl, fun _ h => ?_⟩
-      · rw [opUD_name, uDec_bool hn] at h; cases h
-      · rw [opUD_name, uDec_dec hn] at h; cases h
-  simp only [natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hop
-  rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals
-    rcases ns with _ | ⟨a, _ | ⟨b, _ | ⟨c, ns⟩⟩⟩ <;>
-      simp [op1, op2, opAdd, opSub, opMul, opDiv, opMod, opPow, opGcd, opLand, opLor, opXor,
-        opShiftLeft, opShiftRight, opPred, opSucc, opLog2, opBeq, opBle, opBlt, opDecEq, opDecLt,
-        opDecLe, boolOpNames, decOpNames, uDecNames, uTys, uDecSfx] at hl ⊢
+/-- The kind of an operation's result, as `natCall` reads it from the entry. -/
+theorem natOp_kind (op : NatOp) {ns : List Nat} (hl : ns.length = op.ar) :
+    (op.k.isBool = true → ∃ b, op.f ns = .bool b) ∧
+    (op.k.isBool = false → op.k.isDec = true → ∃ b, op.f ns = .dec b) ∧
+    (op.k.isBool = false → op.k.isDec = false → ∃ n, op.f ns = .nat n) := by
+  rcases op.kind_cases hl with ⟨hk, h⟩ | ⟨hk, h⟩ | ⟨hk, h⟩ <;> rw [hk] <;>
+    simp [ResKind.isBool, ResKind.isDec, h]
 
 /-- The builtin of an operation, called on numbers. -/
 theorem CodeHyp.callDecl_nat (H : CodeHyp lenv P) {op : NatOp} (hop : op ∈ natOps)
@@ -222,13 +201,13 @@ theorem eval_natCall (H : CodeHyp lenv P) {op : NatOp} (hop : op ∈ natOps) {xs
     ∃ δ, DomIn st.nextVar st'.nextVar δ ∧ IEnv.find? (δ ++ σ) r = some (natResI (op.f ns)) ∧
       ∀ k m R, Impure.evalCode P m (δ ++ σ) k = .ok R →
         ∃ m', Impure.evalCode P m' σ (c k) = .ok R := by
-  obtain ⟨hkb, hkd, hkn⟩ := natOp_kind hop hl
+  obtain ⟨hkb, hkd, hkn⟩ := natOp_kind op hl
   -- the call
   have hlet : Impure.evalLet P 2 σ (.fap op.name (args xs)) = .ok (builtinRes (op.f ns)) := by
     simp only [Impure.evalLet, argVals_args hxs, bind, Res.bind]
     exact H.callDecl_nat hop hl 0
   let σ1 : IEnv := (pbVar st.nextVar, builtinRes (op.f ns)) :: σ
-  by_cases hb : boolOpNames.contains op.name = true
+  by_cases hb : op.k.isBool = true
   · obtain ⟨b, hbv⟩ := hkb hb
     simp only [natCall, hb, ite_true] at h
     obtain ⟨s, st1, h1, h2⟩ := runM_bind_ok.mp h
@@ -246,8 +225,8 @@ theorem eval_natCall (H : CodeHyp lenv P) {op : NatOp} (hop : op ∈ natOps) {xs
     · rw [hbv]; exact IEnv.find?_cons_self
     · intro k m R hk
       exact evalCode_letU8 hlet (hev k m R hk)
-  · have hb' : boolOpNames.contains op.name = false := by simpa using hb
-    by_cases hdc : decOpNames.contains op.name = true
+  · have hb' : op.k.isBool = false := by simpa using hb
+    by_cases hdc : op.k.isDec = true
     · obtain ⟨b, hbv⟩ := hkd hb' hdc
       simp only [natCall, hb', hdc, ite_true, Bool.false_eq_true, ite_false, boxV, bindV] at h
       obtain ⟨s, st1, h1, h2⟩ := runM_bind_ok.mp h
@@ -292,7 +271,7 @@ theorem eval_natCall (H : CodeHyp lenv P) {op : NatOp} (hop : op ∈ natOps) {xs
         obtain ⟨m1, hm1⟩ := evalCode_letV hctor hk
         obtain ⟨m2, hm2⟩ := evalCode_letV hbx hm1
         exact evalCode_letU8 hlet (hev _ _ _ hm2)
-    · have hdc' : decOpNames.contains op.name = false := by simpa using hdc
+    · have hdc' : op.k.isDec = false := by simpa using hdc
       obtain ⟨n', hnv⟩ := hkn hb' hdc'
       simp only [natCall, hb', hdc', Bool.false_eq_true, ite_false, bindV] at h
       obtain ⟨s, st1, h1, h2⟩ := runM_bind_ok.mp h
@@ -312,81 +291,90 @@ theorem natDirect?_of {c : Kername} {op : NatOp} {n : Nat}
     natDirect? lenv c n = some op := by
   simp [natDirect?, hl, hop, har]
 
-/-- **Simulation of `natOp1`**: the direct call `let y := fap op.name [xa]`. -/
-theorem sim_natOp1 (H : CodeHyp lenv P) {R : List Kername} {ρ : List EVal} {c : Kername}
-    {op : NatOp} {a : LBTerm} {va : EVal} {x : Nat}
-    (hl : lookupConst lenv c = some ⟨none⟩) (hop : natOpOf c = some op) (har : op.ar = 1)
-    (iha : TermSim lenv P O R ρ a va) (hx : decV va = some x) (hok : ResOK lenv (op.f [x])) :
-    TermSim lenv P O R ρ (.app (.const c) a) (resV (op.f [x])) := by
-  intro Γ σ st st' ctx at' hR hsc hρ hfr hdead hc hst
-  rw [compileTerm_app_const, N.appConst, runM_read_bind, natDirect?_of hl hop har] at hc
-  obtain ⟨⟨ca0, aa⟩, st1, h1, h2⟩ := runM_bind_ok.mp hc
-  obtain ⟨⟨ca, xa⟩, st2, h3, h4⟩ := runM_bind_ok.mp h2
-  obtain ⟨⟨cr, r⟩, st3, h5, h6⟩ := runM_bind_ok.mp h4
+/-- The context `ctx` and the variables `xs` of a compiled spine simulate the numbers `ns` from `σ`:
+`TermOut` for a list of variables that hold numbers. -/
+def ArgsOut (P : IProg) (ns : List Nat) (σ : IEnv) (n n' : Nat) (ctx : Ctx) (xs : List FVarId) :
+    Prop :=
+  ∀ (k : Code .impure) (Q : IVal → Prop),
+    (∀ δ, DomIn n n' δ → xs.mapM (IEnv.find? (δ ++ σ)) = some (ns.map .num) →
+      ∃ m R, Impure.evalCode P m (δ ++ σ) k = .ok R ∧ Q R) →
+    ∃ m R, Impure.evalCode P m σ (ctx k) = .ok R ∧ Q R
+
+/-- The simulation statement for the derivation `NatArgs lenv ρ t op ns`: `TermSim` for the
+arguments of the spine `t`. -/
+def ArgsSim (lenv : GlobalDeclarations) (P : IProg) (O : Name → Option Origin)
+    (R : List Kername) (ρ : List EVal) (t : LBTerm) (ns : List Nat) : Prop :=
+  ∀ (Γ : List FVarId) (σ : IEnv) (st st' : St) (ctx : Ctx) (xs : List FVarId),
+    (∀ kn ∈ constsOf t, kn ∈ R) → ScopedIn Γ t → EnvRel lenv O ρ Γ σ →
+    FreshFrom st.nextVar σ → IEnv.find? σ deadVar = none →
+    runM (compileArgs Γ t) lenv st = .ok ((ctx, xs), st') → StIn P O st' →
+    ArgsOut P ns σ st.nextVar st'.nextVar ctx xs
+
+/-- The spine without arguments. -/
+theorem sim_argsHead {R : List Kername} {ρ : List EVal} {c : Kername} :
+    ArgsSim lenv P O R ρ (.const c) [] := by
+  intro Γ σ st st' ctx xs _ _ _ _ _ hc _
+  rw [compileArgs_nil Γ (by simp)] at hc
+  simp only [runM_pure_ok, Prod.mk.injEq] at hc
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hc
+  intro k Q hk
+  exact hk [] DomIn.nil rfl
+
+/-- The spine with one more argument. -/
+theorem sim_argsArg (H : CodeHyp lenv P) {R : List Kername} {ρ : List EVal} {f a : LBTerm}
+    {va : EVal} {ns : List Nat} {x : Nat} (ihs : ArgsSim lenv P O R ρ f ns)
+    (iha : TermSim lenv P O R ρ a va) (hx : decV va = some x) :
+    ArgsSim lenv P O R ρ (.app f a) (ns ++ [x]) := by
+  intro Γ σ st st' ctx ys hR hsc hρ hfr hdead hc hst
+  rw [compileArgs_app, N.argSnoc] at hc
+  obtain ⟨⟨c0, xs⟩, st1, h1, h2⟩ := runM_bind_ok.mp hc
+  obtain ⟨⟨ca0, aa⟩, st2, h3, h4⟩ := runM_bind_ok.mp h2
+  obtain ⟨⟨ca, xa⟩, st3, h5, h6⟩ := runM_bind_ok.mp h4
   simp only [runM_pure_ok, Prod.mk.injEq] at h6
   obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h6
-  have le1 := (compileTerm_mono Γ a).le _ _ _ _ h1
-  have le2 := (Mono.mat _).le _ _ _ _ h3
-  have le3 := (Mono.natCall _ _).le _ _ _ _ h5
-  have outa := sim_mat H le1.nextVar (iha Γ σ st st1 ca0 aa
+  have le1 := (compileArgs_mono Γ f).le _ _ _ _ h1
+  have le2 := (compileTerm_mono Γ a).le _ _ _ _ h3
+  have le3 := (Mono.mat _).le _ _ _ _ h5
+  have outs := ihs Γ σ st st1 c0 xs
     (fun kn hk => hR kn (by simp [constsOf, hk])) (fun i hi => hsc i (by simp [occ, hi])) hρ hfr
-    hdead h1 ((hst.mono le3).mono le2)) h3
+    hdead h1 ((hst.mono le3).mono le2)
   intro k Q hk
+  refine outs _ Q fun δs hds hxs => ?_
+  have hfr1 : FreshFrom st1.nextVar (δs ++ σ) := hfr.append hds le1.nextVar
+  have outa := sim_mat H le2.nextVar (iha Γ (δs ++ σ) st1 st2 ca0 aa
+    (fun kn hk => hR kn (by simp [constsOf, hk])) (fun i hi => hsc i (by simp [occ, hi]))
+    (hρ.append hds hfr) hfr1 (find?_deadVar_append hds hdead) h3 (hst.mono le3)) h5
   refine outa _ Q fun δa hda ⟨wa, hwa, hWa⟩ => ?_
   rw [W_decV hWa hx] at hwa
-  have hxs : [xa].mapM (IEnv.find? (δa ++ σ)) = some ([x].map .num) := by simp [hwa]
-  obtain ⟨δc, hdc, hr, hev⟩ := eval_natCall H (natOpOf_mem hop) (by simp [har]) hxs h5
-  obtain ⟨m, R0, hm, hQ⟩ := hk (δc ++ δa)
-    ((hdc.mono (le1.trans le2).nextVar (Nat.le_refl _)).append (hda.mono (Nat.le_refl _) le3.nextVar))
+  have hall : (xs ++ [xa]).mapM (IEnv.find? (δa ++ (δs ++ σ))) = some ((ns ++ [x]).map .num) := by
+    rw [List.map_append]
+    exact mapM_find?_append_list (mapM_find?_append hda hfr1 hxs) (by simp [hwa])
+  have := hk (δa ++ δs) ((hda.mono le1.nextVar (Nat.le_refl _)).append
+    (hds.mono (Nat.le_refl _) (le2.trans le3).nextVar)) (by rwa [List.append_assoc])
+  rwa [List.append_assoc] at this
+
+/-- **Simulation of `natOp`**: the arguments, then the direct call `let y := fap op.name xs`. -/
+theorem sim_natOp (H : CodeHyp lenv P) {R : List Kername} {ρ : List EVal} {f a : LBTerm}
+    {op : NatOp} {va : EVal} {ns : List Nat} {x : Nat} (hs : NatArgs lenv ρ f op ns)
+    (ihs : ArgsSim lenv P O R ρ f ns) (iha : TermSim lenv P O R ρ a va) (hx : decV va = some x)
+    (har : op.ar = ns.length + 1) (hok : ResOK lenv (op.f (ns ++ [x]))) :
+    TermSim lenv P O R ρ (.app f a) (resV (op.f (ns ++ [x]))) := by
+  intro Γ σ st st' ctx at' hR hsc hρ hfr hdead hc hst
+  rw [runM_compileTerm_app_nat (natHead_of_natArgs hs har)] at hc
+  obtain ⟨⟨c0, xs⟩, st1, h1, h2⟩ := runM_bind_ok.mp hc
+  obtain ⟨⟨cr, r⟩, st2, h3, h4⟩ := runM_bind_ok.mp h2
+  simp only [runM_pure_ok, Prod.mk.injEq] at h4
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h4
+  have le1 := (compileArgs_mono Γ (.app f a)).le _ _ _ _ h1
+  have le2 := (Mono.natCall _ _).le _ _ _ _ h3
+  have outs := sim_argsArg H ihs iha hx Γ σ st st1 c0 xs hR hsc hρ hfr hdead h1 (hst.mono le2)
+  intro k Q hk
+  refine outs _ Q fun δs hds hxs => ?_
+  obtain ⟨c, hop⟩ := hs.natOpOf
+  obtain ⟨δc, hdc, hr, hev⟩ := eval_natCall H (natOpOf_mem hop) (by simp [har]) hxs h3
+  obtain ⟨m, R0, hm, hQ⟩ := hk (δc ++ δs)
+    ((hdc.mono le1.nextVar (Nat.le_refl _)).append (hds.mono (Nat.le_refl _) le2.nextVar))
     ⟨_, by rw [List.append_assoc]; exact hr, W_resV hok⟩
   rw [List.append_assoc] at hm
-  obtain ⟨m', hm'⟩ := hev k m R0 hm
-  exact ⟨m', R0, hm', hQ⟩
-
-/-- **Simulation of `natOp2`**: the direct call `let y := fap op.name [xa, xb]`. -/
-theorem sim_natOp2 (H : CodeHyp lenv P) {R : List Kername} {ρ : List EVal} {c : Kername}
-    {op : NatOp} {a b : LBTerm} {va vb : EVal} {x y : Nat}
-    (hl : lookupConst lenv c = some ⟨none⟩) (hop : natOpOf c = some op) (har : op.ar = 2)
-    (iha : TermSim lenv P O R ρ a va) (hx : decV va = some x)
-    (ihb : TermSim lenv P O R ρ b vb) (hy : decV vb = some y) (hok : ResOK lenv (op.f [x, y])) :
-    TermSim lenv P O R ρ (.app (.app (.const c) a) b) (resV (op.f [x, y])) := by
-  intro Γ σ st st' ctx at' hR hsc hρ hfr hdead hc hst
-  rw [compileTerm_app_app_const, N.appConst2, runM_read_bind, natDirect?_of hl hop har] at hc
-  obtain ⟨⟨ca0, aa⟩, st1, h1, h2⟩ := runM_bind_ok.mp hc
-  obtain ⟨⟨ca, xa⟩, st2, h3, h4⟩ := runM_bind_ok.mp h2
-  obtain ⟨⟨cb0, ab⟩, st3, h5, h6⟩ := runM_bind_ok.mp h4
-  obtain ⟨⟨cb, xb⟩, st4, h7, h8⟩ := runM_bind_ok.mp h6
-  obtain ⟨⟨cr, r⟩, st5, h9, h10⟩ := runM_bind_ok.mp h8
-  simp only [runM_pure_ok, Prod.mk.injEq] at h10
-  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h10
-  have le1 := (compileTerm_mono Γ a).le _ _ _ _ h1
-  have le2 := (Mono.mat _).le _ _ _ _ h3
-  have le3 := (compileTerm_mono Γ b).le _ _ _ _ h5
-  have le4 := (Mono.mat _).le _ _ _ _ h7
-  have le5 := (Mono.natCall _ _).le _ _ _ _ h9
-  have hst4 : StIn P O st4 := hst.mono le5
-  have outa := sim_mat H le1.nextVar (iha Γ σ st st1 ca0 aa
-    (fun kn hk => hR kn (by simp [constsOf, hk])) (fun i hi => hsc i (by simp [occ, hi])) hρ hfr
-    hdead h1 (((hst4.mono le4).mono le3).mono le2)) h3
-  intro k Q hk
-  refine outa _ Q fun δa hda ⟨wa, hwa, hWa⟩ => ?_
-  rw [W_decV hWa hx] at hwa
-  have hfr1 : FreshFrom st2.nextVar (δa ++ σ) := hfr.append hda (le1.trans le2).nextVar
-  have outb := sim_mat H le3.nextVar (ihb Γ (δa ++ σ) st2 st3 cb0 ab
-    (fun kn hk => hR kn (by simp [constsOf, hk])) (fun i hi => hsc i (by simp [occ, hi]))
-    (hρ.append hda hfr) hfr1 (find?_deadVar_append hda hdead) h5 (hst4.mono le4)) h7
-  refine outb _ Q fun δb hdb ⟨wb, hwb, hWb⟩ => ?_
-  rw [W_decV hWb hy] at hwb
-  have hwa' : IEnv.find? (δb ++ (δa ++ σ)) xa = some (.num x) :=
-    find?_append_of_fresh hdb hfr1 hwa
-  have hxs : [xa, xb].mapM (IEnv.find? (δb ++ (δa ++ σ))) = some ([x, y].map .num) := by
-    simp [hwa', hwb]
-  obtain ⟨δc, hdc, hr, hev⟩ := eval_natCall H (natOpOf_mem hop) (by simp [har]) hxs h9
-  obtain ⟨m, R0, hm, hQ⟩ := hk (δc ++ (δb ++ δa))
-    ((hdc.mono (le1.trans (le2.trans (le3.trans le4))).nextVar (Nat.le_refl _)).append
-      ((hdb.mono (le1.trans le2).nextVar le5.nextVar).append
-        (hda.mono (Nat.le_refl _) (le3.trans (le4.trans le5)).nextVar)))
-    ⟨_, by rw [List.append_assoc, List.append_assoc]; exact hr, W_resV hok⟩
-  rw [List.append_assoc, List.append_assoc] at hm
   obtain ⟨m', hm'⟩ := hev k m R0 hm
   exact ⟨m', R0, hm', hQ⟩

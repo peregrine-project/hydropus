@@ -5,7 +5,8 @@ import EraseProof.Core.Frame
 
 The traversal reads its local context only at the free variables of the term. `trav` proves this
 frame property (`TravM`) for every function of the traversal, by induction on the fuel. The terms
-must not mention `Int.casesOn` (`MachineFreeM`). The `.machine` branch of `visitConstructor` at
+must not mention `Int.casesOn` (`MachineFreeM`), unless a case on `Int` is a case on its
+constructors (`ErasureConfig.intCtors`). The `.machine` branch of `visitConstructor` at
 `Nat.succ` erases `Nat.add` by `visitConst` and its argument by `visitAppArgs`; both are covered
 because `Nat.add` is a constant whose value `visitMutual` may erase (`DeclsOK.natAdd`). So the
 property applies to the closures of `collectDepsMachine`, whose read expressions mention `Nat.succ`
@@ -21,9 +22,10 @@ namespace EraseProof.Machine.Trav.FrameM
 
 open EraseProof EraseProof.TravFrame
 
-/-- Under `nat := .machine`, `e` does not mention `Int.casesOn`. -/
+/-- Under `nat := .machine`, `e` does not mention `Int.casesOn`, unless a case on `Int` is a case on
+its constructors (`intCtors`), where the traversal treats `Int.casesOn` like any other `casesOn`. -/
 def MachineFreeM (cfg : ErasureConfig) : Expr → Prop
-  | .const c _ => cfg.nat = .machine → c ≠ ``Int.casesOn
+  | .const c _ => cfg.nat = .machine → cfg.intCtors = false → c ≠ ``Int.casesOn
   | .app f a => MachineFreeM cfg f ∧ MachineFreeM cfg a
   | .lam _ t b _ | .forallE _ t b _ => MachineFreeM cfg t ∧ MachineFreeM cfg b
   | .letE _ t v b _ => MachineFreeM cfg t ∧ MachineFreeM cfg v ∧ MachineFreeM cfg b
@@ -360,24 +362,35 @@ theorem casesInfo?_spec {decls : List ConstantInfo} {n : Name} {ci : CasesInfo}
     · cases h
   · cases h
 
+/-- A constant whose value `visitMutual` may erase: not a theorem, not a recognized `casesOn`. -/
+def GoodConst (decls : List ConstantInfo) (n : Name) : Prop :=
+  (∀ v, findConst decls n ≠ some (.thmInfo v)) ∧ casesInfo? decls n = none
+
+/-- The other members of a declaration's block have no value or are constants whose value `visitMutual` may erase: the
+members of a block of inductive types, and the members of a block of functions. `OwnBlockValues` is the case without blocks of
+functions. -/
+def MemberValues (decls : List ConstantInfo) : Prop :=
+  ∀ ci ∈ decls, ∀ n ∈ ci.all, n = ci.name ∨
+    (∀ ci', findConst decls n = some ci' → ci'.value? (allowOpaque := true) = none) ∨ GoodConst decls n
+
+theorem MemberValues.of_own {decls : List ConstantInfo} (h : OwnBlockValues decls) : MemberValues decls :=
+  fun ci hci n hn => (h ci hci n hn).imp_right .inl
+
 /-- What the frame property `trav` assumes of the declarations, and of the compiled pre-definitions
 (`Erasure.preDef?`) that `visitMutual` erases in place of values. -/
 structure DeclsOK (pc : PureCtx) (cfg : ErasureConfig) : Prop where
   closed : ClosedDecls pc.decls
   mf : ∀ ci ∈ pc.decls, ∀ x, ReadExpr pc.decls ci x → MachineFreeM cfg x
-  blk : OwnBlockValues pc.decls
+  blk : MemberValues pc.decls
   idx : NoIndexFields pc.decls
   pre : ∀ ci ∈ pc.decls, ∀ p, preDef? pc.view cfg ci = some p → casesInfo? pc.decls ci.name = none →
     FVarsIn (fun _ => False) p ∧ MachineFreeM cfg p
   natAdd : cfg.nat = .machine → GoodConst pc.decls ``Nat.add
 
-/-- A constant whose value `visitMutual` may erase: not a theorem, not a recognized `casesOn`. -/
-def GoodConst (decls : List ConstantInfo) (n : Name) : Prop :=
-  (∀ v, findConst decls n ≠ some (.thmInfo v)) ∧ casesInfo? decls n = none
-
-/-- A recognized `casesOn` that is not `Int.casesOn` under `nat := .machine`. -/
+/-- A recognized `casesOn` that is not `Int.casesOn` under `nat := .machine` without `intCtors`. -/
 def CasesOK (decls : List ConstantInfo) (cfg : ErasureConfig) (ci : CasesInfo) : Prop :=
-  ∃ n, casesInfo? decls n = some ci ∧ (cfg.nat = .machine → n ≠ ``Int.casesOn)
+  ∃ n, casesInfo? decls n = some ci ∧
+    (cfg.nat = .machine → cfg.intCtors = false → n ≠ ``Int.casesOn)
 
 theorem RA.casesInfo (n : Name) :
     RA pc cfg S (fun r => r = casesInfo? pc.decls n)
@@ -465,7 +478,7 @@ theorem mem_extract' {γ : Type} {xs : Array γ} {i j : Nat} {a : γ} (h : a ∈
   exact Array.getElem_mem _
 
 theorem Good.dummy : Good S cfg (.const `_inhabitedExprDummy []) :=
-  ⟨trivial, fun _ => by decide⟩
+  ⟨trivial, fun _ _ => by decide⟩
 
 /-- The value that `visitMutual` erases for a constant it is called on: the value of the
 declaration `PureM.declInfo?` returns (`declView`), the compiled pre-definition if there is one. -/
@@ -506,7 +519,7 @@ theorem RA.own (hD : DeclsOK pc cfg) {n : Name} {ci : ConstantInfo}
   | some v => exact value_good hD hc hn hv
 
 /-- The declaration whose value `visitMutual`'s fix branch erases for another member of the block:
-the one `declInfo?` returns, which has no value (`OwnBlockValues`). -/
+the one `declInfo?` returns, which has no value or a `Good` one (`MemberValues`). -/
 theorem RA.member (hD : DeclsOK pc cfg) {n : Name} {ci : ConstantInfo}
     (hc : (findConst pc.decls n).map (declView pc.view cfg) = some ci) {n' : Name}
     (hn' : n' ∈ ci.all) (hne : ¬ (n' == ci.name) = true) :
@@ -518,17 +531,22 @@ theorem RA.member (hD : DeclsOK pc cfg) {n : Name} {ci : ConstantInfo}
   rw [hall] at hn'
   rw [hnm] at hne
   unfold Erasure.getDeclInfo
-  refine RA.read_bind (fun c _ => ?_) (fun _ _ _ => rfl)
+  refine RA.read_bind (fun c hcfg => ?_) (fun _ _ _ => rfl)
   refine RA.bind (RA.declInfo c.config n') fun r hr => ?_
   subst hr
   split
   · rename_i ci' hci'
-    obtain ⟨ci₁, hc₁, rfl⟩ := Option.map_eq_some_iff.1 hci'
     refine RA.pure ?_
     rw [value!_eq]
-    rcases hD.blk ci₀ hmem n' hn' with h | h
+    rcases hD.blk ci₀ hmem n' hn' with h | h | h
+    rotate_right
+    · rw [hcfg] at hci'
+      cases hv : ci'.value? (allowOpaque := true) with
+      | none => exact Good.dummy
+      | some v => exact value_good hD hci' h hv
     · exact absurd (beq_iff_eq.2 h) hne
-    · have hv := h ci₁ hc₁
+    · obtain ⟨ci₁, hc₁, rfl⟩ := Option.map_eq_some_iff.1 hci'
+      have hv := h ci₁ hc₁
       have hv' : (declView pc.view c.config ci₁).value? (allowOpaque := true) = none := by
         cases ci₁ <;> simp_all [ConstantInfo.value?, declView, preDef?]
       rw [hv']
@@ -619,7 +637,7 @@ theorem Good.app' {f a : Expr} (hf : Good S cfg f) (ha : Good S cfg a) : Good S 
 
 theorem Good.mkAppN2 {c : Name} {a b : Expr} (hc : cfg.nat = .machine → c ≠ ``Int.casesOn)
     (ha : Good S cfg a) (hb : Good S cfg b) : Good S cfg (mkAppN (.const c []) #[a, b]) :=
-  ⟨⟨⟨trivial, ha.1⟩, hb.1⟩, ⟨⟨hc, ha.2⟩, hb.2⟩⟩
+  ⟨⟨⟨trivial, ha.1⟩, hb.1⟩, ⟨⟨fun h _ => hc h, ha.2⟩, hb.2⟩⟩
 
 /-- The `Nat` branch of `visitCasesOn` under `nat := .machine`, after the zero alternative. -/
 macro (name := _raNatcaseM) "ra_natcaseM" T:term "," halts:term : tactic => `(tactic| (
@@ -710,7 +728,7 @@ structure TravM (pc : PureCtx) (cfg : ErasureConfig) (fuel : Nat) : Prop where
   casesF : ∀ {S ci args}, CasesOK pc.decls cfg ci → (∀ a ∈ args, Good S cfg a) →
     RA pc cfg S (fun _ => True) (visitCases (m := PureM) fuel ci args)
   casesOnF : ∀ {S iv} {alts : Erasure.AssocMap Name (Nat × Expr)} {d},
-    (cfg.nat = .machine → iv.name ≠ ``Int) →
+    (cfg.nat = .machine → cfg.intCtors = false → iv.name ≠ ``Int) →
     (∀ (k : Name) (v : Nat × Expr), alts[k]? = some v → Good S cfg v.2) →
     RA pc cfg S (fun _ => True) (visitCasesOn (m := PureM) fuel iv alts ∅ none d)
   alt : ∀ {S k mask e}, Good S cfg e →
@@ -1036,7 +1054,7 @@ theorem step_mutual {n : Name} (hn : GoodConst pc.decls n) :
 
 omit hD in
 theorem step_casesOn {iv : InductiveVal} {alts : Erasure.AssocMap Name (Nat × Expr)} {d : LBTerm}
-    (hint : cfg.nat = .machine → iv.name ≠ ``Int)
+    (hint : cfg.nat = .machine → cfg.intCtors = false → iv.name ≠ ``Int)
     (halts : ∀ (k : Name) (v : Nat × Expr), alts[k]? = some v → Good S cfg v.2) :
     RA pc cfg S (fun _ => True) (visitCasesOn (m := PureM) (fuel + 1) iv alts ∅ none d) := by
   rw [visitCasesOn]
@@ -1048,9 +1066,24 @@ theorem step_casesOn {iv : InductiveVal} {alts : Erasure.AssocMap Name (Nat × E
     · rename_i hk
       exact RA.bind (T.expr (halts _ _ hk)) fun _ _ => by ra_natcaseM T, halts
     · exact RA.bind (RA.pure (P := fun _ => True) trivial) fun _ _ => by ra_natcaseM T, halts
-  · exfalso
-    subst hc
-    exact hint ‹_ = Config.Nat.machine› ‹_›
+  · subst hc
+    refine RA.read_bind (fun c' hc' => ?_) (fun _ _ _ => rfl)
+    refine RA.ite (fun _ => ?_) (fun hic => ?_)
+    · refine RA.bind (RA.register_inductive _) fun r _ => ?_
+      obtain ⟨indid, argmasks⟩ := r
+      dsimp only
+      refine RA.bind (RA.forIn (I := fun _ => True) trivial fun ctorName _ acc _ => ?_) fun _ _ =>
+        RA.pure trivial
+      split
+      · exact RA.pure trivial
+      · split
+        · rename_i hk
+          rw [Erasure.AssocMap.getD_empty]
+          exact RA.bind (T.alt (halts _ _ hk)) fun _ _ => RA.pure trivial
+        · exact RA.bind (RA.pure (P := fun _ => True) trivial) fun _ _ => RA.pure trivial
+    · exfalso
+      rw [hc'] at hic
+      exact hint ‹_ = Config.Nat.machine› (by simpa using hic) ‹_›
   · refine RA.bind (RA.register_inductive _) fun r _ => ?_
     obtain ⟨indid, argmasks⟩ := r
     dsimp only
@@ -1069,7 +1102,8 @@ theorem step_cases {ci : CasesInfo} {args : Array Expr} (hci : CasesOK pc.decls 
     RA pc cfg S (fun _ => True) (visitCases (m := PureM) (fuel + 1) ci args) := by
   obtain ⟨n, hn, hint⟩ := hci
   obtain ⟨⟨T₀, hT₀, hind⟩, hctor⟩ := casesInfo?_spec hn
-  have hint' : cfg.nat = .machine → ci.indName ≠ ``Int := fun hm h => hint hm (by rw [hT₀, ← hind, h])
+  have hint' : cfg.nat = .machine → cfg.intCtors = false → ci.indName ≠ ``Int :=
+    fun hm hi h => hint hm hi (by rw [hT₀, ← hind, h])
   rw [visitCases]
   refine RA.bind (RA.getOrFail _ _) fun discr hdiscr => ?_
   have hd : Good S cfg discr := hargs discr (Array.mem_of_getElem? hdiscr)
@@ -1081,10 +1115,10 @@ theorem step_cases {ci : CasesInfo} {args : Array Expr} (hci : CasesOK pc.decls 
     · refine RA.ite (fun _ => RA.pure trivial) fun _ => ?_
       refine RA.typeLevel hD.closed hd.1 fun u => ?_
       dsimp only
-      have hname : cfg.nat = .machine → indVal.name ≠ ``Int := by
+      have hname : cfg.nat = .machine → cfg.intCtors = false → indVal.name ≠ ``Int := by
         have := (findDecl_eq_some (l := pc.decls) hci1).2
-        intro hm h
-        exact hint' hm (by rw [← this]; exact h)
+        intro hm hi h
+        exact hint' hm hi (by rw [← this]; exact h)
       refine RA.bind (RA.forIn (I := fun (acc : Erasure.AssocMap Name (Nat × Expr) × Option (Nat × Expr) ×
           List CasesAltInfo) => (∀ (k : Name) (v : Nat × Expr), acc.1[k]? = some v → Good S cfg v.2) ∧
           acc.2.1 = none ∧
@@ -1156,8 +1190,8 @@ theorem trav (hD : DeclsOK pc cfg) : ∀ fuel, TravM pc cfg fuel
 in `S` does not depend on the locals outside `S`, when the declarations' read expressions are
 closed (`ClosedDecls`), the visited term and the read expressions do not mention
 `Int.casesOn` under `nat := .machine` (`MachineFreeM`), `Nat.add` is a constant whose value
-`visitMutual` may erase (`GoodConst`), the only member of a declaration's block
-with a value is the declaration itself (`OwnBlockValues`), the constructors of recognized
+`visitMutual` may erase (`GoodConst`), the other members of a declaration's block
+have no value or are such constants (`MemberValues`), the constructors of recognized
 `casesOn` constants have no index fields (`NoIndexFields`), and the compiled pre-definitions that
 `visitMutual` erases in place of values (of declarations that are not recognized `casesOn`
 constants) are closed and `MachineFreeM`. Both runs start from the same state and
@@ -1168,7 +1202,7 @@ theorem visit_agreeM {S : FVarId → Prop} {pc : PureCtx} {tc : TravCtx} {st : E
     {ps : PureState} {ls₁ ls₂ : List Local} {fuel : Nat} {e : Expr}
     (hcl : ClosedDecls pc.decls) (hmf : MachineFreeM tc.config e)
     (hmfd : ∀ ci ∈ pc.decls, ∀ x, ReadExpr pc.decls ci x → MachineFreeM tc.config x)
-    (hblk : OwnBlockValues pc.decls) (hidx : NoIndexFields pc.decls)
+    (hblk : MemberValues pc.decls) (hidx : NoIndexFields pc.decls)
     (hpre : ∀ ci ∈ pc.decls, ∀ p, preDef? pc.view tc.config ci = some p →
       casesInfo? pc.decls ci.name = none → FVarsIn (fun _ => False) p ∧ MachineFreeM tc.config p)
     (hadd : tc.config.nat = .machine → GoodConst pc.decls ``Nat.add)

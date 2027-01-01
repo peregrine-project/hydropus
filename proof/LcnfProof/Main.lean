@@ -34,8 +34,8 @@ Derived from the success of the translation and the hypotheses on the input (`Si
 * `globals`: the constant of a declaration is bound to the λ-abstraction of a translation of its
   code, or, for a member of a recursive component, to `fix defs i` whose unfolding is one
   (`Adequacy.globalsEnv_rec_of`, `Adequacy.fixMember_of`); the constant of a builtin is an axiom;
-* `nat`: the realized axioms `Nat.add`, `Nat.beq`, `Nat.sub` compute on 63-bit integers
-  (`Adequacy.natOk_of`);
+* `nat`: the realized axioms `Nat.add`, `Nat.beq`, `Nat.sub` compute on the λ□ values `natTerm`
+  of all numbers (`Adequacy.natOk_of`);
 * `env`: the constructors of `Γ.C` (those of the inductives that the code meets: constructor
   applications, `Bool` for a `cases` on `Nat`) are in the λ□ environment, with the numbers of
   parameters and fields, in a non-propositional inductive (`Adequacy.envCtor_of`); the other
@@ -66,7 +66,7 @@ mutual
 /-- A first-order value related to a λ□ term is its readback. -/
 theorem V.readback : ∀ {v : Val} {t : LBTerm}, VX Γ Xc v t → FirstOrder v → t = readback Γ.F v
   | _, _, .erased, _ => rfl
-  | _, _, .nat _, _ => rfl
+  | _, _, .nat, _ => rfl
   | _, _, .str, h => by cases h
   | _, _, .ctor _ _ htab _ _ hl, h => by
     simp only [readback, htab]
@@ -100,7 +100,7 @@ theorem erase_lcnf_correct_evalDeclTD (pc : PureCtx) (comps : List Component) (f
     (hAr : ∀ c, Γ.Ar c = ((progOfComps Γ.F comps).prim? c).map (·.1))
     (hCs : ∀ c, Γ.C c ↔ Adequacy.CtorMet (findConst pc.decls) comps c)
     (hdec : ∃ ind cidx, ctorTab Γ.F ``Decidable.intro = some (ind, cidx, 1, 2))
-    (hC : Adequacy.CompsOk pc comps) (hNP : Adequacy.NoPure comps)
+    {ic : Bool} (hC : Adequacy.CompsOk pc comps ic) (hNP : Adequacy.NoPure comps)
     (hlast : ∃ pre d0, comps = pre ++ [[(f, some d0)]])
     (hnc : ∀ ci, findConst pc.decls f ≠ some (.ctorInfo ci))
     (hinj : ∀ n m, Adequacy.KAll pc comps n → Adequacy.KAll pc comps m →
@@ -116,9 +116,9 @@ theorem erase_lcnf_correct_evalDeclTD (pc : PureCtx) (comps : List Component) (f
       Erasure.Pure.isPropFormerType ⟨pc.decls⟩ oracleFuel [] iv.type = .ok false)
     (hTyped : evalDeclT Γ.F (progOfComps Γ.F comps) fuel f = .ok v)
     (hTrans : ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws)) :
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws)) :
     ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws) ∧
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws) ∧
       LBEvalPD (natRealizer (findConst pc.decls)) defaultFlags lenv main
         (readback (findConst pc.decls) v) := by
   obtain ⟨lenv, main, ws, htr⟩ := hTrans
@@ -172,7 +172,7 @@ theorem erase_lcnf_correct_evalDeclT (pc : PureCtx) (comps : List Component) (f 
     (hAr : ∀ c, Γ.Ar c = ((progOfComps Γ.F comps).prim? c).map (·.1))
     (hCs : ∀ c, Γ.C c ↔ Adequacy.CtorMet (findConst pc.decls) comps c)
     (hdec : ∃ ind cidx, ctorTab Γ.F ``Decidable.intro = some (ind, cidx, 1, 2))
-    (hC : Adequacy.CompsOk pc comps) (hNP : Adequacy.NoPure comps)
+    {ic : Bool} (hC : Adequacy.CompsOk pc comps ic) (hNP : Adequacy.NoPure comps)
     (hlast : ∃ pre d0, comps = pre ++ [[(f, some d0)]])
     (hnc : ∀ ci, findConst pc.decls f ≠ some (.ctorInfo ci))
     (hinj : ∀ n m, Adequacy.KAll pc comps n → Adequacy.KAll pc comps m →
@@ -188,16 +188,17 @@ theorem erase_lcnf_correct_evalDeclT (pc : PureCtx) (comps : List Component) (f 
       Erasure.Pure.isPropFormerType ⟨pc.decls⟩ oracleFuel [] iv.type = .ok false)
     (hTyped : evalDeclT Γ.F (progOfComps Γ.F comps) fuel f = .ok v)
     (hTrans : ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws)) :
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws)) :
     ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws) ∧
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws) ∧
       LBEvalP (natRealizer (findConst pc.decls)) defaultFlags lenv main
         (readback (findConst pc.decls) v) := by
   obtain ⟨lenv, main, ws, htr, e⟩ := erase_lcnf_correct_evalDeclTD pc comps f fuel v hfrag hfo Γ hF hE hH hbool hD hAr hCs hdec hC hNP hlast hnc hinj hblk hBR
       hProp hTyped hTrans
   exact ⟨lenv, main, ws, htr, e.toP⟩
 
-/-- **Correctness of `#erase_lcnf`** (base phase, default configuration), relative to the named
+/-- **Correctness of `#erase_lcnf`** (base phase, default configuration but for `intCtors`, which may
+be set; `ic := false` is the default), relative to the named
 hypotheses on the input, on the context `Γ`, and `hProp` (the oracle `isPropFormerType`). The
 program type-checks (`hTyped`, decidable: `LcnfProof.Typed.typeCheck`) and its root returns `v`
 (`hrun`, the untyped semantics `evalDecl`). -/
@@ -212,7 +213,7 @@ theorem erase_lcnf_correct (pc : PureCtx) (comps : List Component) (f : Name) (f
     (hAr : ∀ c, Γ.Ar c = ((progOfComps Γ.F comps).prim? c).map (·.1))
     (hCs : ∀ c, Γ.C c ↔ Adequacy.CtorMet (findConst pc.decls) comps c)
     (hdec : ∃ ind cidx, ctorTab Γ.F ``Decidable.intro = some (ind, cidx, 1, 2))
-    (hC : Adequacy.CompsOk pc comps) (hNP : Adequacy.NoPure comps)
+    {ic : Bool} (hC : Adequacy.CompsOk pc comps ic) (hNP : Adequacy.NoPure comps)
     (hlast : ∃ pre d0, comps = pre ++ [[(f, some d0)]])
     (hnc : ∀ ci, findConst pc.decls f ≠ some (.ctorInfo ci))
     (hinj : ∀ n m, Adequacy.KAll pc comps n → Adequacy.KAll pc comps m →
@@ -229,9 +230,9 @@ theorem erase_lcnf_correct (pc : PureCtx) (comps : List Component) (f : Name) (f
     (hTyped : Typed.typeCheck Γ.F comps = true)
     (hrun : evalDecl (progOfComps Γ.F comps) fuel f = .ok v)
     (hTrans : ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws)) :
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws)) :
     ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws) ∧
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws) ∧
       LBEvalP (natRealizer (findConst pc.decls)) defaultFlags lenv main
         (readback (findConst pc.decls) v) :=
   erase_lcnf_correct_evalDeclT pc comps f fuel v hfrag hfo Γ hF hE hH hbool hD hAr hCs hdec hC hNP hlast hnc hinj hblk hBR hProp

@@ -56,8 +56,7 @@ theorem srcEval_app_rec_split {c : Name} {us : List Level} {rv : RecursorVal} {a
   | eta he =>
     rw [hsnoc] at hE
     obtain ⟨rfl, rfl, rfl⟩ := SimIota.mkAppN_inj hE
-    simp [EvalEnv.etaSpine?, specialArity, hrec, hlen] at he
-    exact absurd he.1 (by omega)
+    simp [EvalEnv.etaSpine?, specialArity, hrec, hlen] at he <;> exact absurd he.1 (by omega)
   | ctor hf =>
     rw [hsnoc] at hE
     obtain ⟨rfl, rfl, -⟩ := SimIota.mkAppN_inj hE
@@ -178,7 +177,6 @@ theorem recCasesStepX_sound {e e' : Expr} (h : recCasesStepX σ e = some e') :
     simp only [specialArity, hdef, hks, Option.map_some] at h2
     cases h2
     rw [heF', substF_mkAppN, substF_const, mkAppN_snoc', SrcDefeq.getAppNumArgs_mkAppN_const] at h3
-    simp [hal] at h3
-    omega
+    simp [hal] at h3 <;> omega
 
 end Middle.LcnfInit.RootRecX

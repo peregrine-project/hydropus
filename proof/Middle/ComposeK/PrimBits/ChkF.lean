@@ -9,7 +9,7 @@ open Middle.FrontProg.Inst Middle.FrontProg.EnvLit Middle.FrontProg.Closed
 
 namespace Middle.Prim.Bits
 
-open Middle.ComposeK.Iface15 Middle.ComposeK.Iface16 Middle.ComposeK.Iface17 Middle.ComposeK.Iface18
+open Middle.ComposeK.Iface16 Middle.ComposeK.Iface17 Middle.ComposeK.Iface18
 
 theorem land_main : mainB 300 300 L0.E L0.B hE0 landA.e = true := by decide +kernel
 theorem lor_main : mainB 300 300 L0.E L0.B hE0 lorA.e = true := by decide +kernel

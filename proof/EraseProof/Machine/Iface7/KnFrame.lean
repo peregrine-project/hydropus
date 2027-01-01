@@ -267,8 +267,9 @@ inductive is an inductive of the closure whose block name is its declaration's; 
 registered inductive is registered whole. The fields `entries` and `whole` are `StateOKMX`'s;
 the others are the name parts of its `registered` and `inductives`, without the erasure
 relations, so that the invariant holds at the intermediate states of `visitMutual`'s fixpoint
-loop. Counterpart: `fresh_global` (MetaRocq, `MR common/theories/EnvironmentTyping.v`). -/
-structure KnI (σ : EvalEnv) (st : ErasureState) : Prop where
+loop. `KnI` adds the clause on blocks; this part holds while the members of a block are registered one after the other.
+Counterpart: `fresh_global` (MetaRocq, `MR common/theories/EnvironmentTyping.v`). -/
+structure KnIOpen (σ : EvalEnv) (st : ErasureState) : Prop where
   nodup : KnNodup st.gdecls
   entries : ∀ d ∈ st.gdecls, (∃ c : Name, st.constants[c]? = some d.1) ∨
     ∃ (T : Name) (r : InductiveId × InductiveArgMasks), st.inductives[T]? = some r ∧
@@ -280,10 +281,15 @@ structure KnI (σ : EvalEnv) (st : ErasureState) : Prop where
   whole : ∀ (T : Name) (r : InductiveId × InductiveArgMasks), st.inductives[T]? = some r →
     ∀ iv, findDecl σ.decls T = some (.inductInfo iv) → ∀ n ∈ iv.all, (st.inductives[n]?).isSome
 
+/-- **The invariant for distinct kernames**: `KnIOpen`, and the members of a block of definitions are registered together
+(`BlockReg`, a clause of `StateOKMX`). -/
+structure KnI (σ : EvalEnv) (st : ErasureState) : Prop extends KnIOpen σ st where
+  blocks : BlockReg σ st
+
 /-- `KnI` reads only the registered constants, the inductives and the λ□ environment. -/
 theorem knI_reads (σ : EvalEnv) : IReads (KnI σ) := by
   intro s s' hc hi hg h
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, h.blocks.congr hc⟩
   · rw [hg]; exact h.nodup
   · rw [hg, hc, hi]; exact h.entries
   · rw [hc]; exact h.registered
@@ -296,23 +302,23 @@ theorem KnI.toNodup {σ : EvalEnv} {st : ErasureState} (h : KnI σ st) : KnNodup
 
 /-- **`KnI` at the empty state.** -/
 theorem knI_empty (σ : EvalEnv) : KnI σ {} := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, .empty⟩
   · exact List.nodup_nil
   · intro d hd; exact absurd hd List.not_mem_nil
   · intro c kn h; simp at h
   · intro T r h; simp at h
   · intro T r h; simp at h
 
-/-- **Registering an unregistered constant of the closure with its entry keeps `KnI`**: the
+/-- **Registering an unregistered constant of the closure with its entry keeps `KnIOpen`**: the
 entry's kername is fresh (an entry with it would be a registered constant's, the same constant by
 `KernameInj`, or a block's, excluded by `KnNotBlock`). The sites: `addAxiom`, the value and
 fixpoint branches of `visitMutual`, `addNatRecMachine`. Counterpart: `fresh_global` (MetaRocq,
 `MR common/theories/EnvironmentTyping.v`). -/
-theorem KnI.pushReg {σ : EvalEnv} {st : ErasureState} (h : KnI σ st)
+theorem KnIOpen.pushReg {σ : EvalEnv} {st : ErasureState} (h : KnIOpen σ st)
     (hinj : KernameInj σ.decls) {c : Name} (hc : (findDecl σ.decls c).isSome)
     (hnb : KnNotBlock σ c) (hnew : st.constants[c]? = none) (g : GlobalDecl) :
-    KnI σ { st with constants := st.constants.insert c (toKername c),
-                    gdecls := (toKername c, g) :: st.gdecls } := by
+    KnIOpen σ { st with constants := st.constants.insert c (toKername c),
+                        gdecls := (toKername c, g) :: st.gdecls } := by
   have hfresh : ∀ d ∈ st.gdecls, d.1 ≠ toKername c := by
     intro d hd heq
     rcases h.entries d hd with ⟨c', hc'⟩ | ⟨T, r, hT, hbl⟩
@@ -351,6 +357,14 @@ theorem KnI.pushReg {σ : EvalEnv} {st : ErasureState} (h : KnI σ st)
       exact ⟨rfl, hc, hnb⟩
     · exact h.registered c' kn hc'
 
+/-- **Registering a constant that can be registered alone (`RegAlone`) keeps `KnI`** (`KnIOpen.pushReg`). -/
+theorem KnI.pushReg {σ : EvalEnv} {st : ErasureState} (h : KnI σ st)
+    (hinj : KernameInj σ.decls) {c : Name} (hc : (findDecl σ.decls c).isSome)
+    (hnb : KnNotBlock σ c) (hal : RegAlone σ c) (hnew : st.constants[c]? = none) (g : GlobalDecl) :
+    KnI σ { st with constants := st.constants.insert c (toKername c),
+                    gdecls := (toKername c, g) :: st.gdecls } :=
+  ⟨h.toKnIOpen.pushReg hinj hc hnb hnew g, h.blocks.insert hal⟩
+
 section
 variable {pc : PureCtx} {C : TravCtx → Prop}
 
@@ -358,14 +372,14 @@ variable {pc : PureCtx} {C : TravCtx → Prop}
 registered constant). Counterpart: `fresh_global` (MetaRocq,
 `MR common/theories/EnvironmentTyping.v`). -/
 theorem InvIn.addAxiom {σ : EvalEnv} {n : Name} (hinj : KernameInj σ.decls)
-    (hn : (findDecl σ.decls n).isSome) (hnb : KnNotBlock σ n) :
+    (hn : (findDecl σ.decls n).isSome) (hnb : KnNotBlock σ n) (hal : RegAlone σ n) :
     InvIn pc C (KnI σ) (Erasure.addAxiom (m := PureM) n) := by
   intro st tc ps r st' ps' _ hs hr
   cases hnew : st.constants[n]? with
   | none =>
     rw [AsmNat.addAxiom_run hnew] at hr
     cases hr
-    exact hs.pushReg hinj hn hnb hnew _
+    exact hs.pushReg hinj hn hnb hal hnew _
   | some kn =>
     exfalso
     have h : EraseProof.Machine.RunsP tc pc (Erasure.addAxiom (m := PureM) n) st r st' :=
@@ -384,12 +398,12 @@ theorem InvIn.addAxiom {σ : EvalEnv} {n : Name} (hinj : KernameInj σ.decls)
 /-- **`ensureAxiom` keeps `KnI`** (`addAxiom` on an unregistered constant). Counterpart:
 `fresh_global` (MetaRocq, `MR common/theories/EnvironmentTyping.v`). -/
 theorem InvIn.ensureAxiom {σ : EvalEnv} {n : Name} (hinj : KernameInj σ.decls)
-    (hn : (findDecl σ.decls n).isSome) (hnb : KnNotBlock σ n) :
+    (hn : (findDecl σ.decls n).isSome) (hnb : KnNotBlock σ n) (hal : RegAlone σ n) :
     InvIn pc C (KnI σ) (Erasure.ensureAxiom (m := PureM) n) := by
   unfold Erasure.ensureAxiom
   repeat' with_reducible_and_instances first
     | exact InvIn.pure _
-    | exact InvIn.addAxiom hinj hn hnb
+    | exact InvIn.addAxiom hinj hn hnb hal
     | refine InvIn.bind ?_ fun _ => ?_
     | refine InvIn.ite (fun _ => ?_) (fun _ => ?_)
     | exact InvIn.of_keepsCG (knI_reads σ) (KeepsCG.get)

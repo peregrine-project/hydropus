@@ -7,9 +7,10 @@ import LcnfProof.PassBN.WfBC2
 globals of the constants and the entry (no parameter), `boxName` (one), the wrappers of the
 constructors (their arity, below `256` by `ctorB`), the lifted `λ`s and fixpoint definitions (the
 free indices of the body, then the argument). The free indices of `t` above `d` number at most
-`Middle.size t` (`length_freeAbove`), and `sizeEB` bounds the sizes by `2 ^ 15`. `wrapDs` adds
-the wrappers of `goodW` (two parameters). The condition is `arP` of `WGen.lean`, with the bound of
-the size of the compiled term as hypothesis.
+`Middle.size t` (`length_freeAbove`), and at most the length of the environment
+(`length_freeAbove_le`), which grows by at most `depth t` inside `t`. `sizeEB` bounds the size by
+`2 ^ 15` or the depth by `2 ^ 16` (`Bnd`). `wrapDs` adds the wrappers of `goodW` (two parameters).
+The condition is `arP` of `WGen.lean`, with `Bnd` of the compiled term as hypothesis.
 
 Counterpart: none in CertiRocq (its C backend has no bound on the arity of functions).
 -/
@@ -147,6 +148,43 @@ theorem size_mem_D {d : @FixDef LBTerm} :
     · subst h; simp only [Middle.sizeD]; omega
     · have := size_mem_D h; simp only [Middle.sizeD]; omega
 
+/-! ## Free indices against the environment -/
+
+theorem length_freeAbove_le (n d : Nat) (t : LBTerm) : (freeAbove n d t).length ≤ n := by
+  simpa only [freeAbove, List.length_range] using
+    List.length_filter_le (fun i => occ (i + d) t) (List.range n)
+
+theorem length_freeAboveD_le (n d : Nat) (defs : List (@FixDef LBTerm)) :
+    (freeAboveD n d defs).length ≤ n := by
+  simpa only [freeAboveD, List.length_range] using
+    List.length_filter_le (fun i => occD (i + d) defs) (List.range n)
+
+theorem length_liftEnv (n : Nat) (fvs : List Nat) (ps : List FVarId) :
+    (liftEnv n fvs ps).length = n := by simp only [liftEnv, List.length_map, List.length_range]
+
+theorem depth_mem_B {ns : List BinderName} {t : LBTerm} :
+    ∀ {brs : List (List BinderName × LBTerm)}, (ns, t) ∈ brs → depth t + ns.length ≤ depthB brs
+  | [], h => by simp at h
+  | (ns', t') :: bs, h => by
+    rcases List.mem_cons.mp h with h | h
+    · cases h; simp only [depthB]; omega
+    · have := depth_mem_B h; simp only [depthB]; omega
+
+theorem depth_mem_D {d : @FixDef LBTerm} :
+    ∀ {defs : List (@FixDef LBTerm)}, d ∈ defs → depth d.body ≤ depthD defs
+  | [], h => by simp at h
+  | ⟨na, b, ra⟩ :: ds, h => by
+    rcases List.mem_cons.mp h with h | h
+    · subst h; simp only [depthD]; omega
+    · have := depth_mem_D h; simp only [depthD]; omega
+
+/-- The bound under which `t` is compiled in an environment of length `n`: few nodes, or few
+binders in scope inside `t`. -/
+def Bnd (n : Nat) (t : LBTerm) : Prop := Middle.size t < 2 ^ 15 ∨ n + depth t < 2 ^ 16
+
+theorem bnd_of_sizeOK {t : LBTerm} (h : sizeOK t = true) : Bnd 0 t := by
+  simpa only [sizeOK, Bnd, Bool.or_eq_true, decide_eq_true_eq, Nat.zero_add] using h
+
 /-! ## The invariant -/
 
 /-- Fewer than `2 ^ 16` parameters. -/
@@ -246,6 +284,18 @@ theorem InvA.forIn_mem {α β : Type} {f : α → β → M (ForInStep β)} :
     | done b' => exact InvA.pure trivial
     | yield b' => exact InvA.forIn_mem l (fun a' ha' => hf a' (by simp [ha'])) b'
 
+/-- A loop whose steps add one to `μ` adds the length of the list. -/
+theorem InvA.forIn_len {α β : Type} {f : α → β → M (ForInStep β)} (μ : β → Nat)
+    (hf : ∀ a b, InvA lenv (fun r => ∃ b', r = .yield b' ∧ μ b' = μ b + 1) (f a b)) :
+    ∀ (l : List α) (b : β), InvA lenv (fun r => μ r = μ b + l.length) (ForIn.forIn l b f)
+  | [], b => by simpa using (InvA.pure rfl : InvA lenv (fun r : β => μ r = μ b) (Pure.pure b))
+  | a :: l, b => by
+    simp only [List.forIn_cons]
+    refine InvA.bind (hf a b) fun r hr => ?_
+    obtain ⟨b', rfl, hb⟩ := hr
+    exact InvA.mono (InvA.forIn_len μ hf l b') fun r hr => by
+      simp only [List.length_cons]; omega
+
 /-- One step of a proof of `InvA` with trivial results. -/
 macro "ar_step" : tactic => `(tactic| first
   | exact InvA.pure trivial | exact InvA.freshVar | exact InvA.freshFun _
@@ -261,11 +311,12 @@ theorem InvA.mat (p : Ctx × Atom) : InvA lenv (fun _ => True) (PassB.mat p) := 
 
 theorem InvA.boxV : InvA lenv (fun _ => True) PassB.boxV := InvA.bindV _
 
-theorem InvA.boxes : ∀ n, InvA lenv (fun _ => True) (PassB.boxes n)
-  | 0 => InvA.pure trivial
+theorem InvA.boxes : ∀ n, InvA lenv (fun p => p.2.length = n) (PassB.boxes n)
+  | 0 => InvA.pure rfl
   | n + 1 => by
     unfold PassB.boxes
-    exact InvA.bind InvA.boxV fun _ _ => InvA.bind (InvA.boxes n) fun _ _ => InvA.pure trivial
+    refine InvA.bind InvA.boxV fun _ _ => InvA.bind (InvA.boxes n) fun p hp => InvA.pure ?_
+    simp only [List.length_cons, hp]
 
 theorem InvA.lookupAll (Γ : List FVarId) (is : List Nat) :
     InvA lenv (fun _ => True) (PassB.lookupAll Γ is) := by
@@ -285,34 +336,39 @@ theorem InvA.appGenK {cf ca : M (Ctx × Atom)} (hf : InvA lenv (fun _ => True) c
     (ha : InvA lenv (fun _ => True) ca) : InvA lenv (fun _ => True) (N.appGenK cf ca) := by
   unfold N.appGenK; repeat (first | exact hf | exact ha | exact InvA.mat _ | ar_step)
 
-theorem InvA.appConst (kn : Kername) {ca cf : M (Ctx × Atom)} (ha : InvA lenv (fun _ => True) ca)
-    (hf : InvA lenv (fun _ => True) cf) : InvA lenv (fun _ => True) (N.appConst kn ca cf) := by
-  unfold N.appConst
-  repeat (first | exact ha | exact InvA.mat _ | exact InvA.natCall _ _ | exact InvA.appGenK hf ha |
+/-- One more argument of a spine. -/
+theorem InvA.argSnoc {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)}
+    (hs : InvA lenv (fun _ => True) cs) (ha : InvA lenv (fun _ => True) ca) :
+    InvA lenv (fun _ => True) (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  repeat (first | exact hs | exact ha | exact InvA.mat _ | ar_step)
+
+theorem InvA.appNat (f : LBTerm) {cs : M (Ctx × List FVarId)} {ca cf : M (Ctx × Atom)}
+    (hs : InvA lenv (fun _ => True) cs) (ha : InvA lenv (fun _ => True) ca)
+    (hf : InvA lenv (fun _ => True) cf) : InvA lenv (fun _ => True) (N.appNat f cs ca cf) := by
+  unfold N.appNat
+  repeat (first | exact InvA.argSnoc hs ha | exact InvA.natCall _ _ | exact InvA.appGenK hf ha |
     ar_step)
 
-theorem InvA.appConst2 (kn : Kername) {c0 ca cf : M (Ctx × Atom)} (h0 : InvA lenv (fun _ => True) c0)
-    (ha : InvA lenv (fun _ => True) ca) (hf : InvA lenv (fun _ => True) cf) :
-    InvA lenv (fun _ => True) (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
-  repeat (first | exact h0 | exact ha | exact InvA.mat _ | exact InvA.natCall _ _ |
-    exact InvA.appGenK hf ha | ar_step)
-
 theorem InvA.fixVals (fs : List Name) (qs : List FVarId) :
-    InvA lenv (fun _ => True) (PassB.fixVals fs qs) := by
+    InvA lenv (fun p => p.2.length = fs.length) (PassB.fixVals fs qs) := by
   unfold PassB.fixVals
   dsimp only
-  exact InvA.bind (InvA.forIn (fun _ _ => InvA.bind (InvA.bindV _) fun _ _ => InvA.pure trivial) _ _)
-    fun _ _ => InvA.pure trivial
+  refine InvA.bind (InvA.forIn_len (fun s => s.2.length) (fun _ s => InvA.bind (InvA.bindV _) fun _ _ =>
+    InvA.pure ⟨_, rfl, by simp only [List.length_append, List.length_singleton]⟩) _ _) fun s hs => InvA.pure ?_
+  simpa using hs
 
 theorem InvA.fixPrelude (n : Nat) (fvs : List Nat) (fs : List Name) :
-    InvA lenv (fun p => p.1.length = fvs.length) (PassB.fixPrelude n fvs fs) := by
+    InvA lenv (fun p => p.1.length = fvs.length ∧ p.2.2.2.length = fs.length + n)
+      (PassB.fixPrelude n fvs fs) := by
   unfold PassB.fixPrelude
   refine InvA.bind (InvA.mapM (fun _ => InvA.freshVar) fvs) fun qs hqs => ?_
   refine InvA.bind InvA.freshVar fun x _ => ?_
-  refine InvA.bind (InvA.fixVals fs qs) fun p _ => ?_
+  refine InvA.bind (InvA.fixVals fs qs) fun p hp => ?_
   obtain ⟨cv, ys⟩ := p
-  exact InvA.pure hqs
+  refine InvA.pure ⟨hqs, ?_⟩
+  simp only at hp
+  simp only [List.length_append, length_liftEnv, hp]
 
 theorem lookupCtor_arity {ind : InductiveId} {c : Nat} {mib : MutualInductiveBody}
     {oib : OneInductiveBody} {cb : ConstructorBody} (hC : ctorB lenv = true)
@@ -352,18 +408,25 @@ theorem arD_mkDecl {f : Name} {ps : List FVarId} {b : Code .impure} (h : ps.leng
 
 /-! ## The compilation of terms -/
 
+/-- `Bnd` of a subterm from `Bnd` of the term. -/
+macro "bnd" h:ident : tactic => `(tactic|
+  (simp only [Bnd, Middle.size, Middle.sizeB, depth, depthB] at $h:ident ⊢; omega))
+
 set_option maxHeartbeats 2000000 in
 mutual
 theorem compileTerm_ar (hC : ctorB lenv = true) (Γ : List FVarId) :
-    ∀ t, Middle.size t < 2 ^ 15 → InvA lenv (fun _ => True) (compileTerm Γ t)
+    ∀ t, Bnd Γ.length t → InvA lenv (fun _ => True) (compileTerm Γ t)
   | .box, _ | .bvar _, _ | .fvar _, _ | .prim _, _ | .const _, _
   | .construct _ _ List.nil, _ | .construct _ _ (_ :: _), _ => by
     simp only [compileTerm]
     repeat (first | exact InvA.boxV | exact InvA.mono (InvA.ctorArity hC _ _) fun _ _ => trivial |
       ar_step)
   | .lambda na b, hs => by
-    have hb : Middle.size b < 2 ^ 15 := by simp only [Middle.size] at hs; omega
-    have ihb : ∀ Γ', InvA lenv (fun _ => True) (compileTerm Γ' b) := fun Γ' => compileTerm_ar hC Γ' b hb
+    have ihb : ∀ Γ' : List FVarId, Γ'.length = Γ.length + 1 → InvA lenv (fun _ => True) (compileTerm Γ' b) :=
+      fun Γ' hΓ => compileTerm_ar hC Γ' b (by rw [hΓ]; bnd hs)
+    have hl := length_freeAbove Γ.length 1 b
+    have hl' := length_freeAbove_le Γ.length 1 b
+    simp only [Bnd, Middle.size, depth] at hs
     simp only [compileTerm]
     split
     · exact InvA.bind (InvA.bindV _) fun _ _ => InvA.pure trivial
@@ -372,107 +435,123 @@ theorem compileTerm_ar (hC : ctorB lenv = true) (Γ : List FVarId) :
       refine InvA.bind (InvA.recordOrigin _ _) fun _ _ => ?_
       refine InvA.bind (InvA.mapM (fun _ => InvA.freshVar) _) fun ps hps => ?_
       refine InvA.bind InvA.freshVar fun x _ => ?_
-      refine InvA.bind (ihb _) fun q _ => InvA.bind (InvA.mat q) fun r _ => ?_
+      refine InvA.bind (ihb _ (by simp only [List.length_cons, length_liftEnv])) fun q _ =>
+        InvA.bind (InvA.mat q) fun r _ => ?_
       obtain ⟨cb, rv⟩ := r
-      have hl := length_freeAbove Γ.length 1 b
       refine InvA.bind (InvA.emitDecl (arD_mkDecl (by simp only [List.length_append, List.length_singleton, hps]; omega))) fun _ _ => ?_
       exact InvA.bind (InvA.bindV _) fun _ _ => InvA.pure trivial
   | .letIn _ b0 b1, hs => by
-    have h0 := compileTerm_ar hC Γ b0 (by simp only [Middle.size] at hs; omega)
+    have h0 := compileTerm_ar hC Γ b0 (by bnd hs)
     have h1 : ∀ x, InvA lenv (fun _ => True) (compileTerm (x :: Γ) b1) := fun x =>
-      compileTerm_ar hC _ b1 (by simp only [Middle.size] at hs; omega)
+      compileTerm_ar hC _ b1 (by rw [List.length_cons]; bnd hs)
     simp only [compileTerm]
     repeat (first | exact h0 | exact h1 _ | exact InvA.mat _ | ar_step)
   | .app f a, hs => by
-    have ihf := compileTerm_ar hC Γ f (by simp only [Middle.size] at hs; omega)
-    have iha := compileTerm_ar hC Γ a (by simp only [Middle.size] at hs; omega)
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]; exact InvA.appConst kn iha ihf
-    · have ih0 := compileTerm_ar hC Γ a0 (by simp only [Middle.size] at hs; omega)
-      rw [compileTerm_app_app_const]; exact InvA.appConst2 kn ih0 iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact InvA.appGenK ihf iha
+    have ihf := compileTerm_ar hC Γ f (by bnd hs)
+    have iha := compileTerm_ar hC Γ a (by bnd hs)
+    rw [compileTerm_app]
+    exact InvA.appNat f (compileArgs_ar hC Γ f (by bnd hs)) iha ihf
   | .proj _ d, hs => by
-    have ihd := compileTerm_ar hC Γ d (by simp only [Middle.size] at hs; omega)
+    have ihd := compileTerm_ar hC Γ d (by bnd hs)
     simp only [compileTerm]
     repeat (first | exact ihd | exact InvA.mat _ | exact InvA.boxV | ar_step)
   | .case (ind, pars) d List.nil, hs => by
-    have ihd := compileTerm_ar hC Γ d (by simp only [Middle.size] at hs; omega)
+    have ihd := compileTerm_ar hC Γ d (by bnd hs)
     simp only [compileTerm]
     repeat (first | exact ihd | exact InvA.mat _ | ar_step)
   | .case (ind, pars) d (List.cons (ns0, f) List.nil), hs => by
-    have ihd := compileTerm_ar hC Γ d (by simp only [Middle.size] at hs; omega)
-    have ihf : ∀ Γ', InvA lenv (fun _ => True) (compileTerm Γ' f) := fun Γ' =>
-      compileTerm_ar hC Γ' f (by simp only [Middle.size, Middle.sizeB] at hs; omega)
+    have ihd := compileTerm_ar hC Γ d (by bnd hs)
+    have ihf : ∀ p : Ctx × List FVarId, p.2.length = ns0.length →
+        InvA lenv (fun _ => True) (compileTerm (p.2 ++ Γ) f) := fun p hp =>
+      compileTerm_ar hC _ f (by rw [List.length_append, hp]; bnd hs)
     have iha : ∀ x j, InvA lenv (fun _ => True)
         (compileAlts Γ ind pars x j 0 (List.cons (ns0, f) List.nil)) :=
       fun x j => compileAlts_ar hC Γ ind pars x j 0 _ (fun ns t hm => by
-        have := size_mem_B hm; simp only [Middle.size] at hs; omega)
+        have := size_mem_B hm; have := depth_mem_B hm
+        simp only [Bnd, Middle.size, depth] at hs ⊢; omega)
     simp only [compileTerm]
-    repeat (first | exact ihd | exact iha _ _ | exact ihf _ | exact InvA.mat _ | exact InvA.boxes _ |
-      ar_step)
+    repeat (first | exact ihd | exact iha _ _ | exact InvA.mat _ |
+      (refine InvA.bind (InvA.boxes _) fun p hp => InvA.bind (ihf p hp) fun _ _ => ?_) | ar_step)
   | .case (ind, pars) d (b1 :: b2 :: brs), hs => by
-    have ihd := compileTerm_ar hC Γ d (by simp only [Middle.size] at hs; omega)
+    have ihd := compileTerm_ar hC Γ d (by bnd hs)
     have iha : ∀ x j, InvA lenv (fun _ => True) (compileAlts Γ ind pars x j 0 (b1 :: b2 :: brs)) :=
       fun x j => compileAlts_ar hC Γ ind pars x j 0 _ (fun ns t hm => by
-        have := size_mem_B hm; simp only [Middle.size] at hs; omega)
+        have := size_mem_B hm; have := depth_mem_B hm
+        simp only [Bnd, Middle.size, depth] at hs ⊢; omega)
     simp only [compileTerm]
     repeat (first | exact ihd | exact iha _ _ | exact InvA.mat _ | ar_step)
   | .fix defs idx, hs => by
     have hfv := length_freeAboveD Γ.length defs.length defs
-    have ihf : ∀ n fs i, InvA lenv (fun _ => True)
-        (compileFix n (freeAboveD Γ.length defs.length defs) fs i defs) :=
-      fun n fs i => compileFix_ar hC n _ fs i defs (by simp only [Middle.size] at hs; omega)
-        (fun d hd => by have := size_mem_D hd; simp only [Middle.size] at hs; omega)
+    have hfv' := length_freeAboveD_le Γ.length defs.length defs
+    have ihf : ∀ fs i, fs.length = defs.length → InvA lenv (fun _ => True)
+        (compileFix Γ.length (freeAboveD Γ.length defs.length defs) fs i defs) :=
+      fun fs i hl => compileFix_ar hC _ _ fs i defs (by simp only [Bnd, Middle.size, depth] at hs; omega)
+        (fun d hd => by
+          have := size_mem_D hd; have := depth_mem_D hd
+          simp only [Bnd, Middle.size, depth] at hs ⊢; omega)
     simp only [compileTerm]
     refine InvA.bind (InvA.lookupAll _ _) fun us _ => ?_
-    refine InvA.bind (InvA.mapM (fun _ => InvA.freshFun _) _) fun fs _ => ?_
+    refine InvA.bind (InvA.mapM (fun _ => InvA.freshFun _) _) fun fs hfs => ?_
     refine InvA.bind (InvA.forIn (fun _ _ => InvA.bind (InvA.recordOrigin _ _) fun _ _ =>
       InvA.pure trivial) _ _) fun _ _ => ?_
-    refine InvA.bind (ihf _ _ _) fun _ _ => ?_
+    refine InvA.bind (ihf _ _ hfs) fun _ _ => ?_
     repeat ar_step
+termination_by t => sizeOf t
+
+theorem compileArgs_ar (hC : ctorB lenv = true) (Γ : List FVarId) :
+    ∀ t, Bnd Γ.length t → InvA lenv (fun _ => True) (compileArgs Γ t)
+  | .app f a, hs => by
+    rw [compileArgs_app]
+    exact InvA.argSnoc (compileArgs_ar hC Γ f (by bnd hs)) (compileTerm_ar hC Γ a (by bnd hs))
+  | .box, _ | .bvar _, _ | .fvar _, _ | .prim _, _ | .lambda _ _, _ | .letIn _ _ _, _
+  | .const _, _ | .construct _ _ _, _ | .case _ _ _, _ | .proj _ _, _ | .fix _ _, _ => by
+    rw [compileArgs_nil Γ (by simp)]; exact InvA.pure trivial
 termination_by t => sizeOf t
 
 theorem compileAlts_ar (hC : ctorB lenv = true) (Γ : List FVarId) (ind : InductiveId) (pars : Nat)
     (x j : FVarId) (c : Nat) :
-    ∀ brs, (∀ ns t, (ns, t) ∈ brs → Middle.size t < 2 ^ 15) →
+    ∀ brs, (∀ ns t, (ns, t) ∈ brs → Bnd (ns.length + Γ.length) t) →
       InvA lenv (fun _ => True) (compileAlts Γ ind pars x j c brs)
   | [], _ => by simp only [compileAlts]; exact InvA.pure trivial
   | (ns, t) :: brs, hb => by
-    have iht : ∀ Γ', InvA lenv (fun _ => True) (compileTerm Γ' t) := fun Γ' =>
-      compileTerm_ar hC Γ' t (hb ns t (by simp))
+    have iht : ∀ Γ' : List FVarId, Γ'.length = ns.length + Γ.length →
+        InvA lenv (fun _ => True) (compileTerm Γ' t) := fun Γ' h =>
+      compileTerm_ar hC Γ' t (h ▸ hb ns t (by simp))
     have ihr := compileAlts_ar hC Γ ind pars x j (c + 1) brs
       (fun ns' t' hm => hb ns' t' (List.mem_cons_of_mem _ hm))
     simp only [compileAlts]
-    refine InvA.bind (InvA.mapM (fun _ => InvA.freshVar) _) fun ys _ => ?_
-    refine InvA.bind (iht _) fun q _ => InvA.bind (InvA.mat q) fun r _ => ?_
+    refine InvA.bind (InvA.mapM (fun _ => InvA.freshVar) _) fun ys hys => ?_
+    refine InvA.bind (iht _ (by simp only [List.length_append, List.length_reverse, hys])) fun q _ => InvA.bind (InvA.mat q) fun r _ => ?_
     obtain ⟨ct, rv⟩ := r
     exact InvA.bind ihr fun _ _ => InvA.pure trivial
 termination_by brs => sizeOf brs
 
 theorem compileFix_ar (hC : ctorB lenv = true) (n : Nat) (fvs : List Nat) (fs : List Name) (i : Nat) :
-    ∀ defs, fvs.length < 2 ^ 15 → (∀ d ∈ defs, Middle.size d.body < 2 ^ 15) →
+    ∀ defs, fvs.length + 1 < 2 ^ 16 → (∀ d ∈ defs, Bnd (fs.length + n) d.body) →
       InvA lenv (fun _ => True) (compileFix n fvs fs i defs)
   | [], _, _ => by simp only [compileFix]; exact InvA.pure trivial
   | ⟨na, b, ra⟩ :: ds, hfv, hd => by
     have ihr := compileFix_ar hC n fvs fs (i + 1) ds hfv (fun d h => hd d (List.mem_cons_of_mem _ h))
-    have hb : Middle.size b < 2 ^ 15 := hd ⟨na, b, ra⟩ (by simp)
+    have hb : Bnd (fs.length + n) b := hd ⟨na, b, ra⟩ (by simp)
     cases b
     case lambda nb bb =>
-      have ihb : ∀ Γ', InvA lenv (fun _ => True) (compileTerm Γ' bb) := fun Γ' =>
-        compileTerm_ar hC Γ' bb (by simp only [Middle.size] at hb; omega)
+      have ihb : ∀ (x : FVarId) (Γ' : List FVarId), Γ'.length = fs.length + n →
+          InvA lenv (fun _ => True) (compileTerm (x :: Γ') bb) := fun x Γ' h =>
+        compileTerm_ar hC _ bb (by rw [List.length_cons, h]; bnd hb)
       simp only [compileFix]
       refine InvA.bind (InvA.fixPrelude n fvs fs) fun p hp => ?_
       obtain ⟨qs, x, cv, Γ'⟩ := p
-      refine InvA.bind (ihb _) fun q _ => InvA.bind (InvA.mat q) fun r _ => ?_
+      refine InvA.bind (ihb _ _ hp.2) fun q _ => InvA.bind (InvA.mat q) fun r _ => ?_
       obtain ⟨cb, rv⟩ := r
       exact InvA.bind (InvA.emitDecl (arD_mkDecl (by
         simp only [List.length_append, List.length_singleton]; simp only at hp; omega))) fun _ _ => ihr
     all_goals
-      have ihb : ∀ Γ', InvA lenv (fun _ => True) (compileTerm Γ' _) := fun Γ' => compileTerm_ar hC Γ' _ hb
+      have ihb : ∀ Γ' : List FVarId, Γ'.length = fs.length + n →
+          InvA lenv (fun _ => True) (compileTerm Γ' _) := fun Γ' h => compileTerm_ar hC Γ' _ (h ▸ hb)
       simp only [compileFix]
       refine InvA.bind (InvA.fixPrelude n fvs fs) fun p hp => ?_
       obtain ⟨qs, x, cv, Γ'⟩ := p
-      refine InvA.bind (ihb _) fun q _ => InvA.bind (InvA.mat q) fun r _ => ?_
+      refine InvA.bind (ihb _ hp.2) fun q _ => InvA.bind (InvA.mat q) fun r _ => ?_
       obtain ⟨cb, v⟩ := r
       refine InvA.bind (InvA.bindV _) fun u _ => ?_
       obtain ⟨ca, rv⟩ := u
@@ -502,7 +581,7 @@ theorem InvA.wrapDecl (hC : ctorB lenv = true) (ind : InductiveId) (c : Nat) :
 
 theorem compileProgramM_ar {t : LBTerm} (hC : ctorB lenv = true) (hs : sizeEB lenv t = true) :
     InvA lenv (fun _ => True) (compileProgramM t) := by
-  simp only [sizeEB, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hs
+  simp only [sizeEB, Bool.and_eq_true, List.all_eq_true] at hs
   obtain ⟨⟨ht, hb⟩, -⟩ := hs
   unfold compileProgramM
   refine InvA.bind InvA.read fun l hl => ?_
@@ -510,11 +589,11 @@ theorem compileProgramM_ar {t : LBTerm} (hC : ctorB lenv = true) (hs : sizeEB le
   refine InvA.bindT (InvA.forIn_mem _ (fun kn hk _ => ?_) _) fun _ => ?_
   · split
     · rename_i b hlk
-      have hsz : Middle.size b < 2 ^ 15 := by
+      have hsz : sizeOK b = true := by
         have := hb kn hk
         rw [hlk] at this
-        simpa using this
-      refine InvA.bindT (compileTerm_ar hC List.nil b hsz) fun q => ?_
+        exact this
+      refine InvA.bindT (compileTerm_ar hC List.nil b (bnd_of_sizeOK hsz)) fun q => ?_
       refine InvA.bindT (InvA.mat q) fun r => ?_
       obtain ⟨c, x⟩ := r
       exact InvA.bindT (InvA.emitDecl (arD_mkDecl (by simp))) fun _ => InvA.pure trivial
@@ -522,7 +601,7 @@ theorem compileProgramM_ar {t : LBTerm} (hC : ctorB lenv = true) (hs : sizeEB le
       · exact InvA.bindT (InvA.throw' _) fun _ => InvA.pure trivial
       · exact InvA.pure trivial
     · exact InvA.throw' _
-  · refine InvA.bindT (compileTerm_ar hC List.nil t ht) fun q => ?_
+  · refine InvA.bindT (compileTerm_ar hC List.nil t (bnd_of_sizeOK ht)) fun q => ?_
     refine InvA.bindT (InvA.mat q) fun r => ?_
     obtain ⟨c, x⟩ := r
     refine InvA.bindT (InvA.emitDecl (arD_mkDecl (by simp))) fun _ => ?_
@@ -542,6 +621,9 @@ theorem compileProgramM_ar {t : LBTerm} (hC : ctorB lenv = true) (hs : sizeEB le
       · exact InvA.pure trivial
     · exact InvA.pure trivial
 
+/-- The arity of every wrapped operation is below the emitter's bound. -/
+theorem war_lt : ∀ g ∈ E2E.NatW.goodW, E2E.NatW.war g < 2 ^ 16 := by decide +kernel
+
 /-- **Pass B's output passes `arB`** under `WfLBE2`. -/
 theorem arB_passBOut {lenv : GlobalDeclarations} {t : LBTerm} {out : PassBOut}
     (hC : ctorB lenv = true) (hs : sizeEB lenv t = true) (hout : passBOut lenv t = .ok out) :
@@ -552,7 +634,8 @@ theorem arB_passBOut {lenv : GlobalDeclarations} {t : LBTerm} {out : PassBOut}
     Function.comp, decide_eq_true_eq]
   refine ⟨fun d hd => hst d hd, fun g hg => ?_⟩
   simp only [E2E.NatW.wrapper, E2E.NatW.wparams, mkDecl, List.size_toArray, List.length_map]
-  split <;> decide
+  rw [List.length_range]
+  exact war_lt g hg
 
 theorem arB_of_wfLBE2 {p : Pipeline.Spec.LProg} {out : PassBOut} (hp : WfLBE2 p)
     (hout : passBOut p.1 p.2 = .ok out) : arB (wrapDs out.decls) = true := by

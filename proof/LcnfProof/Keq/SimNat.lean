@@ -242,7 +242,7 @@ theorem natMajor_nat {P : Prog} (hN : NatOK σ P) (hNc : NatCtors σ) {mv : Expr
     | zero => cases hE
     | succ => cases hE
     | ctor => exact absurd hE.symm foldl_app_const_ne_lit
-    | erased hb => subst hE; rw [srcErase] at hb; simp [natTerm] at hb
+    | erased hb => subst hE; rw [srcErase] at hb; exact absurd hb (natTerm_ne_box _)
   · rcases hNc K cv hK hind with rfl | rfl
     · obtain ⟨cv0, h0, hp0, hf0⟩ := hN.zero
       rw [h0] at hK; cases hK
@@ -265,7 +265,7 @@ theorem natMajor_nat {P : Prog} (hN : NatOK σ P) (hNc : NatCtors σ) {mv : Expr
         rw [show mkAppN (.const ``Nat.zero us') ([] ++ [] : List Expr).toArray =
           .const ``Nat.zero us' from rfl, srcErase,
           if_pos rfl, if_pos rfl] at hb
-        simp [natTerm] at hb
+        exact absurd hb (natTerm_ne_box _)
     · obtain ⟨cv0, h0, hp0, hf0⟩ := hN.succ
       rw [h0] at hK; cases hK
       have hps : ps = [] := List.eq_nil_of_length_eq_zero (by rw [hpl, hp0])
@@ -292,8 +292,9 @@ theorem natMajor_nat {P : Prog} (hN : NatOK σ P) (hNc : NatCtors σ) {mv : Expr
           if_pos rfl] at hb
         unfold natSuccTerm at hb
         split at hb
-        · cases hb
-        · cases hb
+        · exact absurd hb (natTerm_ne_box _)
+        · exact absurd hb (natTerm_ne_box _)
+        · exact absurd hb (natTerm_ne_box _)
         · rename_i h; exact (h _ rfl).elim
 
 /-- `natCases_kernel` with, in addition, the major premise's value related only to numbers. -/

@@ -7,8 +7,8 @@ The fuel induction `RegIn.visitExpr_allB` instantiated at the terms whose consta
 `T` (`InT T`, the positions `nameOccurs` reads: the ones the traversal erases):
 
 * `termClosed_inT`: `InT T` has the closure conditions `TermClosed` when `T` holds the constants
-  the arms build (`NatIntX`: `Nat.add`, `Nat.shiftLeft`, `Nat.sub`, `Nat.beq`, `Nat.succ` and the
-  `Int` encoding's `Int.neg`, `Nat.ble`); `nameOccurs` is invariant under opening a binder at a
+  the arms build (`NatIntX`: `Nat.add`, `Nat.shiftLeft`, `Nat.sub`, `Nat.beq`, `Nat.succ`,
+  `Nat.ble`); `nameOccurs` is invariant under opening a binder at a
   free variable (`nameOccurs_instantiate1'_fvar`).
 * `TClosedA`: every constant of `T` that `declInfo?` finds either is declared as an axiom by
   `visitMutual` (`AxBranch`), or is a theorem, to which the constant step does not come, or has its
@@ -18,10 +18,10 @@ The fuel induction `RegIn.visitExpr_allB` instantiated at the terms whose consta
 * `regIn_scopeTA`: every run of `visitExpr`, at every fuel, on a term of `InT T`, in a context of
   the configuration, registers only constants of `T` or of `NatRegX`.
 
-`T` must hold `NatIntX`. In particular `Int.neg` and `Nat.ble` are in `T` because the `Int` arm of
-`visitCasesOn` visits them. The `Int` arm is reached only at a view where `Int`'s constructors are
-not `@[extern]`, since `collectDepsMachine` rejects an `@[extern]` constructor under
-`.preferAxiom`.
+`T` must hold `NatIntX`. The configuration has `intCtors`: a case on `Int` is a case on its
+constructors, and the traversal builds no constant for it. It is reached only at a view where the
+constructors of `Int` are not `@[extern]`, since `collectDepsMachine` rejects an `@[extern]`
+constructor under `.preferAxiom`.
 
 Counterpart: MetaRocq's `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`).
 -/
@@ -66,11 +66,12 @@ theorem nameOccurs_instantiate1'_fvar (d : Name) (y : FVarId) :
 
 /-- **The constants that the arms of `visitExpr` build** at `nat := .machine`: `Nat.add` and
 `Nat.shiftLeft` (the limb split, `Nat.succ`), `Nat.sub` and `Nat.beq` (the `Nat` encoding of
-`visitCasesOn`), `Int.neg`, `Nat.succ` and `Nat.ble` (its `Int` encoding), and the constant of
+`visitCasesOn`), `Nat.succ` and `Nat.ble` (constants of the sign test for `Int`, which is not taken
+under `intCtors`; they are operations of the run-time system anyway), and the constant of
 `default : Expr` (`_inhabitedExprDummy`), which `visitConstructor` reads as `args[0]!` of `Nat.succ`
 when the array is empty (after `withAppEtaToMinArity` it is not). -/
 def NatIntX (d : Name) : Prop :=
-  d = ``Nat.add ∨ d = ``Nat.shiftLeft ∨ d = ``Nat.sub ∨ d = ``Nat.beq ∨ d = ``Int.neg ∨
+  d = ``Nat.add ∨ d = ``Nat.shiftLeft ∨ d = ``Nat.sub ∨ d = ``Nat.beq ∨
     d = ``Nat.succ ∨ d = ``Nat.ble ∨ d = `_inhabitedExprDummy
 
 /-- **`InT T` has the closure conditions of the traversal** when `T` holds the constants the arms
@@ -93,7 +94,7 @@ theorem termClosed_inT {T : Name → Prop} (hX : ∀ d, NatIntX d → T d) : Ter
   sort0 := fun d hd => by simp [nameOccurs, Lean.mkSort] at hd
   dflt := fun d hd => by
     have h : d = `_inhabitedExprDummy := by simpa [nameOccurs, default] using hd
-    exact hX d (.inr (.inr (.inr (.inr (.inr (.inr (.inr h)))))))
+    exact hX d (.inr (.inr (.inr (.inr (.inr (.inr h))))))
   one := fun d hd => by simp [nameOccurs] at hd
   limb n := fun d hd => by
     have h : d = ``Nat.add ∨ d = ``Nat.shiftLeft := by
@@ -111,12 +112,6 @@ theorem termClosed_inT {T : Name → Prop} (hX : ∀ d, NatIntX d → T d) : Ter
   beq y := fun d hd => by
     have h' : d = ``Nat.beq := by simpa [Lean.mkAppN, nameOccurs] using hd
     exact hX d (.inr (.inr (.inr (.inl h'))))
-  int := ⟨fun d hd => hX d (.inr (.inr (.inr (.inr (.inl (by simpa [nameOccurs] using hd)))))),
-    fun d hd => hX d (.inr (.inr (.inr (.inr (.inr (.inl (by simpa [nameOccurs] using hd))))))),
-    fun y d hd => by
-      have h' : d = ``Nat.ble := by simpa [Lean.mkAppN, nameOccurs] using hd
-      exact hX d (.inr (.inr (.inr (.inr (.inr (.inr (.inl h')))))))⟩
-
 /-- **A scope closed for the registration frame**: every constant of `T` that `declInfo?` finds
 has the members of its block in `T` (their names as `visitMutual` registers them,
 `remove_unsafe_rec`), and its value, its `value!` and the values of its members' declarations in
@@ -162,7 +157,7 @@ every fuel on a term whose constants lie in `T` registers only constants of `T` 
 Counterpart: `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem regIn_scopeT {cfg : ErasureConfig} {σ : EvalEnv} {T : Name → Prop}
     (hX : ∀ d, NatIntX d → T d) (hT : TClosed pc cfg T) (hnat : cfg.nat = .machine)
-    (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
+    (hint : cfg.intCtors = true) (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       pc.view.isExtern cn = false)
     (hnd : ∀ n iv, findConst pc.decls n = some (.inductInfo iv) → iv.all.Nodup)
@@ -170,10 +165,10 @@ theorem regIn_scopeT {cfg : ErasureConfig} {σ : EvalEnv} {T : Name → Prop}
     (hnoidx : ∀ n ci, Erasure.casesInfo? pc.decls n = some ci → ∀ iv,
       findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst pc.decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true) :
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true) :
     ∀ n e, InT T e → RegIn pc (fun tc => tc.config = cfg) (fun d => T d ∨ NatRegX d)
       (visitExpr (m := PureM) n e) :=
-  RegIn.visitExpr_allB (termClosed_inT hX) hnat hdecls hirr hext hnd hbool hnoidx
+  RegIn.visitExpr_allB (termClosed_inT hX) hnat hint hdecls hirr hext hnd hbool hnoidx
     (fun r => (RegIn.ensureNatRecMachine hdecls hirr hext
       (fun _ h => hnd _ _ h) r).mono fun _ h => .inr h)
     (fun _ ih _ _ hc _ => RegIn.visitConst_T hT (fun _ h => .inl h) ih hc)
@@ -295,7 +290,7 @@ theorem.
 Counterpart: MetaRocq's `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem regIn_scopeTA {pc : PureCtx} {cfg : ErasureConfig} {σ : EvalEnv} {T : Name → Prop}
     (hX : ∀ d, NatIntX d → T d) (hT : TClosedA pc cfg T) (hnat : cfg.nat = .machine)
-    (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
+    (hint : cfg.intCtors = true) (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       pc.view.isExtern cn = false)
     (hnd : ∀ n iv, findConst pc.decls n = some (.inductInfo iv) → iv.all.Nodup)
@@ -303,10 +298,10 @@ theorem regIn_scopeTA {pc : PureCtx} {cfg : ErasureConfig} {σ : EvalEnv} {T : N
     (hnoidx : ∀ n ci, Erasure.casesInfo? pc.decls n = some ci → ∀ iv,
       findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst pc.decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true) :
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true) :
     ∀ n e, InT T e → RegIn pc (fun tc => tc.config = cfg) (fun d => T d ∨ NatRegX d)
       (visitExpr (m := PureM) n e) :=
-  RegIn.visitExpr_allB (termClosed_inT hX) hnat hdecls hirr hext hnd hbool hnoidx
+  RegIn.visitExpr_allB (termClosed_inT hX) hnat hint hdecls hirr hext hnd hbool hnoidx
     (fun r => (RegIn.ensureNatRecMachine hdecls hirr hext
       (fun _ h => hnd _ _ h) r).mono fun _ h => .inr h)
     (fun _ ih _ _ hc hvis => RegIn.visitConst_TA hT (fun _ h => .inl h) ih hc hvis)
@@ -333,7 +328,7 @@ theorem mutualSpecN_of_scopeT {σ : EvalEnv} (hG : CoreEnvM E B P decls view cfg
     (hem : EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind)
     (hnt : ∀ v, findDecl decls c ≠ some (.thmInfo v)) (hcr : c ≠ ``Nat.rec)
     (hcs : casesInfo? decls c = none) (hxc : ¬ NatRegX c)
-    (hnat : cfg.nat = .machine)
+    (hnat : cfg.nat = .machine) (hint : cfg.intCtors = true)
     (hdecls : decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       view.isExtern cn = false)
@@ -342,10 +337,10 @@ theorem mutualSpecN_of_scopeT {σ : EvalEnv} (hG : CoreEnvM E B P decls view cfg
     (hnoidx : ∀ n ci, Erasure.casesInfo? decls n = some ci → ∀ iv,
       findConst decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hT : ∀ v, ci.value? (allowOpaque := true) = some v → ∃ T : Name → Prop,
       (∀ d, NatIntX d → T d) ∧ TClosedA ⟨decls, view⟩ cfg T ∧ InT T v ∧ ¬ T c)
-    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', ScopeOK view cfg decls S' →
+    (hRp : ∀ p, preDef? view cfg ci = some p → ∀ S', Trav.M.ScopeOK view cfg decls S' →
       (∀ d, nameOccurs d p = true → d = c ∨ S' d) →
       RegScopeN E B view cfg decls (fun tc => FixBound tc c ∧ tc.config = cfg) fuel p
         (fun d => S' d ∨ NatRegX d)) :
@@ -357,7 +352,7 @@ theorem mutualSpecN_of_scopeT {σ : EvalEnv} (hG : CoreEnvM E B P decls view cfg
   refine mutualSpecN_ofT hG hM hD ih hci hem hnt hcr hcs ?_ ?_
   · intro v hv sb st₂ tc' p₀ p₂ t hc hok hnew hrun
     obtain ⟨T, hX, hTc, hvT, hcT⟩ := hT v hv
-    have hR := regIn_scopeTA (pc := ⟨decls, view⟩) hX hTc hnat hdecls hirr hext hnd hbool hnoidx
+    have hR := regIn_scopeTA (pc := ⟨decls, view⟩) hX hTc hnat hint hdecls hirr hext hnd hbool hnoidx
       fuel v hvT
     exact stay_of_regScope (regScopeN_of_regIn hR) (fun h => h.elim hcT hxc) hc hok hnew hrun
   · intro p hp sb st₂ tc' p₀ p₂ t hfb hc hok hnew hrun

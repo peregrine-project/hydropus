@@ -31,12 +31,12 @@ namespace Middle.Prim.Log2
 
 variable {ζ : Sigs} {E : Env ζ}
 
-/-- `NatOp1Eq` from closed instances, as `NatOpEq.ofClosed`. -/
+/-- The equations of a unary operation in every context from the closed ones, as `NatOpEq.ofClosed`. -/
 theorem natOp1Eq_ofClosed {ηNat : Head ζ (.inductive Metalean.Nat.sig)} {kind : ConstKind}
     {ηOp : Head ζ (.const kind 0)} {f : Nat → Nat}
     (h : ∀ a : Nat, E[(Ctx.nil : Ctx ζ 0 0 0)] ⊢ Expr.op₁ ηOp (Expr.natLit ηNat a) ≡
-      Expr.natLit ηNat (f a) : Expr.nat ηNat) : NatOp1Eq E ηNat ηOp f := by
-  intro ℓ n Γ a
+      Expr.natLit ηNat (f a) : Expr.nat ηNat) {ℓ n : Nat} (Γ : Ctx ζ ℓ 0 n) (a : Nat) :
+    E[Γ] ⊢ Expr.op₁ ηOp (Expr.natLit ηNat a) ≡ Expr.natLit ηNat (f a) : Expr.nat ηNat := by
   simpa using ((h a).instLevel (fun p : Metalean.Param 0 => (p.elim0 : Metalean.Level ℓ))).wkClosed (Γ := Γ)
 
 /-! ## The terms -/
@@ -374,13 +374,9 @@ theorem opEqAt_log2_of_J {k : Nat} {hE : EnvWF E} {B : Binds ζ}
                 (Expr.natLit ηN a) ≡ _ : _
               rw [fin0_levels]
               exact hbleN .nil 2 a)
-          intro bc hbc
-          rw [hG] at hbc
-          cases hbc
-          refine ⟨k1, ηG, rfl, fun ηN' hN' => ?_⟩
-          rw [hNb] at hN'
-          cases hN'
-          refine .inr ⟨rfl, Nat.log2, fun _ => rfl, natOp1Eq_ofClosed fun a => ?_⟩
+          refine opEqAt_of hG hNb fun ℓ n Γ xs hl => ?_
+          obtain ⟨a₀, rfl⟩ := List.length_eq_one_iff.mp hl
+          refine natOp1Eq_ofClosed (f := Nat.log2) (fun a => ?_) Γ a₀
           have hd := hlog a
           change E[Ctx.nil] ⊢ Expr.app (.const ηG (fun _ => .zero)) (Expr.natLit ηN a) ≡ _ : _ at hd
           rw [fin0_levels] at hd

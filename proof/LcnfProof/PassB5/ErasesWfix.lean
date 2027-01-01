@@ -35,6 +35,31 @@ theorem wfix_mkApps_of {f : LBTerm} {args : List LBTerm} (hf : wfix f = true)
   rw [wfix_mkApps, hf, Bool.true_and]
   exact List.all_eq_true.mpr ha
 
+/-- The fixpoint of a block satisfies `wfix`, when the erased bodies do. -/
+theorem wfix_fixDefs {ℓ : Nat} {ms : List (FixMember ζ ℓ)} (h : ∀ m ∈ ms, wfix m.b = true) (i : Nat) :
+    wfix (.fix (fixDefs ms) i) = true := by
+  have key : ∀ (ys : List FVarId) (k : Nat) (b : LBTerm), wfix b = true → wfix (absFixAt ys k b) = true := by
+    intro ys
+    induction ys with
+    | nil => exact fun _ _ h => h
+    | cons y ys ih => exact fun k b h => ih (k + 1) _ (wfix_toBvar y k b h)
+  have hD : ∀ ds : List (@FixDef LBTerm), (∀ d ∈ ds, wfix d.body = true ∧ d.principalArgIdx = 0) → wfixD ds = true := by
+    intro ds
+    induction ds with
+    | nil => exact fun _ => rfl
+    | cons d ds ih =>
+      intro h'
+      have hds := ih fun d hd => h' d (.tail _ hd)
+      obtain ⟨h1, h2⟩ := h' d (.head _)
+      obtain ⟨nm, b, r⟩ := d
+      dsimp only at h1 h2
+      subst h2
+      simp [wfixD, h1, hds]
+  simp only [wfix]
+  refine hD _ fun d hd => ?_
+  obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hd
+  exact ⟨key _ 0 _ (h m hm), rfl⟩
+
 /-- **Every erasure satisfies the relaxed condition `G0.wfix`.** -/
 theorem Erases.wfix0 {e : Lean.Expr} {tb : LBTerm} (h : Erases E B lps σ Γ Δ e tb) :
     wfix tb = true := by
@@ -45,8 +70,7 @@ theorem Erases.wfix0 {e : Lean.Expr} {tb : LBTerm} (h : Erases E B lps σ Γ Δ 
   case bvar | fvar | const | fixVar | box | litZero => intros; rfl
   case constFix =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih
-    simp only [wfix, wfixD, beq_self_eq_true, Bool.true_or, Bool.true_and, Bool.and_true]
-    exact wfix_toBvar _ 0 _ ih
+    exact wfix_fixDefs ih _
   case lam => intro _ _ _ _ _ _ _ _ _ _ _ _ ih; simpa [wfix] using ih
   case letE =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ihv ihb

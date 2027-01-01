@@ -55,14 +55,15 @@ theorem Cov.mem {cfg : ErasureConfig} {l : List ConstantInfo} {n : Name} (h : Co
 /-- The block members of a declaration that is not a recursor, the constructors of an inductive and
 the inductive of a constructor are declarations of `P` that are not recursors. -/
 structure KindsClosed (P : List ConstantInfo) (ci : ConstantInfo) : Prop where
-  all : (∀ R, ci ≠ .recInfo R) → ∀ n ∈ ci.all, NCovered P n
+  all : (∀ R, ci ≠ .recInfo R) → (∀ d, ci = .defnInfo d → d.all = [d.name]) →
+    ∀ n ∈ ci.all, NCovered P n
   ctors : ∀ iv, ci = .inductInfo iv → ∀ n ∈ iv.ctors, NCovered P n
   induct : ∀ cv, ci = .ctorInfo cv → NCovered P cv.induct
 
 /-- `KindsClosed` is monotone in the program. -/
 theorem KindsClosed.mono {P P' : List ConstantInfo} (hs : ∀ x ∈ P, x ∈ P') {ci : ConstantInfo}
     (h : KindsClosed P ci) : KindsClosed P' ci :=
-  ⟨fun hr n hn => (h.all hr n hn).mono hs, fun iv hiv n hn => (h.ctors iv hiv n hn).mono hs,
+  ⟨fun hr h1 n hn => (h.all hr h1 n hn).mono hs, fun iv hiv n hn => (h.ctors iv hiv n hn).mono hs,
     fun cv hcv => (h.induct cv hcv).mono hs⟩
 
 /-- Every declaration of a program reads block members, constructors and inductives that are no
@@ -74,28 +75,29 @@ theorem ProgEnv.kinds_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, KindsClosed 
   | «axiom» _ _ _ _ _ ih =>
     intro ci hci
     rcases List.mem_cons.1 hci with rfl | hci
-    · refine ⟨fun _ n hn => ?_, nofun, nofun⟩
+    · refine ⟨fun _ _ n hn => ?_, nofun, nofun⟩
       simp only [ConstantInfo.all, List.mem_singleton] at hn
       subst hn; exact ⟨_, List.mem_cons_self, rfl, nofun⟩
     · exact (ih ci hci).mono sub_cons
-  | defn _ _ _ _ hall _ _ ih =>
+  | defn _ _ _ _ _ _ _ ih =>
     intro ci hci
     rcases List.mem_cons.1 hci with rfl | hci
-    · refine ⟨fun _ n hn => ?_, nofun, nofun⟩
+    · refine ⟨fun _ h1 n hn => ?_, nofun, nofun⟩
+      have hall := h1 _ rfl
       simp only [ConstantInfo.all, hall, List.mem_singleton] at hn
       subst hn; exact ⟨_, List.mem_cons_self, rfl, nofun⟩
     · exact (ih ci hci).mono sub_cons
   | thm _ _ _ hall _ _ _ ih =>
     intro ci hci
     rcases List.mem_cons.1 hci with rfl | hci
-    · refine ⟨fun _ n hn => ?_, nofun, nofun⟩
+    · refine ⟨fun _ _ n hn => ?_, nofun, nofun⟩
       simp only [ConstantInfo.all, hall, List.mem_singleton] at hn
       subst hn; exact ⟨_, List.mem_cons_self, rfl, nofun⟩
     · exact (ih ci hci).mono sub_cons
   | «opaque» _ _ _ _ hall _ _ _ ih =>
     intro ci hci
     rcases List.mem_cons.1 hci with rfl | hci
-    · refine ⟨fun _ n hn => ?_, nofun, nofun⟩
+    · refine ⟨fun _ _ n hn => ?_, nofun, nofun⟩
       simp only [ConstantInfo.all, hall, List.mem_singleton] at hn
       subst hn; exact ⟨_, List.mem_cons_self, rfl, nofun⟩
     · exact (ih ci hci).mono sub_cons
@@ -105,14 +107,14 @@ theorem ProgEnv.kinds_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, KindsClosed 
       fun x hx => List.mem_append_left _ hx
     rcases List.mem_append.1 hci with hm | hci
     · rcases IndBlock.mem_decls hm with ⟨s, rfl⟩ | ⟨s, k, rfl⟩ | ⟨s, rfl⟩
-      · exact ⟨fun hr => absurd rfl (hr _), nofun, nofun⟩
-      · refine ⟨fun _ n hn => ?_, nofun, fun cv hcv => ?_⟩
+      · exact ⟨fun hr _ => absurd rfl (hr _), nofun, nofun⟩
+      · refine ⟨fun _ _ n hn => ?_, nofun, fun cv hcv => ?_⟩
         · simp only [ConstantInfo.all, List.mem_singleton] at hn
           subst hn; exact ⟨_, hci, rfl, nofun⟩
         · cases hcv
           rw [(hblk.ctor s k).2.2.1]
           exact ⟨_, mem _ (block_mem.2.2 s), rfl, nofun⟩
-      · refine ⟨fun _ n hn => ?_, fun iv hiv n hn => ?_, nofun⟩
+      · refine ⟨fun _ _ n hn => ?_,fun iv hiv n hn => ?_, nofun⟩
         · simp only [ConstantInfo.all, (hblk.ind s).2.2.1, List.mem_ofFn] at hn
           obtain ⟨t, rfl⟩ := hn
           exact ⟨_, mem _ (block_mem.2.2 t), rfl, nofun⟩
@@ -125,7 +127,7 @@ theorem ProgEnv.kinds_closed (h : ProgEnv P ζ E B) : ∀ ci ∈ P, KindsClosed 
     intro ci hci
     rcases List.mem_append.1 hci with hm | hci
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hm
-      refine ⟨fun _ n hn => ?_, nofun, nofun⟩
+      refine ⟨fun _ _ n hn => ?_, nofun, nofun⟩
       simp only [ConstantInfo.all, List.mem_singleton] at hn
       subst hn; exact ⟨_, hci, rfl, nofun⟩
     · exact (ih ci hci).mono sub_append
@@ -717,7 +719,8 @@ theorem step {ci : ConstantInfo} (hci : ci ∈ decls)
   have hdex := hf.dex hci hnr
   obtain ⟨ty, hty, htyc⟩ := hf.read_names hci (x := ci.type) (.inl rfl)
   have hall : (∀ R, ci ≠ .recInfo R) → ∀ n ∈ ci.all, Cov cfg decls n := fun hr n hn =>
-    hf.covered_of_P ((hf.rcd hci).2.1 n hn) ((hf.kinds _ (hf.sub _ hci)).all hr n hn)
+    hf.covered_of_P ((hf.rcd hci).2.1 n hn) ((hf.kinds _ (hf.sub _ hci)).all hr
+      (fun d hd => by cases hd; exact hf.own _ (hf.sub _ hci) d.value rfl) n hn)
   -- a companion of `decls` that is a recursor, of a declaration that is not one
   have comp : (∀ R, ci ≠ .recInfo R) → ∀ R, .recInfo R ∈ decls →
       (ConstantInfo.recInfo R).name ≠ ci.name ∧
@@ -727,7 +730,8 @@ theorem step {ci : ConstantInfo} (hci : ci ∈ decls)
     have := hf.fd hR
     rw [he, hf.fd hci] at this
     cases this; rfl
-  unfold closureStep
+  rw [closureStep_eq]
+  unfold closureStepV
   rw [bind_ok_eq hdex, bind_ok_eq hty]
   cases ci with
   | recInfo r =>
@@ -1082,19 +1086,18 @@ theorem eliminatedUndecided_none_of {view : EnvView} {cfg : ErasureConfig}
             · exact absurd h hz
             · rw [hnz] at h; cases h
             · exact h
-          simp only [Bool.and_true, ite_eq_right_iff, reduceCtorEq, imp_false, Bool.or_eq_true]
-          rintro (hc | hc)
-          · exact hne (.inl (hcases _ (List.contains_iff_mem.1 hc)))
-          · split at hc
-            · rename_i c hc1
-              split at hc
-              · rename_i cv hcv
-                obtain ⟨hcv1, hcv2⟩ := findDecl_eq_some (l := l) hcv
-                have := hfd _ (hs _ hcv1)
-                rw [hcv2] at this
-                exact hne (.inr ⟨c, cv, hc1, this, by simpa using hc⟩)
-              · cases hc
-            · cases hc
+          simp only [Bool.and_true, ite_eq_right_iff, reduceCtorEq, imp_false, Bool.and_eq_true,
+            Bool.or_eq_true, beq_iff_eq, List.any_eq_true]
+          rintro ⟨hc, c, hcm, hf⟩
+          refine hne ⟨hc.imp (fun hc => hcases _ (List.contains_iff_mem.1 hc))
+            List.length_eq_one_iff.1, c, hcm, ?_⟩
+          split at hf
+          · rename_i cv hcv
+            obtain ⟨hcv1, hcv2⟩ := findDecl_eq_some (l := l) hcv
+            have := hfd _ (hs _ hcv1)
+            rw [hcv2] at this
+            exact ⟨cv, this, of_decide_eq_true hf⟩
+          · cases hf
   | _ => rfl
 
 end CollectOk
@@ -1110,14 +1113,14 @@ the compiled pre-definitions of its declarations as values (`PreRead`), has dist
 is in an old shape or not in route 6's shape (`Middle.Feat.BrecOn.NoRoute6 oldShapesE`, decided
 by `noRoute6E`), `Erasure.collectDeps` succeeds. Its closure is a sub-list of
 `decls`. The test's exclusion of definitions, theorems and opaques of mutual blocks does not
-arise: the program relation asks each of them to be alone in its block (`ProgEnv`). Reference:
+arise: each of them is alone in its block (`ProgEnv`; `SingleBlocks` for the definitions). Reference:
 none. -/
 theorem collectDeps_ok_of : collectDeps_ok_of_statement := by
-  intro ζ E B P decls lps e t view cfg henv hview he _ hrm hsub hrc hph hpl hrf hprd hki hbi hlen
+  intro ζ E B P decls lps e t view cfg henv hs1 hview he _ hrm hsub hrc hph hpl hrf hprd hki hbi hlen
     hsibs hr6
   have hf : Frag P view cfg decls e :=
     ⟨ProgEnv.names_closed henv, ProgEnv.kinds_closed henv,
-      fun _ hci _ hv => (NonRec.ProgEnv.scoped henv hci hv).1, hview,
+      fun _ hci _ hv => (NonRec.ProgEnv.scoped henv hci (fun d hd => hs1 d (hd ▸ hci)) hv).1, hview,
       fun ci hci => (findDecl_eq_some (hsub ci hci)).1, hrc, hph, hpl.1, hpl.2, hrf.1, hrf.2, hprd,
       hsibs⟩
   obtain ⟨cs, hcs, hcsc⟩ := hf.term_names
@@ -1132,11 +1135,19 @@ theorem collectDeps_ok_of : collectDeps_ok_of_statement := by
       (findDecl_isSome_iff.2 (List.mem_map_of_mem (hs b hb))) hk
   have hbc : findBlockCollision decls' = none := findBlockCollision_none hs hbi
   refine ⟨decls', ?_⟩
-  have h6 : route6ViewE oldShapesE view decls' = true :=
-    Middle.Feat.BrecOn.route6ViewE_sub_of_noRoute6 hsub hr6 decls' hs
+  have h6 : route6ReadE oldShapesE view cfg e decls' = true := by
+    have h := Middle.Feat.BrecOn.route6ViewE_sub_of_noRoute6 (view := view) hsub hr6 decls' hs
+    refine List.all_eq_true.2 fun ci hci => ?_
+    have h1 := List.all_eq_true.1 h ci hci
+    cases ci with
+    | recInfo rv => exact Bool.or_eq_true _ _ ▸ .inl h1
+    | _ => rfl
+  have h1 : collectDepsWith false view cfg e = .ok decls' := by
+    unfold collectDepsWith
+    rw [bind_ok_eq hcs, bind_ok_eq hcl]
+    simp only [hel, hrm, hcol, hbc, h6]
+    rfl
   unfold collectDeps
-  rw [bind_ok_eq hcs, bind_ok_eq hcl]
-  simp only [hel, hrm, hcol, hbc, h6]
-  rfl
+  rw [h1]
 
 end EraseProof

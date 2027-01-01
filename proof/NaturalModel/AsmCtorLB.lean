@@ -72,10 +72,10 @@ theorem ev_construct_apps {ind : InductiveId} {c : Nat} {mdecl idecl cdecl}
   | nil =>
     intro _ r
     have hK : Ev ρ (.construct ind c List.nil) (.construct ind c List.nil) :=
-      LBEval.atom (by simp [lbAtom, hb, hl])
+      Ev.atom (by simp [lbAtom, hb, hl])
     constructor
     · intro h
-      exact ⟨List.nil, .nil, Test.LBEval.deterministic h hK⟩
+      exact ⟨List.nil, .nil, Ev.det h hK⟩
     · rintro ⟨vs, hvs, rfl⟩
       cases hvs
       exact hK
@@ -85,8 +85,7 @@ theorem ev_construct_apps {ind : InductiveId} {c : Nat} {mdecl idecl cdecl}
     rw [mkApps_snoc]
     constructor
     · intro h
-      unfold Ev at h
-      cases h with
+      cases h.inv with
       | box hf _ =>
         obtain ⟨vs, _, e⟩ := (ih hlen' _).mp hf
         exact absurd e.symm (mkApps_construct_ne_box vs)
@@ -110,7 +109,10 @@ theorem ev_construct_apps {ind : InductiveId} {c : Nat} {mdecl idecl cdecl}
         obtain ⟨vs, _, e⟩ := (ih hlen' _).mp hf
         subst e
         simp [isConstructApp_mkApps] at hc
-      | atom h => simp [lbAtom] at h
+      | atom ha => simp [lbAtom] at ha
+      | axApp hf hx _ _ =>
+        obtain ⟨vs, _, e⟩ := (ih hlen' _).mp hf
+        exact absurd e ((Ev.ax_ne hx).2.2.2 _ _ _)
     · rintro ⟨ws, hws, rfl⟩
       obtain ⟨vs, as', rfl, hvs, has⟩ := forall₂_append_split hws
       cases has with
@@ -119,14 +121,14 @@ theorem ev_construct_apps {ind : InductiveId} {c : Nat} {mdecl idecl cdecl}
         rw [mkApps_snoc]
         have hl2 : vs.length < mdecl.npars + cdecl.nargs := by
           rw [← hvs.length_eq]; simp at hlen; omega
-        exact LBEval.construct hb hl ((ih hlen' _).mpr ⟨vs, hvs, rfl⟩) hl2 ha
+        exact Ev.construct hb hl ((ih hlen' _).mpr ⟨vs, hvs, rfl⟩) hl2 ha
 
 /-! ## The encoding of constructors -/
 
 variable {ρ}
 
 theorem ev_box_inv {w : LBTerm} (h : Ev ρ .box w) : w = .box :=
-  Test.LBEval.deterministic h (LBEval.atom (by simp [lbAtom]))
+  Ev.det h (Ev.atom (by simp [lbAtom]))
 
 theorem forall₂_ev_replicate_box {k : Nat} {ws : List LBTerm}
     (h : List.Forall₂ (Ev ρ) (List.replicate k .box) ws) : ws = List.replicate k .box := by
@@ -140,7 +142,7 @@ theorem forall₂_ev_replicate_box' (k : Nat) :
     List.Forall₂ (Ev ρ) (List.replicate k .box) (List.replicate k .box) := by
   induction k with
   | zero => exact .nil
-  | succ k ih => exact .cons (LBEval.atom (by simp [lbAtom])) ih
+  | succ k ih => exact .cons (Ev.atom (by simp [lbAtom])) ih
 
 /-- Results of evaluation evaluate to themselves only. -/
 theorem forall₂_ev_results {args vs ws : List LBTerm} (h : List.Forall₂ (Ev ρ) args vs)
@@ -149,7 +151,7 @@ theorem forall₂_ev_results {args vs ws : List LBTerm} (h : List.Forall₂ (Ev 
   | nil => cases h'; rfl
   | cons hv _ ih =>
     cases h' with
-    | cons hw hr => rw [ih hr, Test.LBEval.deterministic hw hv.idem]
+    | cons hw hr => rw [ih hr, Ev.det hw hv.idem]
 
 theorem forall₂_ev_self {args vs : List LBTerm} (h : List.Forall₂ (Ev ρ) args vs) :
     List.Forall₂ (Ev ρ) vs vs := by

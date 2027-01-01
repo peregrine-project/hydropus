@@ -315,8 +315,7 @@ theorem Erases.fixSubstE {σ : EvalEnv} {F : LBTerm} {x : FVarId} {c₀ : Name}
       exact .fixVar hat hT' (W.2.2 y _ hy hF)
   case constFix =>
     intro _ _ _ _ _ _ _ _ _ _ hci hdef hcas hat hax hpre hca hp ht hb hcl' hfv _ k _ _ _ _ _ _
-    rw [sub_closed k (by simpa [closedn, closednD] using hcl')
-      (by simp [hasFVar, hasFVarD, hfv x])]
+    rw [sub_closed k hcl' (hfv x)]
     exact .constFix hci hdef hcas hat hax hpre hca hp ht hb hcl' hfv
   case ctor =>
     intro _ _ _ _ _ _ _ as _ hcv hnp hid hle hlen _ ih k _ hx W he hq hcl

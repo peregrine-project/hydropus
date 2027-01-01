@@ -90,7 +90,7 @@ holds the erasures of its dependencies at the closure `decls`. -/
 theorem foSat_foErase {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
     {P decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConfig}
     {lenv : GlobalDeclarations} (henv : ProgEnv P ζ E B) (hsub : SubEnv decls P)
-    (hcl : DepClosed decls) (hblk : BlockNamesInj decls) {v : Expr}
+    {ax : ConstantInfo → Bool} (hcl : Machine.DepClosedA decls ax) (hblk : BlockNamesInj decls) {v : Expr}
     (hv : FirstOrderValue (evalEnvOf view cfg P) v) :
     ConstsIn (SibIn decls) v →
     ErasesDeps E B (evalEnvOf view cfg decls) lenv (foErase (evalEnvOf view cfg P) v []) →
@@ -144,7 +144,7 @@ theorem erase_correct_firstorder_sat {P decls : List ConstantInfo} {ζ : Metalea
     {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView} {cfg : ErasureConfig} {lps : List Name}
     {e v : Expr} {t : Metalean.Expr ζ lps.length 0} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hfrag : collectDeps view cfg e = .ok decls) (hrun : eraseEntry view cfg e = pure (p, inl))
     (hev : SrcEval (evalEnvOf view cfg P) (SrcConv E B lps) e v)
     (hfo : FirstOrderValue (evalEnvOf view cfg P) v) :
@@ -159,9 +159,9 @@ theorem erase_correct_firstorder_sat {P decls : List ConstantInfo} {ζ : Metalea
   have hpcl := fun ci hci p hp hco => (hprs ci hci p hp hco).1
   obtain ⟨hcS, hscl, hpclS⟩ := collectDeps_sibs henv hview hpre he hfrag
   obtain ⟨hev', hcv⟩ :=
-    SrcEval.restrict hsub hcl hpclS hscl (fun _ _ h => SimInd.ctor_listed henv h) hcS hev
+    SrcEval.restrictA hsub (fun _ _ => CollectSpec.compiled_false_of_none) hcl hpclS hscl (fun _ _ h => SimInd.ctor_listed henv h) hcS hev
   obtain ⟨vb, hv, hlb⟩ := erases_correct henv hwf hsub hinj hblk harity hlc he hty her hdeps hev'
-  have hvP := Erases.extend hsub hcl hpcl (Restrict.SibIn_isSome hcv) hv
+  have hvP := Erases.extendA hsub hcl hpcl (Restrict.SibIn_isSome hcv) hv
   have hsubP : SubEnv (evalEnvOf view cfg P).decls P := fun _ => CollectSub.findDecl_of_view hview
   have hvb := Erases.firstOrder henv hwf hsubP hfo hvP hlb
   subst hvb

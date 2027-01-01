@@ -16,7 +16,7 @@ path = "../proof"
 [[require]]
 name = "pure-veir"
 git = "https://github.com/peregrine-project/pure-veir"
-rev = "1c3375cfb95565d1b25ad8547b1b36d240cd9640"
+rev = "b806b8ab70ef8d4db1591b29653272fb834d89a4"
 
 [[lean_lib]]
 name = "E2E"

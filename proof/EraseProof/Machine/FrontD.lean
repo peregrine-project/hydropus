@@ -42,7 +42,7 @@ def erasePureD_erasesM_statement' : Prop :=
   ∀ {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P decls : List ConstantInfo}
     {lps : List Name} {e : Lean.Expr} {view : EnvView} {cfg : ErasureConfig} {p : Program}
     {inl : List Kername},
-    ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsOK E B view cfg P →
+    ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsB E B view cfg P →
     cfg.nat = .machine →
     ∀ {t : Metalean.Expr ζ lps.length 0},
       TrM E B lps .nil List.nil e t → (∃ T, E[.nil] ⊢ t : T) →

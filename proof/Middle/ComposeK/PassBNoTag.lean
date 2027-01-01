@@ -288,32 +288,28 @@ theorem InvT.appGenK {cf ca : M (Ctx × Atom)} (hf : InvT lenv QT cf) (ha : InvT
       · exact InvT.throw' _
   · exact InvT.bind (InvT.bindV rfl) fun u hu => InvT.pure_ctxA (CtxT.comp hp (CtxT.comp hr hu))
 
-theorem InvT.appConst {kn : Kername} {ca cf : M (Ctx × Atom)}
-    (ha : InvT lenv QT ca) (hf : InvT lenv QT cf) : InvT lenv QT (N.appConst kn ca cf) := by
-  unfold N.appConst
-  refine InvT.bind InvT.read fun l hl => ?_
-  subst hl
-  split
-  · rename_i op hop
-    refine InvT.bind ha fun q hq => InvT.bind (InvT.mat hq) fun r hr => ?_
-    obtain ⟨c2, x⟩ := r
-    exact InvT.bind (InvT.natCall _ (direct_ne hop)) fun u hu => InvT.pure_ctxA (CtxT.comp hr hu)
-  · exact InvT.appGenK hf ha
+/-- One more argument of a spine. -/
+theorem InvT.argSnoc {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)}
+    (hs : InvT lenv (fun p => CtxT p.1) cs) (ha : InvT lenv QT ca) :
+    InvT lenv (fun p => CtxT p.1) (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  refine InvT.bind hs fun q0 hq0 => InvT.bind ha fun q hq => InvT.bind (InvT.mat hq) fun r hr => ?_
+  obtain ⟨c0, xs⟩ := q0
+  obtain ⟨c2, x⟩ := r
+  exact InvT.pure (show CtxT (c0 ∘ c2) from CtxT.comp hq0 hr)
 
-theorem InvT.appConst2 {kn : Kername} {c0 ca cf : M (Ctx × Atom)}
-    (h0 : InvT lenv QT c0) (ha : InvT lenv QT ca) (hf : InvT lenv QT cf) :
-    InvT lenv QT (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
+theorem InvT.appNat {f : LBTerm} {cs : M (Ctx × List FVarId)} {ca cf : M (Ctx × Atom)}
+    (hs : InvT lenv (fun p => CtxT p.1) cs) (ha : InvT lenv QT ca) (hf : InvT lenv QT cf) :
+    InvT lenv QT (N.appNat f cs ca cf) := by
+  unfold N.appNat
   refine InvT.bind InvT.read fun l hl => ?_
   subst hl
   split
   · rename_i op hop
-    refine InvT.bind h0 fun q0 hq0 => InvT.bind (InvT.mat hq0) fun r0 hr0 => ?_
-    obtain ⟨c0', x0⟩ := r0
-    refine InvT.bind ha fun q hq => InvT.bind (InvT.mat hq) fun r hr => ?_
-    obtain ⟨c2, x⟩ := r
-    exact InvT.bind (InvT.natCall _ (direct_ne hop)) fun u hu =>
-      InvT.pure_ctxA (CtxT.comp hr0 (CtxT.comp hr hu))
+    obtain ⟨_, -, hd⟩ := natHead_direct hop
+    refine InvT.bind (InvT.argSnoc hs ha) fun r hr => ?_
+    obtain ⟨c2, xs⟩ := r
+    exact InvT.bind (InvT.natCall _ (direct_ne hd)) fun u hu => InvT.pure_ctxA (CtxT.comp hr hu)
   · exact InvT.appGenK hf ha
 
 theorem InvT.fixVals (fs : List Name) (hfs : ∀ f ∈ fs, ∃ k, f = .num `passB.fix k)
@@ -409,13 +405,7 @@ theorem compileTerm_nt (Γ : List FVarId) : ∀ t, InvT lenv QT (compileTerm Γ 
   | .app f a => by
     have ihf := compileTerm_nt Γ f
     have iha := compileTerm_nt Γ a
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]
-      exact InvT.appConst iha ihf
-    · have ih0 := compileTerm_nt Γ a0
-      rw [compileTerm_app_app_const]
-      exact InvT.appConst2 ih0 iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact InvT.appGenK ihf iha
+    rw [compileTerm_app]; exact InvT.appNat (compileArgs_nt Γ f) iha ihf
   | .const kn => by
     simp only [compileTerm]
     refine InvT.bind InvT.read fun l hl => ?_
@@ -532,6 +522,15 @@ theorem compileTerm_nt (Γ : List FVarId) : ∀ t, InvT lenv QT (compileTerm Γ 
       obtain ⟨c, y⟩ := p
       exact InvT.pure_ctxA hp
     · exact InvT.throw' _
+termination_by t => sizeOf t
+
+theorem compileArgs_nt (Γ : List FVarId) :
+    ∀ t, InvT lenv (fun p => CtxT p.1) (compileArgs Γ t)
+  | .app f a => by
+    rw [compileArgs_app]; exact InvT.argSnoc (compileArgs_nt Γ f) (compileTerm_nt Γ a)
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => by
+    rw [compileArgs_nil Γ (by simp)]; exact InvT.pure CtxT.id
 termination_by t => sizeOf t
 
 theorem compileAlts_nt (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId) (c : Nat) :

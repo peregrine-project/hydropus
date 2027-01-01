@@ -219,28 +219,20 @@ variable {B : Binds ζ}
 theorem opEqAt_add {ηOp : Head ζ (.const kind 0)} {ηN : Head ζ (.inductive natSig)}
     (hb : B ``Nat.add = some (.const ηOp)) (hN : B ``Nat = some (.ind ηN 0))
     (hs : AddSchemas E ηN ηOp) : OpEqAt E B ``Nat.add opAdd := by
-  intro bc hbc
-  rw [hb] at hbc
-  cases hbc
-  refine ⟨kind, ηOp, rfl, fun ηN' hN' => ?_⟩
-  rw [hN] at hN'
-  cases hN'
-  exact .inl ⟨rfl, .inl ⟨fun a b => a + b, fun a b => rfl, natOpEq_add hs⟩⟩
+  refine opEqAt_of hb hN fun ℓ n Γ xs hl => ?_
+  obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp hl
+  exact natOpEq_add hs Γ a b
 
 theorem opEqAt_beq {ηOp : Head ζ (.const kind 0)} {ηN : Head ζ (.inductive natSig)}
     {ηB : Head ζ (.inductive Metalean.Bool.sig)} (hb : B ``Nat.beq = some (.const ηOp))
     (hN : B ``Nat = some (.ind ηN 0)) (hBo : B ``Bool = some (.ind ηB 0))
     (hs : BeqSchemas E ηN ηB ηOp) : OpEqAt E B ``Nat.beq opBeq := by
-  intro bc hbc
-  rw [hb] at hbc
-  cases hbc
-  refine ⟨kind, ηOp, rfl, fun ηN' hN' => ?_⟩
-  rw [hN] at hN'
-  cases hN'
-  refine .inl ⟨rfl, .inr ⟨fun a b => a == b, fun a b => rfl, fun ηB' hB' => ?_⟩⟩
+  refine opEqAt_of hb hN fun ℓ n Γ xs hl => ?_
+  obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp hl
+  intro ηB' hB'
   rw [hBo] at hB'
   cases hB'
-  exact boolOpEq_beq hs
+  exact boolOpEq_beq hs Γ a b
 
 /-- The check of `Nat.add`'s equations, when `B` binds it. -/
 def addEqB (k : Nat) (E : Env ζ) (hE : EnvWF E) (B : Binds ζ) : Bool :=

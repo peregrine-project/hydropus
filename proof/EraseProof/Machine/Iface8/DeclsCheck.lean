@@ -6,7 +6,7 @@ import EraseProof.Core.CollectSpec
 
 `FrameM.DeclsOK ⟨decls, view⟩ cfg` is a
 property of the closure that the traversal reads: closed values, no `Int.casesOn` under `.machine`
-in what it reads, values of block members only at the member, no index field of a recognized
+in what it reads, no theorem and no `casesOn` with a value among the other members of a block, no index field of a recognized
 `casesOn`'s constructors, closed and `Int.casesOn`-free compiled pre-definitions, `Nat.add` neither
 a theorem nor a `casesOn`. Each part is decidable on the closure:
 
@@ -62,10 +62,10 @@ theorem fvarsIn_of_B : ∀ {x : Lean.Expr}, fvarFreeB x = true → FVarsIn (fun 
   | .const _ _, _ => trivial
   | .lit _, _ => trivial
 
-/-- The check of `MachineFreeM`: no `Int.casesOn` under `nat := .machine`. -/
+/-- The check of `MachineFreeM`: no `Int.casesOn` under `nat := .machine` without `intCtors`. -/
 def mfB (cfg : ErasureConfig) : Lean.Expr → Bool
   | .const c _ => match cfg.nat with
-    | .machine => c != ``Int.casesOn
+    | .machine => cfg.intCtors || c != ``Int.casesOn
     | _ => true
   | .app f a => mfB cfg f && mfB cfg a
   | .lam _ t b _ => mfB cfg t && mfB cfg b
@@ -82,8 +82,8 @@ def mfB (cfg : ErasureConfig) : Lean.Expr → Bool
 /-- **Soundness of `mfB`.** Counterpart: none. -/
 theorem mf_of_B {cfg : ErasureConfig} : ∀ {x : Lean.Expr}, mfB cfg x = true → FrameM.MachineFreeM cfg x
   | .const c _, h => by
-    intro hm
-    simp only [mfB, hm, bne_iff_ne, ne_eq] at h
+    intro hm hi
+    simp only [mfB, hm, hi, Bool.false_or, bne_iff_ne, ne_eq] at h
     exact h
   | .app f a, h => by
     simp only [mfB, Bool.and_eq_true] at h
@@ -116,7 +116,7 @@ def idxB (decls : List ConstantInfo) (n : Name) : Bool :=
   match casesInfo? decls n with
   | some ci => match findConst decls ci.indName with
     | some (.inductInfo iv) => iv.ctors.all fun cn => match findConst decls cn with
-      | some (.ctorInfo cv) => (indexFields iv.numParams cv.type).all (·.isNone)
+      | some (.ctorInfo cv) => (substFields iv.type iv.numParams cv.type).all (·.isNone)
       | _ => true
     | _ => true
   | none => true
@@ -127,7 +127,7 @@ def declsOKB (decls : List ConstantInfo) (view : EnvView) (cfg : ErasureConfig) 
     fvarFreeB ci.type && (valuesB decls ci).all fvarFreeB && (defValB ci).all fvarFreeB &&
     mfB cfg ci.type && (valuesB decls ci).all (mfB cfg) &&
     ci.all.all (fun n => n == ci.name || match findConst decls n with
-      | some ci' => (ci'.value? (allowOpaque := true)).isNone
+      | some ci' => (ci'.value? (allowOpaque := true)).isNone || (!IsThm ci' && (casesInfo? decls n).isNone)
       | none => true) &&
     idxB decls ci.name &&
     match preDef? view cfg ci with
@@ -161,9 +161,18 @@ theorem declsOK_of_B {decls : List ConstantInfo} {view : EnvView} {cfg : Erasure
     simp only [Bool.or_eq_true, beq_iff_eq] at this
     rcases this with h | h
     · exact .inl h
-    · refine .inr fun ci' hci' => ?_
-      rw [hci'] at h
-      simpa using h
+    · refine .inr ?_
+      cases hci' : findConst decls n with
+      | none => exact .inl fun _ h' => by cases h'
+      | some ci' =>
+        rw [hci'] at h
+        simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', Option.isNone_iff_eq_none] at h
+        rcases h with h | ⟨h1, h2⟩
+        · exact .inl fun _ h' => by cases h'; exact h
+        · refine .inr ⟨fun v hv => ?_, h2⟩
+          rw [hci'] at hv
+          cases hv
+          cases h1
   · intro n ci iv hci hiv cn hcn cv hcv
     obtain ⟨T, I, hn, -, -, ⟨d, hd⟩, -⟩ := CollectSpec.casesInfo?_name hci
     have hmem : ConstantInfo.defnInfo d ∈ decls := List.mem_of_find?_eq_some hd

@@ -22,7 +22,7 @@ path = "../../e2e"
 [[lean_lib]]
 name = "Middle"
 srcDir = ".."
-globs = ["Middle.AllProg.+", "Middle.ComposeK.+", "Middle.Contract.+", "Middle.E2E.+", "Middle.EmitWf.+", "Middle.Feat.+", "Middle.FrontProg.+", "Middle.Glob.+", "Middle.HeadlineL.+", "Middle.Inline.+", "Middle.InstSpec.+", "Middle.KCheck.+", "Middle.KlSim.+", "Middle.Known.+", "Middle.LBoxNat.+", "Middle.LBoxWf.+", "Middle.LcnfInit.+", "Middle.LcnfSim.+", "Middle.LPure.+", "Middle.M4.+", "Middle.MachineFrag.+", "Middle.Mpn.RcCntAgree", "Middle.Mpn.RcCntEnv", "Middle.Mpn.RcCntFront", "Middle.Peregrine.+", "Middle.Prim.Eq.Stop", "Middle.Prim.Eq.BitStop", "Middle.Prim.Eq.ModParts", "Middle.Prim.Eq.ModSplit", "Middle.RouteFix.+", "Middle.RouteRR.+", "Middle.RtHandlers.+", "Middle.SatLBInst.+", "Middle.Shrink.+", "Middle.SrcVal.+", "Middle.Typed.+", "Middle.Uncurry.+"]
+globs = ["Middle.AllProg.+", "Middle.ComposeK.+", "Middle.Contract.+", "Middle.E2E.+", "Middle.EmitWf.+", "Middle.Feat.+", "Middle.FrontProg.+", "Middle.Glob.+", "Middle.HeadlineL.+", "Middle.Inline.+", "Middle.InstSpec.+", "Middle.KCheck.+", "Middle.KlSim.+", "Middle.Known.+", "Middle.LBoxNat.+", "Middle.LBoxWf.+", "Middle.LcnfCert.+", "Middle.LcnfInit.+", "Middle.LcnfSim.+", "Middle.LPure.+", "Middle.M4.+", "Middle.MachineFrag.+", "Middle.Mpn.RcCntAgree", "Middle.Mpn.RcCntEnv", "Middle.Mpn.RcCntFront", "Middle.Peregrine.+", "Middle.Prim.Eq.Stop", "Middle.Prim.Eq.BitStop", "Middle.Prim.Eq.ModParts", "Middle.Prim.Eq.ModSplit", "Middle.RouteFix.+", "Middle.RouteRR.+", "Middle.RtHandlers.+", "Middle.SatLBInst.+", "Middle.Shrink.+", "Middle.SrcVal.+", "Middle.Typed.+", "Middle.Uncurry.+"]
 
 # λ□ programs read from a file (`proof/LBoxEntry/`), the route from λ□.
 [[lean_lib]]
@@ -39,13 +39,42 @@ srcDir = ".."
 roots = ["Hydropus.Command", "Hydropus.Load", "Hydropus.Config"]
 needs = ["middle/+Hydropus.Backend:leanArts"]
 
+# The compiler as machine code, for the shell tool (`proof/HydropusNative.lean`). The module reads the compiled modules of
+# `Hydropus.Backend` and does not import them, so Lake is told to build them first. It is not named `Hydropus.…`: Lake counts such a
+# module to the library `Hydropus`, and then `needs` has no effect.
+[[lean_lib]]
+name = "HydropusNative"
+srcDir = ".."
+roots = ["HydropusNative"]
+needs = ["middle/+Hydropus.Backend:leanArts"]
+
+# The checks of the tactic `compiled_decide` as machine code (`proof/DecNative.lean`), in the same way. With `precompileModules` Lake builds the
+# shared library before the first module that imports it. It needs none of the end theorems.
+[[lean_lib]]
+name = "DecNative"
+srcDir = ".."
+roots = ["DecNative"]
+needs = ["middle/+Middle.E2E.DecRun:leanArts"]
+precompileModules = true
+
+# The C sources of the run-time system, which `HydropusRuntime` takes in by `include_str`. Lake does not see that by itself.
+[[input_dir]]
+name = "runtimeSources"
+path = "../../runtime"
+text = true
+
+[[lean_lib]]
+name = "HydropusRuntime"
+srcDir = ".."
+roots = ["HydropusRuntime"]
+needs = ["runtimeSources"]
+
 # The shell tool, `lake exe hydropus` (`proof/HydropusCli.lean`).
 [[lean_exe]]
 name = "hydropus"
 srcDir = ".."
 root = "HydropusCli"
 supportInterpreter = true
-needs = ["middle/+Hydropus.Backend:leanArts"]
 
 # The main theorems and their examples (`proof/Hydropus.lean`).
 [[lean_lib]]
@@ -58,3 +87,10 @@ roots = ["Hydropus"]
 name = "HydropusExtra"
 srcDir = ".."
 roots = ["HydropusExtra"]
+
+# The programs that copy machine code. A library of their own, after `Hydropus` (for Lake the later one has the module): for a shared library Lake
+# builds the whole libraries of the modules that are imported, and `Hydropus` has the end theorems.
+[[lean_lib]]
+name = "NativeCopy"
+srcDir = ".."
+roots = ["NativeCopy", "Hydropus.NativeCopy"]

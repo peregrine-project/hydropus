@@ -36,10 +36,10 @@ def CasesShapeOK (P : List ConstantInfo) : Prop :=
     (casesEnvOf P).casesOn? c = some iv → (peelForalls (casesArity iv) ci.type).isSome = true
 
 /-- **The well-formedness of the program's pre-definitions with the `casesOn` shape**:
-`PreDefsOK` and `CasesShapeOK` (decision 2). Reference: none. -/
+`PreDefsB` and `CasesShapeOK` (decision 2). Reference: none. -/
 def PreDefsOKC {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (view : EnvView)
     (cfg : ErasureConfig) (P : List ConstantInfo) : Prop :=
-  PreDefsOK E B view cfg P ∧ CasesShapeOK P
+  PreDefsB E B view cfg P ∧ CasesShapeOK P
 
 /-- The check of one declaration. -/
 def casesShape1B (P : List ConstantInfo) (ci : ConstantInfo) : Bool :=

@@ -1,4 +1,4 @@
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptGen
 import Middle.ComposeK.Iface19.ProgsRBeans
 
 /-! # The environment of the benchmark `rbmap_beans`: literals 6 to 3

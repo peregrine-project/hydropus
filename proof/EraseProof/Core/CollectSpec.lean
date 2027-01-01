@@ -1,6 +1,7 @@
 import EraseProof.Core.Collect
 import EraseProof.Oracle.Agree
 import EraseProof.Core.Frame
+import EraseProof.Machine.DepClosedA
 
 /-!
 # What the checks of the fragment test give
@@ -242,7 +243,8 @@ theorem declExclusion_ok {view : EnvView} {cfg : ErasureConfig} {ci : ConstantIn
       (view.find? (Compiler.mkUnsafeRecName d.name) = none ∨
         ((isStructuralRecursive (.defnInfo d) && cfg.structural == .kernel) ||
           (preDef? view cfg (.defnInfo d)).isSome) = true) ∧
-      ((view.implementedBy? d.name).isNone || genCtorIdx view d) = true) ∧
+      ((view.implementedBy? d.name).isNone || genCtorIdx view d) = true ∧
+      (d.all = [d.name] ∨ mutualFix view cfg d = true)) ∧
     (∀ o, ci = .opaqueInfo o → o.isUnsafe = false ∧
       view.find? (Compiler.mkUnsafeRecName o.name) = none ∧ view.implementedBy? o.name = none) ∧
     (∀ a, ci = .axiomInfo a → a.isUnsafe = false ∧ view.implementedBy? a.name = none) ∧
@@ -284,8 +286,12 @@ theorem declExclusion_ok {view : EnvView} {cfg : ErasureConfig} {ci : ConstantIn
     obtain ⟨h1, h⟩ := ite_ok_then h thr
     dsimp only at h
     obtain ⟨h2, h⟩ := ite_ok_else h thr
-    obtain ⟨h3, -⟩ := ite_ok_else h thr
-    refine ⟨?_, ?_, ?_⟩
+    obtain ⟨h3, h⟩ := ite_ok_else h thr
+    refine ⟨?_, ?_, ?_, ?_⟩
+    rotate_right
+    · cases h4 : (d.all == [d.name] || mutualFix view cfg d)
+      · rw [h4] at h; exact (thr' _ h).elim
+      · simpa using h4
     · revert h1; cases d.safety <;> simp
     · cases hf : (view.find? (Compiler.mkUnsafeRecName d.name)).isSome
       · exact .inl (Option.not_isSome_iff_eq_none.mp (by simp [hf]))
@@ -363,7 +369,7 @@ theorem closureStep_spec {view : EnvView} {cfg : ErasureConfig} {ci : ConstantIn
         ∀ p, preDef? view cfg ci = some p → ∃ ps, exprConsts cfg p = .ok ps ∧ ∀ n ∈ ps, n ∈ ns) ∨
       (∃ I R ctors, recognizeCasesOn view ci = some (I, R, ctors) ∧ I.name ∈ ns ∧
         ro = some (.recInfo R) ∧ ∀ c ∈ ctors, ∀ cv, c = .ctorInfo cv →
-          (indexFields cv.numParams cv.type).all (·.isNone) = true)) ∧
+          (substFields I.type cv.numParams cv.type).all (·.isNone) = true)) ∧
     (∀ o, ci = .opaqueInfo o → ∃ vs, exprConsts cfg o.value = .ok vs ∧ ∀ n ∈ vs, n ∈ ns) ∧
     (∀ iv, ci = .inductInfo iv → (∀ n ∈ iv.ctors, n ∈ ns) ∧
       ∀ r, ro = some r → iv.ctors.length = 1 ∧ viewFind view (mkRecName iv.name) = [r] ∧
@@ -371,7 +377,8 @@ theorem closureStep_spec {view : EnvView} {cfg : ErasureConfig} {ci : ConstantIn
     (∀ cv, ci = .ctorInfo cv → cv.induct ∈ ns) ∧
     (∀ r, ro = some r → (∃ R, r = .recInfo R) ∧
       ((∃ d, ci = .defnInfo d) ∨ ∃ iv, ci = .inductInfo iv)) := by
-  unfold closureStep at h
+  rw [closureStep_eq] at h
+  unfold closureStepV at h
   obtain ⟨u, hu, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨ty, hty, h⟩ := OracleWhnf.ok_of_bind h
   refine ⟨hu, ?_⟩
@@ -454,7 +461,8 @@ theorem closureStep_spec {view : EnvView} {cfg : ErasureConfig} {ci : ConstantIn
 theorem closureStep_rec {view : EnvView} {cfg : ErasureConfig} {r : RecursorVal}
     {ns : List Name} {ro : Option ConstantInfo} (h : closureStep view cfg (.recInfo r) = .ok (ns, ro)) :
     ∀ n ∈ r.all, mkRecName n ≠ r.name → mkRecName n ∈ ns := by
-  unfold closureStep at h
+  rw [closureStep_eq] at h
+  unfold closureStepV at h
   obtain ⟨u, hu, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨ty, hty, h⟩ := OracleWhnf.ok_of_bind h
   cases h
@@ -495,6 +503,42 @@ theorem Scanned.mono {view : EnvView} {cfg : ErasureConfig} {C C' : Name → Pro
       fun r d hr hd => hcs _ (h4 r d hr hd)⟩
   · exact .inr ⟨R, h1, ⟨tys, h2, fun n hn => hC n (h3 n hn)⟩, fun m hm => hC m (h5 m hm), cj,
       hl cj hcj, ns, h4⟩
+
+/-- `Scanned`, or a definition with a compiled body of which the closure read the type, that body and the block, and not the
+kernel value (`compiledReads`). -/
+def ScannedL (view : EnvView) (cfg : ErasureConfig) (C : Name → Prop) (l : List ConstantInfo)
+    (cs : List Name) (ci : ConstantInfo) : Prop :=
+  Scanned view cfg C l cs ci ∨
+    (compiledLeaf view cfg ci = true ∧ ∃ ns, compiledReads view cfg ci = .ok ns ∧ ∀ n ∈ ns, C n)
+
+/-- `ScannedL` is monotone in the predicate, the list and the recognized names. -/
+theorem ScannedL.mono {view : EnvView} {cfg : ErasureConfig} {C C' : Name → Prop}
+    {l l' : List ConstantInfo} {cs cs' : List Name} {ci : ConstantInfo} (hC : ∀ n, C n → C' n)
+    (hl : ∀ x ∈ l, x ∈ l') (hcs : ∀ m ∈ cs, m ∈ cs') (h : ScannedL view cfg C l cs ci) :
+    ScannedL view cfg C' l' cs' ci :=
+  h.imp (·.mono hC hl hcs) fun ⟨hleaf, ns, h1, h2⟩ => ⟨hleaf, ns, h1, fun n hn => hC n (h2 n hn)⟩
+
+/-- A definition that the view recognizes as a `casesOn` is read by `closureStep`, whatever its compiled body: it is named `T.casesOn`. -/
+theorem compiled_false_of_recog {view : EnvView} {cfg : ErasureConfig} {d : DefinitionVal} {x}
+    (h : recognizeCasesOn view (.defnInfo d) = some x) : compiledLeaf view cfg (.defnInfo d) = false := by
+  refine Bool.eq_false_iff.2 fun hc => ?_
+  obtain ⟨d', hd, -, hn, -⟩ := compiledLeaf_iff.1 hc
+  cases hd
+  unfold recognizeCasesOn at h
+  split at h
+  · rename_i T hT; exact hn T hT
+  · cases h
+
+/-- A declaration whose step returns a companion recursor is read by `closureStep`. -/
+theorem compiled_false_of_step {view : EnvView} {cfg : ErasureConfig} {ci r : ConstantInfo}
+    {ns : List Name} (h : closureStep view cfg ci = .ok (ns, some r)) :
+    compiledLeaf view cfg ci = false := by
+  have spec := closureStep_spec h
+  rcases (spec.2.2.2.2.2.2.2 _ rfl).2 with ⟨d, rfl⟩ | ⟨iv, rfl⟩
+  · rcases spec.2.2.2.1 d rfl with ⟨-, hnone, -⟩ | ⟨I, R, ctors, hrec, -⟩
+    · cases hnone
+    · exact compiled_false_of_recog hrec
+  · rfl
 
 /-- `dropKnown` drops names of declarations of the accumulator, recursors only when `declExclusion`
 accepts them, and stops at a name the accumulator does not have. -/
@@ -538,16 +582,16 @@ theorem eq_of_name {view : EnvView} (hview : ViewAgrees view P) {x y : ConstantI
 /-- What a run of the closure returns, from an accumulator of the program whose declarations are
 scanned up to the work list. -/
 theorem closure_ok (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees view P)
-    {cfg : ErasureConfig} (hpn : ∀ ci ∈ P, ∀ p, preDef? view cfg ci = some p → NamesIn P p) :
+    {cfg : ErasureConfig} (hpn : PreNames P view cfg) :
     ∀ {f : Nat} {todo : List Name} {acc : List ConstantInfo}
-    {cases : List Name} {res : List ConstantInfo × List Name},
-    closure view cfg f todo acc cases = .ok res → (∀ ci ∈ acc, ci ∈ P) →
+    {cases : List Name} {skip : Bool} {res : List ConstantInfo × List Name},
+    closure view cfg f todo acc cases skip = .ok res → (∀ ci ∈ acc, ci ∈ P) →
     (∀ n ∈ todo, n ∈ P.map (·.name)) → (acc.map (·.name)).Nodup →
-    (∀ ci ∈ acc, Scanned view cfg (fun n => Covered view cfg acc n ∨ n ∈ todo) acc cases ci) →
+    (∀ ci ∈ acc, ScannedL view cfg (fun n => Covered view cfg acc n ∨ n ∈ todo) acc cases ci) →
     (∀ ci ∈ res.1, ci ∈ P) ∧ (res.1.map (·.name)).Nodup ∧ (∀ ci ∈ acc, ci ∈ res.1) ∧
       (∀ m ∈ cases, m ∈ res.2) ∧ (∀ n ∈ todo, Covered view cfg res.1 n) ∧
-      ∀ ci ∈ res.1, Scanned view cfg (Covered view cfg res.1) res.1 res.2 ci
-  | 0, todo, acc, cases, res, h, hacc, _, hnd, hsc => by
+      ∀ ci ∈ res.1, ScannedL view cfg (Covered view cfg res.1) res.1 res.2 ci
+  | 0, todo, acc, cases, skip, res, h, hacc, _, hnd, hsc => by
     rw [closure] at h
     obtain ⟨todo', hd, h⟩ := OracleWhnf.ok_of_bind h
     obtain ⟨⟨pre, hpre, hcov⟩, -⟩ := dropKnown_ok hd
@@ -558,7 +602,7 @@ theorem closure_ok (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees 
       exact ⟨hacc, hnd, fun _ h => h, fun _ h => h, hcov, fun ci hci =>
         (hsc ci hci).mono (fun n hn => hn.elim id (hcov n)) (fun _ h => h) (fun _ h => h)⟩
     · cases h
-  | f + 1, todo, acc, cases, res, h0, hacc, htodo, hnd, hsc => by
+  | f + 1, todo, acc, cases, skip, res, h0, hacc, htodo, hnd, hsc => by
     rw [closure] at h0
     obtain ⟨todo', hd, h⟩ := OracleWhnf.ok_of_bind h0
     clear h0
@@ -587,8 +631,12 @@ theorem closure_ok (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees 
         rw [ite_eq_right hname] at h
         have hcn : ci.name = n := by simpa using hname
         obtain ⟨⟨ns, ro⟩, hcs, h⟩ := OracleWhnf.ok_of_bind h
-        obtain ⟨hns, hro⟩ := closureStep_sub hP hview hciP (hpn ci hciP) hcs
-        have hspec := closureStep_spec hcs
+        obtain ⟨hns, hro⟩ := closureStep_subS hP hview hciP hpn hcs
+        have hspec : declExclusion view cfg ci = .ok () ∧ ∀ r, ro = some r → ((∃ R, r = .recInfo R) ∧
+            ((∃ d, ci = .defnInfo d) ∨ ∃ iv, ci = .inductInfo iv)) ∧ closureStep view cfg ci = .ok (ns, some r) := by
+          rcases closureStep_cases hcs with h1 | ⟨-, rfl, h1⟩
+          · exact ⟨(closureStep_spec h1).1, fun r hr => ⟨(closureStep_spec h1).2.2.2.2.2.2.2 r hr, hr ▸ h1⟩⟩
+          · exact ⟨(compiledReads_ok h1).1, nofun⟩
         have hcovn : Covered view cfg (ci :: acc) n := ⟨ci, List.mem_cons_self, hcn, fun _ _ => hspec.1⟩
         have hnd1 : ((ci :: acc).map (·.name)).Nodup := by
           rw [List.map_cons, List.nodup_cons]
@@ -610,7 +658,7 @@ theorem closure_ok (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees 
         -- old declarations stay scanned
         have hold : ∀ (todo1 : List Name) (l : List ConstantInfo) (cs : List Name),
             (∀ m ∈ todo'', m ∈ todo1) → (∀ x ∈ ci :: acc, x ∈ l) → (∀ m ∈ cases, m ∈ cs) →
-            ∀ cj ∈ acc, Scanned view cfg (fun m => Covered view cfg l m ∨ m ∈ todo1) l cs cj := by
+            ∀ cj ∈ acc, ScannedL view cfg (fun m => Covered view cfg l m ∨ m ∈ todo1) l cs cj := by
           intro todo1 l cs ht hl hcs' cj hcj
           refine (hsc cj hcj).mono (fun m hm => ?_) (fun x hx => hl x (List.mem_cons_of_mem _ hx))
             hcs'
@@ -638,8 +686,10 @@ theorem closure_ok (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees 
               · exact htl m hm) hnd1
             (fun cj hcj => by
               rcases List.mem_cons.1 hcj with rfl | hcj
-              · exact .inl ⟨ns, none, hcs, fun m hm => .inr (List.mem_append_left _ hm), nofun,
-                  nofun⟩
+              · rcases closureStep_cases hcs with h1 | ⟨hl, -, h1⟩
+                · exact .inl (.inl ⟨ns, none, h1, fun m hm => .inr (List.mem_append_left _ hm), nofun,
+                    nofun⟩)
+                · exact .inr ⟨hl, ns, h1, fun m hm => .inr (List.mem_append_left _ hm)⟩
               · exact hold _ _ _ (fun m hm => List.mem_append_right _ hm) (fun _ h => h)
                   (fun _ h => h) cj hcj)
           exact ⟨r1, r2, fun x hx => r3 x (List.mem_cons_of_mem _ hx),
@@ -647,10 +697,10 @@ theorem closure_ok (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees 
             hpost _ cases r3 (fun m hm => r5 m (List.mem_append_right _ hm)), r6⟩
         | some r =>
           have hrP := hro r rfl
-          obtain ⟨R, rfl⟩ := (hspec.2.2.2.2.2.2.2 _ rfl).1
+          obtain ⟨⟨⟨R, rfl⟩, hkind⟩, hcs1⟩ := hspec.2 _ rfl
           have hrn : (ConstantInfo.recInfo R).name ≠ ci.name := fun he => by
             have hce := eq_of_name hview hciP hrP he.symm
-            rcases (hspec.2.2.2.2.2.2.2 _ rfl).2 with ⟨d, hd⟩ | ⟨iv, hiv⟩
+            rcases hkind with ⟨d, hd⟩ | ⟨iv, hiv⟩
             · rw [hd] at hce; cases hce
             · rw [hiv] at hce; cases hce
           dsimp only at h
@@ -667,9 +717,9 @@ theorem closure_ok (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees 
                 · exact htl m hm) hnd1
               (fun cj hcj => by
                 rcases List.mem_cons.1 hcj with rfl | hcj
-                · exact .inl ⟨ns, some _, hcs, fun m hm => .inr (List.mem_append_left _ hm),
+                · exact .inl (.inl ⟨ns, some _, hcs1, fun m hm => .inr (List.mem_append_left _ hm),
                     fun r hr => by cases hr; exact List.mem_cons_of_mem _ hy1,
-                    fun r d _ hd => hcn ▸ hcasesn d hd⟩
+                    fun r d _ hd => hcn ▸ hcasesn d hd⟩)
                 · exact hold _ _ _ (fun m hm => List.mem_append_right _ hm) (fun _ h => h)
                     hcases cj hcj)
             exact ⟨r1, r2, fun x hx => r3 x (List.mem_cons_of_mem _ hx),
@@ -701,13 +751,13 @@ theorem closure_ok (hP : ProgEnv P ζ E B) {view : EnvView} (hview : ViewAgrees 
                 · exact hfa (findDecl_isSome_iff.2 hm))
               (fun cj hcj => by
                 rcases List.mem_cons.1 hcj with rfl | hcj
-                · exact .inr ⟨R, rfl, ⟨tys, htys, fun m hm => .inr (by simp [hm])⟩,
+                · exact .inl (.inr ⟨R, rfl, ⟨tys, htys, fun m hm => .inr (by simp [hm])⟩,
                     fun m hm => .inr (by simp [hm]), ci,
-                    List.mem_cons_of_mem _ List.mem_cons_self, ns, hcs⟩
+                    List.mem_cons_of_mem _ List.mem_cons_self, ns, hcs1⟩)
                 rcases List.mem_cons.1 hcj with rfl | hcj
-                · exact .inl ⟨ns, some _, hcs, fun m hm => .inr (by simp [hm]),
+                · exact .inl (.inl ⟨ns, some _, hcs1, fun m hm => .inr (by simp [hm]),
                     fun r hr => by cases hr; exact List.mem_cons_self,
-                    fun r d _ hd => hcn ▸ hcasesn d hd⟩
+                    fun r d _ hd => hcn ▸ hcasesn d hd⟩)
                 · exact hold _ _ _ (fun m hm => by simp [hm]) hl2 hcases cj hcj)
             exact ⟨r1, r2, fun x hx => r3 x (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hx)),
               fun m hm => r4 m (hcases m hm),
@@ -833,11 +883,12 @@ theorem recognize_iff {view : EnvView} {ci : ConstantInfo} {I : InductiveVal} {R
 
 theorem collectDeps_ok {view : EnvView} {cfg : ErasureConfig} {e : Expr}
     {decls : List ConstantInfo} (h : collectDeps view cfg e = .ok decls) :
-    ∃ cs cases, exprConsts cfg e = .ok cs ∧
-      closure view cfg collectFuel cs [] [] = .ok (decls, cases) ∧
+    ∃ cs cases skip, exprConsts cfg e = .ok cs ∧
+      closure view cfg collectFuel cs [] [] skip = .ok (decls, cases) ∧
       eliminatedUndecided decls cases = none ∧ findCollision decls = none ∧
       findBlockCollision decls = none := by
-  unfold collectDeps at h
+  obtain ⟨skip, h⟩ := collectDeps_with h
+  unfold collectDepsWith at h
   obtain ⟨cs, hcs, h⟩ := OracleWhnf.ok_of_bind h
   obtain ⟨⟨ds, cases⟩, hcl, h⟩ := OracleWhnf.ok_of_bind h
   have key : ∀ x, (match findCollision ds with
@@ -861,13 +912,13 @@ theorem collectDeps_ok {view : EnvView} {cfg : ErasureConfig} {e : Expr}
     rw [he] at h
     dsimp only at h
     have fin : ∀ x, findCollision ds = none ∧ findBlockCollision ds = none ∧ x = ds →
-        ∃ cs' cases', exprConsts cfg e = .ok cs' ∧
-          closure view cfg collectFuel cs' [] [] = .ok (x, cases') ∧
+        ∃ cs' cases' skip', exprConsts cfg e = .ok cs' ∧
+          closure view cfg collectFuel cs' [] [] skip' = .ok (x, cases') ∧
           eliminatedUndecided x cases' = none ∧ findCollision x = none ∧
           findBlockCollision x = none := by
       rintro x ⟨h1, h2, rfl⟩
-      exact ⟨cs, cases, hcs, hcl, he, h1, h2⟩
-    have r6 : ∀ {x : List ConstantInfo}, (if route6ViewE oldShapesE view ds = true then
+      exact ⟨cs, cases, skip, hcs, hcl, he, h1, h2⟩
+    have r6 : ∀ {x : List ConstantInfo}, (if route6ReadE oldShapesE view cfg e ds = true then
           (match findCollision ds with
           | some (a, b) => (throw (EraseError.nameCollision a b) : Except EraseError _)
           | none => match findBlockCollision ds with
@@ -984,18 +1035,22 @@ and not zero. -/
 theorem eliminatedUndecided_none {decls : List ConstantInfo} {cases : List Name}
     (h : eliminatedUndecided decls cases = none) {iv : InductiveVal}
     (hiv : .inductInfo iv ∈ decls) (hb : sortDecided iv = .ok false) :
-    ¬ cases.contains (.str iv.name "casesOn") = true ∧
-      ∀ cn cv, iv.ctors = [cn] → findDecl decls cn = some (.ctorInfo cv) → ¬ 0 < cv.numFields := by
+    cases.contains (.str iv.name "casesOn") = true ∨ (∃ cn, iv.ctors = [cn]) →
+      ∀ cn ∈ iv.ctors, ∀ cv, findDecl decls cn = some (.ctorInfo cv) → ¬ 0 < cv.numFields := by
   rw [eliminatedUndecided, List.findSome?_eq_none_iff] at h
   have h0 := h _ hiv
   dsimp only at h0
   rw [hb] at h0
-  refine ⟨fun hc => ?_, fun cn cv hc hf hpos => ?_⟩
-  · simp at h0 hc
-    exact h0.1 hc
-  · rw [hc] at h0
-    have hf' : findConst decls cn = some (.ctorInfo cv) := hf
-    simp [hf', hpos] at h0
+  intro hc cn hcn cv hf hpos
+  have h1 : (cases.contains (.str iv.name "casesOn") || iv.ctors.length == 1) = true := by
+    rcases hc with hc | ⟨c, hc⟩
+    · rw [hc, Bool.true_or]
+    · rw [hc, List.length_singleton, beq_self_eq_true, Bool.or_true]
+  simp only [Bool.and_true, ite_eq_right_iff, reduceCtorEq, imp_false] at h0
+  refine h0 (Bool.and_eq_true_iff.2 ⟨h1, List.any_eq_true.2 ⟨cn, hcn, ?_⟩⟩)
+  have hf' : findConst decls cn = some (.ctorInfo cv) := hf
+  rw [hf']
+  exact decide_eq_true hpos
 
 /-- On a list of declarations of the program that holds the constructors and the block members of
 its inductives, the recognizer's reads on the view's list and on the list are names of both, when
@@ -1037,7 +1092,7 @@ theorem reads_agree_of {view : EnvView} {decls : List ConstantInfo}
       exact List.mem_map.2 ⟨y, List.mem_append_left _ (List.mem_cons_of_mem _
         (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hy))), hyn⟩
     · refine ⟨?_, hallc x hx⟩
-      obtain ⟨y, hy, hyn⟩ := recog_flat (l := R.all) (hiv'all.1 ▸ hx) (hIP.all x hx)
+      obtain ⟨y, hy, hyn⟩ := recog_flat (l := R.all) (hiv'all.1 ▸ hx) (hIP.all nofun x hx)
       exact List.mem_map.2 ⟨y, List.mem_append_right _ hy, hyn⟩
   have hview_eq : ∀ (l : List ConstantInfo), (∀ y ∈ l, view.find? y.name = some y) →
       ∀ n z, findConst l n = some z → view.find? n = some z := by
@@ -1107,7 +1162,7 @@ structure Run (P : List ConstantInfo) (view : EnvView) (cfg : ErasureConfig)
   closed : ∀ ci ∈ P, NamesClosed P ci
   hview : ViewAgrees view P
   sub : ∀ ci ∈ decls, ci ∈ P
-  scan : ∀ ci ∈ decls, Scanned view cfg (Covered view cfg decls) decls cases ci
+  scan : ∀ ci ∈ decls, ScannedL view cfg (Covered view cfg decls) decls cases ci
 
 /-- The image of a member under a successful `mapM` is in the result. -/
 theorem mapM_mem_img {α β : Type} {f : α → Option β} :
@@ -1161,18 +1216,26 @@ theorem cov {n : Name} (h : Covered view cfg decls n) :
 theorem vw {y : ConstantInfo} (hy : y ∈ decls) : view.find? y.name = some y :=
   hr.hview y (hr.sub y hy)
 
-/-- A declaration of the closure that is not a recursor was scanned by `closureStep`. -/
-theorem scanned {ci : ConstantInfo} (hci : ci ∈ decls) (hnr : ∀ R, ci ≠ .recInfo R) :
+/-- A declaration of the closure that has no compiled body is `Scanned`. -/
+theorem scanS {ci : ConstantInfo} (hci : ci ∈ decls) (hnc : compiledLeaf view cfg ci = false) :
+    Scanned view cfg (Covered view cfg decls) decls cases ci := by
+  rcases hr.scan ci hci with h | ⟨hleaf, -⟩
+  · exact h
+  · rw [hleaf] at hnc; cases hnc
+
+/-- A declaration of the closure that is not a recursor and has no compiled body was scanned by `closureStep`. -/
+theorem scanned {ci : ConstantInfo} (hci : ci ∈ decls) (hnr : ∀ R, ci ≠ .recInfo R)
+    (hnc : compiledLeaf view cfg ci = false) :
     ∃ ns ro, closureStep view cfg ci = .ok (ns, ro) ∧ (∀ n ∈ ns, Covered view cfg decls n) ∧
       (∀ r, ro = some r → r ∈ decls) ∧ (∀ r d, ro = some r → ci = .defnInfo d → ci.name ∈ cases) := by
-  rcases hr.scan ci hci with h | ⟨R, rfl, -⟩
+  rcases hr.scanS hci hnc with h | ⟨R, rfl, -⟩
   · exact h
   · exact absurd rfl (hnr R)
 
 /-- The constructors and block members of an inductive of the closure are covered. -/
 theorem ind_reads {iv : InductiveVal} (hiv : .inductInfo iv ∈ decls) :
     (∀ n ∈ iv.ctors, Covered view cfg decls n) ∧ ∀ n ∈ iv.all, Covered view cfg decls n := by
-  obtain ⟨ns, ro, hcs, hns, -, -⟩ := hr.scanned hiv nofun
+  obtain ⟨ns, ro, hcs, hns, -, -⟩ := hr.scanned hiv nofun rfl
   have spec := closureStep_spec hcs
   refine ⟨fun n hn => hns n ((spec.2.2.2.2.2.1 iv rfl).1 n hn), fun n hn => ?_⟩
   rcases spec.2.2.1 n hn with h | h
@@ -1215,7 +1278,7 @@ theorem recog_ds {d : DefinitionVal} {I : InductiveVal} {R : RecursorVal}
   obtain ⟨T, hT, hI, hR, hct, hc⟩ := recognize_iff.1 hrec
   obtain ⟨hIf, hIn⟩ := viewFind_eq hI
   obtain ⟨hRf, hRn⟩ := viewFind_eq hR
-  obtain ⟨ns, ro, hcs, hns, hro, -⟩ := hr.scanned hd nofun
+  obtain ⟨ns, ro, hcs, hns, hro, -⟩ := hr.scanned hd nofun (compiled_false_of_recog hrec)
   have spec := closureStep_spec hcs
   rcases spec.2.2.2.1 d rfl with ⟨hnone, -, -⟩ | ⟨I', R', ctors', hrec', hIns, hro', -⟩
   · rw [hnone] at hrec; cases hrec
@@ -1250,10 +1313,17 @@ theorem recog_of_ds {d : DefinitionVal} {iv : InductiveVal} (hd : .defnInfo d �
     .inductInfo iv ∈ decls ∧ ∃ R ctors, recognizeCasesOn view (.defnInfo d) = some (iv, R, ctors) :=
   recog_of_ds_of hr.closed hr.hview hr.sub hr.inds hd hcs
 
-/-- Every expression the traversal reads from the closure was scanned, with its names covered. -/
-theorem read {ci : ConstantInfo} (hci : ci ∈ decls) {x : Expr} (hx : ReadExpr decls ci x) :
+/-- Every expression the traversal reads from the closure, other than the kernel value of a definition with a compiled body, was
+scanned, with its names covered. -/
+theorem read {ci : ConstantInfo} (hci : ci ∈ decls) {x : Expr} (hx : ReadExpr decls ci x)
+    (hl : compiledLeaf view cfg ci = false ∨ x = ci.type) :
     ∃ xs, exprConsts cfg x = .ok xs ∧ ∀ n ∈ xs, Covered view cfg decls n := by
-  rcases hr.scan ci hci with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R, rfl, ⟨tys, htys, htc⟩, -⟩
+  rcases hr.scan ci hci with (⟨ns, ro, hcs, hns, -, -⟩ | ⟨R, rfl, ⟨tys, htys, htc⟩, -⟩) | ⟨hleaf, ns, hns, hnc⟩
+  rotate_left 2
+  · rcases hl with hl | rfl
+    · rw [hleaf] at hl; cases hl
+    · obtain ⟨-, ty, ps, hty, rfl, -⟩ := compiledReads_ok hns
+      exact ⟨ty, hty, fun n hn => hnc n (List.mem_append_left _ (List.mem_append_left _ hn))⟩
   · have spec := closureStep_spec hcs
     rcases hx with rfl | ⟨d, rfl, rfl, hnone⟩ | ⟨o, rfl, rfl⟩
     · obtain ⟨ty, hty, hsub⟩ := spec.2.1
@@ -1278,7 +1348,11 @@ theorem readPre {ci : ConstantInfo} (hci : ci ∈ decls) {p : Expr}
     cases ci with
     | defnInfo d => exact ⟨d, rfl⟩
     | _ => simp [preDef?] at hp
-  obtain ⟨ns, ro, hcs', hns, -, -⟩ := hr.scanned hci nofun
+  rcases hr.scan _ hci with (⟨ns, ro, hcs', hns, -, -⟩ | ⟨R, hR, -⟩) | ⟨-, ns, hns, hnc⟩
+  rotate_left
+  · cases hR
+  · obtain ⟨-, ty, ps, -, rfl, hps, -⟩ := compiledReads_ok hns
+    exact ⟨ps, hps p hp, fun n hn => hnc n (List.mem_append_left _ (List.mem_append_right _ hn))⟩
   rcases (closureStep_spec hcs').2.2.2.1 d rfl with ⟨-, -, -, hpre⟩ | ⟨I, R, ctors, hrec, -⟩
   · obtain ⟨ps, hps, hsub⟩ := hpre p hp
     exact ⟨ps, hps, fun n hn => hns n (hsub n hn)⟩
@@ -1288,7 +1362,7 @@ theorem readPre {ci : ConstantInfo} (hci : ci ∈ decls) {p : Expr}
 /-- The inductive block of a recursor of the closure is in the closure. -/
 theorem recr_all {R : RecursorVal} (hR : .recInfo R ∈ decls) :
     ∀ n ∈ R.all, Covered view cfg decls n := by
-  rcases hr.scan _ hR with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R', hR', -, -, cj, hcj, ns, hcs⟩
+  rcases hr.scanS hR rfl with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R', hR', -, -, cj, hcj, ns, hcs⟩
   · -- a scanned recursor: its type names its inductive, whose block is covered
     obtain ⟨iv, hivP, -, hivall, -, hocc⟩ := (hr.closed _ (hr.sub _ hR)).recr R rfl
     obtain ⟨ty, hty, hsub⟩ := (closureStep_spec hcs).2.1
@@ -1301,7 +1375,7 @@ theorem recr_all {R : RecursorVal} (hR : .recInfo R ∈ decls) :
   have spec := closureStep_spec hcs
   obtain ⟨-, hkind⟩ := spec.2.2.2.2.2.2.2 _ rfl
   obtain ⟨ns', ro', hcs', hns', hro', -⟩ := hr.scanned hcj
-    (by rcases hkind with ⟨d, rfl⟩ | ⟨iv', rfl⟩ <;> exact nofun)
+    (by rcases hkind with ⟨d, rfl⟩ | ⟨iv', rfl⟩ <;> exact nofun) (compiled_false_of_step hcs)
   rw [hcs] at hcs'
   simp only [Except.ok.injEq, Prod.mk.injEq] at hcs'
   obtain ⟨rfl, rfl⟩ := hcs'
@@ -1391,7 +1465,7 @@ theorem rec_sibs {R : RecursorVal} (hR : .recInfo R ∈ decls)
   by_cases hne : mkRecName n = R.name
   · rw [hne]
     exact ⟨_, hR, rfl, fun R' h => by cases h; exact hd⟩
-  rcases hr.scan _ hR with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R', hR', -, hsib, -⟩
+  rcases hr.scanS hR rfl with ⟨ns, ro, hcs, hns, -, -⟩ | ⟨R', hR', -, hsib, -⟩
   · exact hns _ (closureStep_rec hcs n hn hne)
   · cases hR'
     refine hsib _ ?_
@@ -1477,12 +1551,25 @@ theorem defn_of_casesOn {n : Name} {iv : InductiveVal} {ax : ConstantInfo → Bo
 /-- Every declaration of the closure is inside the first-phase fragment. -/
 theorem phase (hel : eliminatedUndecided decls cases = none) {ci : ConstantInfo}
     (hci : ci ∈ decls) : PhaseIDecl view cfg decls ci := by
-  rcases hr.scan ci hci with ⟨ns, ro, hcs, hns, hro, hcas⟩ | ⟨R, rfl, -, -, cj, hcj, ns, hcs⟩
+  have defn : ∀ d, ConstantInfo.defnInfo d ∈ decls → declExclusion view cfg (.defnInfo d) = .ok () →
+      PhaseIDecl view cfg decls (.defnInfo d) := by
+    intro d hci dex
+    obtain ⟨h1, h2, h3, h4⟩ := (declExclusion_ok dex).2.1 d rfl
+    refine ⟨h1, h2, h3, h4.imp_right fun h => ?_⟩
+    simp only [mutualFix, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at h
+    have h5 := h.2 d.name h.1.2
+    rw [show view.find? d.name = some (.defnInfo d) from hr.vw hci] at h5
+    simp only [Bool.and_eq_true] at h5
+    exact h5.2
+  rcases hr.scan ci hci with (⟨ns, ro, hcs, hns, hro, hcas⟩ | ⟨R, rfl, -, -, cj, hcj, ns, hcs⟩) | ⟨hl, ns, hns, -⟩
+  rotate_left 2
+  · obtain ⟨d, rfl, -⟩ := compiledLeaf_iff.1 hl
+    exact defn d hci (compiledReads_ok hns).1
   · have spec := closureStep_spec hcs
     have dex := declExclusion_ok spec.1
     cases ci with
     | recInfo r => exact .inr (.inr ((hr.rec_frag hci spec.1).imp_right .inl))
-    | defnInfo d => exact dex.2.1 d rfl
+    | defnInfo d => exact defn d hci spec.1
     | opaqueInfo o => exact dex.2.2.1 o rfl
     | axiomInfo a => exact dex.2.2.2.1 a rfl
     | thmInfo _ | quotInfo _ => trivial
@@ -1512,23 +1599,25 @@ theorem phase (hel : eliminatedUndecided decls cases = none) {ci : ConstantInfo}
         · exact .inl h
         · exact .inr (.inl h)
         · refine .inr (.inr ⟨hm, fun hel' => ?_⟩)
-          obtain ⟨hno1, hno2⟩ := eliminatedUndecided_none hel hci hb
+          have hno := eliminatedUndecided_none hel hci hb
           unfold Eliminated at hel'
-          rcases hel' with hc | ⟨cn, cv, hcs1, hcv1, hnf⟩
+          obtain ⟨hel', cn, hcm, cv, hcv1, hnf⟩ := hel'
+          refine hno ?_ cn hcm cv hcv1 hnf
+          rcases hel' with hc | hc
           · obtain ⟨iv', hiv'⟩ := Option.isSome_iff_exists.1 hc
             obtain ⟨d, R, ctors, hd, hdn, hrec⟩ := hrecog iv' hiv'
-            obtain ⟨ns', ro', hcs', -, -, hcas'⟩ := hr.scanned hd nofun
+            obtain ⟨ns', ro', hcs', -, -, hcas'⟩ := hr.scanned hd nofun (compiled_false_of_recog hrec)
             rcases (closureStep_spec hcs').2.2.2.1 d rfl with ⟨hnone, -, -⟩ |
               ⟨I', R', ctors', hrec', -, hro', -⟩
             · rw [hnone] at hrec; cases hrec
             · have hmem := hcas' _ d hro' rfl
               rw [show (ConstantInfo.defnInfo d).name = d.name from rfl, hdn] at hmem
-              exact hno1 (by simp [hmem])
-          · exact hno2 cn cv hcs1 hcv1 hnf
+              exact .inl (by simp [hmem])
+          · exact .inr hc
       · intro hcase cn hcn cv hcv
         obtain ⟨iv', hiv'⟩ := Option.isSome_iff_exists.1 hcase
         obtain ⟨d, R, ctors, hd, -, hrec⟩ := hrecog iv' hiv'
-        obtain ⟨ns', ro', hcs', -, -, -⟩ := hr.scanned hd nofun
+        obtain ⟨ns', ro', hcs', -, -, -⟩ := hr.scanned hd nofun (compiled_false_of_recog hrec)
         rcases (closureStep_spec hcs').2.2.2.1 d rfl with ⟨hnone, -, -⟩ |
           ⟨I', R', ctors', hrec', -, -, hidx⟩
         · rw [hnone] at hrec; cases hrec
@@ -1557,12 +1646,28 @@ theorem phase (hel : eliminatedUndecided decls cases = none) {ci : ConstantInfo}
 
 end Run
 
+/-- A declaration without a compiled body is not one of which the closure leaves out the value. -/
+theorem compiled_false_of_none {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo}
+    (h : preDef? view cfg ci = none) : compiledLeaf view cfg ci = false := by
+  refine Bool.eq_false_iff.2 fun hc => ?_
+  obtain ⟨d, rfl, hp, -⟩ := compiledLeaf_iff.1 hc
+  rw [h] at hp
+  cases hp
+
+/-- Neither is a declaration named `T.casesOn`. -/
+theorem compiled_false_of_casesOn {view : EnvView} {cfg : ErasureConfig} {ci : ConstantInfo}
+    (h : ∃ T, ci.name = .str T "casesOn") : compiledLeaf view cfg ci = false := by
+  refine Bool.eq_false_iff.2 fun hc => ?_
+  obtain ⟨d, rfl, -, hn, -⟩ := compiledLeaf_iff.1 hc
+  exact h.elim hn
+
 end CollectSpec
 
 open CollectSub CollectSpec NonRec in
 /-- What the fragment test's closure satisfies on a program read through a view that agrees with
 it, when the compiled pre-definitions are well formed: distinct names and kernames, the view's
-declarations, closed under what the traversal reads, closed expressions, the constants of `e`,
+declarations, closed under what the traversal reads except for the kernel values that nothing reads
+(`Machine.DepClosedA` at `Erasure.compiledLeaf`), closed expressions, the constants of `e`,
 every declaration in the first-phase fragment (`PhaseIDecl`), recursors read only in the
 fragment's shape (`RecShaped`), distinct λ□ block names (`BlockNamesInj`), syntactic arities as
 inductive types (`ArityTypes`), and the compiled pre-definitions (`Erasure.preDef?`) of the
@@ -1572,22 +1677,23 @@ closure (`Nat` for a Nat literal), closed, recursors only in the fragment's shap
 theorem collectDeps_spec {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
     {P decls : List ConstantInfo} {lps : List Name} {e : Expr} {t : Metalean.Expr ζ lps.length 0}
     {view : EnvView} {cfg : ErasureConfig} (henv : ProgEnv P ζ E B)
-    (hview : ViewAgrees view P) (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t)
+    (hview : ViewAgrees view P) (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t)
     (h : collectDeps view cfg e = .ok decls) :
     KernameInj decls ∧ (∀ ci ∈ decls, view.find? ci.name = some ci) ∧
-      (decls.map (·.name)).Nodup ∧ DepClosed decls ∧ ClosedDecls decls ∧
+      (decls.map (·.name)).Nodup ∧ Machine.DepClosedA decls (compiledLeaf view cfg) ∧ ClosedDecls decls ∧
       ConstsIn (fun c => (findDecl decls c).isSome) e ∧
       (∀ ci ∈ decls, PhaseIDecl view cfg decls ci) ∧
-      (RecShaped cfg decls e ∧ ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → RecShaped cfg decls x) ∧
+      (RecShaped cfg decls e ∧ ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x →
+        (compiledLeaf view cfg ci = false ∨ x = ci.type) → RecShaped cfg decls x) ∧
       BlockNamesInj decls ∧ ArityTypes decls ∧
       ∀ ci ∈ decls, ∀ p, preDef? view cfg ci = some p →
         (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
         ConstsIn (fun c => (findDecl decls c).isSome) p ∧
         (HasNatLit p → (findDecl decls ``Nat).isSome) ∧ FVarsIn (fun _ => False) p ∧
         RecShaped cfg decls p := by
-  obtain ⟨cs, cases, hcs, hcl, hel, hcol, hbc⟩ := CollectSpec.collectDeps_ok h
+  obtain ⟨cs, cases, skip, hcs, hcl, hel, hcol, hbc⟩ := CollectSpec.collectDeps_ok h
   obtain ⟨hsub, hnd, -, -, hcov, hscan⟩ := closure_ok henv hview
-    (fun _ hci _ hp => PreDefsOK.namesIn henv hpre hci hp) hcl nofun
+    (hpre.names henv) hcl nofun
     ((TrM.namesIn henv he).exprConsts hcs) List.nodup_nil nofun
   have hr : Run P view cfg decls cases := ⟨ProgEnv.names_closed henv, hview, hsub, hscan⟩
   have covIn : ∀ n, Covered view cfg decls n → (findDecl decls n).isSome = true :=
@@ -1604,13 +1710,20 @@ theorem collectDeps_spec {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds �
   refine ⟨KernameInj.of_findCollision hcol, fun ci hci => hr.vw hci, hnd, fun ci hci => ?_,
     fun ci hci x hx => ?_, ConstsIn_mono (fun c hc => covIn c (hcov c hc)) hcsC.1,
     fun ci hci => hr.phase hel hci,
-    ⟨ConstsIn_mono (fun c hc => covRec c (hcov c hc)) hcsC.1, fun ci hci x hx => ?_⟩,
+    ⟨ConstsIn_mono (fun c hc => covRec c (hcov c hc)) hcsC.1, fun ci hci x hx hl => ?_⟩,
     BlockNamesInj.of_findBlockCollision hbc, ?_, fun ci hci p hp hcas => ?_⟩
-  · refine ⟨fun x hx => ?_, fun n hn => ?_, fun iv hiv n hn => ?_, fun cv hcv => ?_,
+  · refine ⟨fun x hx hl => ?_, fun n hn => ?_, fun iv hiv n hn => ?_, fun cv hcv => ?_,
       fun R hR n hn => ?_⟩
-    · obtain ⟨xs, hxs, hxc⟩ := hr.read hci hx
+    · obtain ⟨xs, hxs, hxc⟩ := hr.read hci hx (by
+        rcases hl with hl | hl | hl
+        · exact .inl hl
+        · exact .inr hl
+        · exact .inl (compiled_false_of_casesOn hl))
       exact ConstsIn_mono (fun c hc => covIn c (hxc c hc)) (exprConsts_ok hxs).1
-    · rcases hr.scan ci hci with ⟨ns, ro, hcs', hns, -⟩ | ⟨R, rfl, -⟩
+    · rcases hr.scan ci hci with (⟨ns, ro, hcs', hns, -⟩ | ⟨R, rfl, -⟩) | ⟨-, ns, hns, hnc⟩
+      rotate_left 2
+      · obtain ⟨-, ty, ps, -, rfl, -⟩ := compiledReads_ok hns
+        exact covIn n (hnc n (List.mem_append_right _ hn))
       · rcases (closureStep_spec hcs').2.2.1 n hn with h | h
         · exact covIn n (hns n h)
         · rw [h, hr.fd hci]; rfl
@@ -1619,13 +1732,21 @@ theorem collectDeps_spec {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds �
     · subst hiv
       exact covIn n ((hr.ind_reads hci).1 n hn)
     · subst hcv
-      obtain ⟨ns, ro, hcs', hns, -⟩ := hr.scanned hci nofun
+      obtain ⟨ns, ro, hcs', hns, -⟩ := hr.scanned hci nofun rfl
       exact covIn _ (hns _ ((closureStep_spec hcs').2.2.2.2.2.2.1 cv rfl))
     · subst hR
       exact covIn n (hr.recr_all hci n hn)
-  · rcases hx with hx | ⟨d, rfl, rfl⟩
-    · obtain ⟨xs, hxs, -⟩ := hr.read hci hx
-      exact (exprConsts_ok hxs).2.2
+  · have hx' : (∃ xs, exprConsts cfg x = .ok xs) ∨ ∃ d, ci = .defnInfo d ∧ x = d.value := by
+      rcases hx with hx | hx
+      · rcases hx with hx | ⟨d, hd, hx, -⟩ | ⟨o, rfl, hx⟩
+        · obtain ⟨xs, hxs, -⟩ := hr.read hci (.inl hx) (.inr hx)
+          exact .inl ⟨xs, hxs⟩
+        · exact .inr ⟨d, hd, hx⟩
+        · obtain ⟨xs, hxs, -⟩ := hr.read hci (.inr (.inr ⟨o, rfl, hx⟩)) (.inl rfl)
+          exact .inl ⟨xs, hxs⟩
+      · exact .inr hx
+    rcases hx' with ⟨xs, hxs⟩ | ⟨d, rfl, rfl⟩
+    · exact (exprConsts_ok hxs).2.2
     · have hP : findDecl P (ConstantInfo.defnInfo d).name = some (.defnInfo d) := by
         obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1
           (findDecl_isSome_iff.2 (List.mem_map_of_mem (hr.sub _ hci)))
@@ -1633,10 +1754,10 @@ theorem collectDeps_spec {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds �
         rw [hz, eq_of_name hr.hview hz1 (hr.sub _ hci) hz2]
       obtain ⟨_, -, htr⟩ := henv.lookup_def hP
       exact TravFrame.fvarsIn_mono (fun y h => by simp [MLCtx.findF] at h) (TrM.fvarsIn htr)
-  · obtain ⟨xs, hxs, hxc⟩ := hr.read hci hx
+  · obtain ⟨xs, hxs, hxc⟩ := hr.read hci hx hl
     exact ConstsIn_mono (fun c hc => covRec c (hxc c hc)) (exprConsts_ok hxs).1
   · rintro iv ⟨ci, hci, rfl⟩
-    obtain ⟨ns, ro, hcs', -⟩ := hr.scanned hci nofun
+    obtain ⟨ns, ro, hcs', -⟩ := hr.scanned hci nofun rfl
     obtain ⟨-, -, b, hb⟩ := (declExclusion_ok (closureStep_spec hcs').1).2.2.2.2.1 iv rfl
     obtain ⟨n, u, hsh, -⟩ := sortDecided_ok hb
     rw [hsh]; rfl
@@ -1652,16 +1773,17 @@ their block in the closure (`SibIn`). -/
 theorem collectDeps_sibs {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
     {P decls : List ConstantInfo} {lps : List Name} {e : Expr} {t : Metalean.Expr ζ lps.length 0}
     {view : EnvView} {cfg : ErasureConfig} (henv : ProgEnv P ζ E B)
-    (hview : ViewAgrees view P) (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t)
+    (hview : ViewAgrees view P) (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t)
     (h : collectDeps view cfg e = .ok decls) :
     ConstsIn (SibIn decls) e ∧
-      (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → ConstsIn (SibIn decls) x) ∧
+      (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (compiledLeaf view cfg ci = false ∨ x = ci.type) →
+        ConstsIn (SibIn decls) x) ∧
       ∀ ci ∈ decls, ∀ p, preDef? view cfg ci = some p →
         (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
         ConstsIn (SibIn decls) p := by
-  obtain ⟨cs, cases, hcs, hcl, hel, hcol, hbc⟩ := CollectSpec.collectDeps_ok h
+  obtain ⟨cs, cases, skip, hcs, hcl, hel, hcol, hbc⟩ := CollectSpec.collectDeps_ok h
   obtain ⟨hsub, hnd, -, -, hcov, hscan⟩ := closure_ok henv hview
-    (fun _ hci _ hp => PreDefsOK.namesIn henv hpre hci hp) hcl nofun
+    (hpre.names henv) hcl nofun
     ((TrM.namesIn henv he).exprConsts hcs) List.nodup_nil nofun
   have hr : Run P view cfg decls cases := ⟨ProgEnv.names_closed henv, hview, hsub, hscan⟩
   have covSib : ∀ n, Covered view cfg decls n → SibIn decls n := by
@@ -1674,9 +1796,9 @@ theorem collectDeps_sibs {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds �
     cases hrv
     exact findDecl_isSome_iff.2 (hr.rec_sibs hyd (hck rv rfl) T' hT').mem
   have hcsC := exprConsts_ok hcs
-  refine ⟨ConstsIn_mono (fun c hc => covSib c (hcov c hc)) hcsC.1, fun ci hci x hx => ?_,
+  refine ⟨ConstsIn_mono (fun c hc => covSib c (hcov c hc)) hcsC.1, fun ci hci x hx hl => ?_,
     fun ci hci p hp hcas => ?_⟩
-  · obtain ⟨xs, hxs, hxc⟩ := hr.read hci hx
+  · obtain ⟨xs, hxs, hxc⟩ := hr.read hci hx hl
     exact ConstsIn_mono (fun c hc => covSib c (hxc c hc)) (exprConsts_ok hxs).1
   · obtain ⟨ps, hps, hpc⟩ := hr.readPre hci hp hcas
     exact ConstsIn_mono (fun c hc => covSib c (hpc c hc)) (exprConsts_ok hps).1
@@ -1690,19 +1812,20 @@ neither `Nat.succ` nor `Int.casesOn` under `nat := .machine` (`MachineFree`, the
 theorem collectDeps_machineFree {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
     {P decls : List ConstantInfo} {lps : List Name} {e : Expr} {t : Metalean.Expr ζ lps.length 0}
     {view : EnvView} {cfg : ErasureConfig} (henv : ProgEnv P ζ E B)
-    (hview : ViewAgrees view P) (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t)
+    (hview : ViewAgrees view P) (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t)
     (h : collectDeps view cfg e = .ok decls) :
-    MachineFree cfg e ∧ (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → MachineFree cfg x) ∧
+    MachineFree cfg e ∧ (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x →
+        (compiledLeaf view cfg ci = false ∨ x = ci.type) → MachineFree cfg x) ∧
       ∀ ci ∈ decls, ∀ p, preDef? view cfg ci = some p →
         (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
         MachineFree cfg p := by
-  obtain ⟨cs, cases, hcs, hcl, -, -, -⟩ := CollectSpec.collectDeps_ok h
+  obtain ⟨cs, cases, skip, hcs, hcl, -, -, -⟩ := CollectSpec.collectDeps_ok h
   obtain ⟨hsub, -, -, -, -, hscan⟩ := closure_ok henv hview
-    (fun _ hci _ hp => PreDefsOK.namesIn henv hpre hci hp) hcl nofun
+    (hpre.names henv) hcl nofun
     ((TrM.namesIn henv he).exprConsts hcs) List.nodup_nil nofun
   have hr : Run P view cfg decls cases := ⟨ProgEnv.names_closed henv, hview, hsub, hscan⟩
-  refine ⟨exprConsts_machineFree hcs, fun ci hci x hx => ?_, fun ci hci p hp hcas => ?_⟩
-  · obtain ⟨xs, hxs, -⟩ := hr.read hci hx
+  refine ⟨exprConsts_machineFree hcs, fun ci hci x hx hl => ?_, fun ci hci p hp hcas => ?_⟩
+  · obtain ⟨xs, hxs, -⟩ := hr.read hci hx hl
     exact exprConsts_machineFree hxs
   · obtain ⟨ps, hps, -⟩ := hr.readPre hci hp hcas
     exact exprConsts_machineFree hps

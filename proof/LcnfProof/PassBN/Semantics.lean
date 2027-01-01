@@ -13,9 +13,10 @@ The λ□env semantics of pass B's input when the eraser emits `Nat` under `nat 
   the binder `limbs` and at least one limb, `encLit?`).
 * `EvalEnv`/`ApplyV` (namespace `LcnfProof.PassB.N`): evaluation of a λ□ term in an environment of
   values, and application of a value to a value; the values are those of `LBEnv/Semantics.lean`. Two
-  points concern numbers. The rules `natOp1`/`natOp2` evaluate a saturated
-  application `c a` or `c a b` of an axiom `c` (an entry without body) that `RNat` realises: the arguments evaluate to values encoding
-  numbers `xs`, the result is the value of `op.f xs` (`resV`). The β-rule `ApplyV.clos` applies
+  points concern numbers. The rule `natOp` evaluates a saturated
+  application `c a₁ … aₙ` (`n = op.ar ≥ 1`) of an axiom `c` (an entry without body) that `RNat`
+  realises: the arguments evaluate to values encoding numbers `xs` (`NatArgs`, a judgement on the
+  spine of the application), the result is the value of `op.f xs` (`resV`). The β-rule `ApplyV.clos` applies
   only closures that encode no number (`decV (.clos ρ na b) = none`): a number is not a function.
 * `natPrimsB`: the builtins of the λpure programs of pass B, one per operation of `natOps`, with
   λpure's result (`builtinRes`: a number is `num`, a `Bool` or `Decidable` result the scalar `0`
@@ -116,17 +117,20 @@ inductive EvalEnv (lenv : GlobalDeclarations) : List EVal → LBTerm → EVal �
   | projBox {ρ : List EVal} {p : ProjectionInfo} {discr : LBTerm} :
       EvalEnv lenv ρ discr .box → indIsPropAndPars lenv p.indType = some (true, p.paramCount) →
       EvalEnv lenv ρ (.proj p discr) .box
-  /-- A unary realised axiom applied to an encoded number. -/
-  | natOp1 {ρ : List EVal} {c : Kername} {op : NatOp} {a : LBTerm} {va : EVal} {x : Nat} :
-      lookupConst lenv c = some ⟨none⟩ → natOpOf c = some op → op.ar = 1 →
-      EvalEnv lenv ρ a va → decV va = some x → ResOK lenv (op.f [x]) →
-      EvalEnv lenv ρ (.app (.const c) a) (resV (op.f [x]))
-  /-- A binary realised axiom applied to two encoded numbers. -/
-  | natOp2 {ρ : List EVal} {c : Kername} {op : NatOp} {a b : LBTerm} {va vb : EVal} {x y : Nat} :
-      lookupConst lenv c = some ⟨none⟩ → natOpOf c = some op → op.ar = 2 →
-      EvalEnv lenv ρ a va → decV va = some x → EvalEnv lenv ρ b vb → decV vb = some y →
-      ResOK lenv (op.f [x, y]) →
-      EvalEnv lenv ρ (.app (.app (.const c) a) b) (resV (op.f [x, y]))
+  /-- A realised axiom applied to as many encoded numbers as its arity (at least one). -/
+  | natOp {ρ : List EVal} {op : NatOp} {f a : LBTerm} {va : EVal} {xs : List Nat} {x : Nat} :
+      NatArgs lenv ρ f op xs → EvalEnv lenv ρ a va → decV va = some x →
+      op.ar = xs.length + 1 → ResOK lenv (op.f (xs ++ [x])) →
+      EvalEnv lenv ρ (.app f a) (resV (op.f (xs ++ [x])))
+
+/-- `NatArgs lenv ρ f op xs`: `f` is `c a₁ … aₖ` for an axiom `c` that the operation `op` realises,
+and the arguments evaluate, from left to right, to encodings of the numbers `xs`. -/
+inductive NatArgs (lenv : GlobalDeclarations) : List EVal → LBTerm → NatOp → List Nat → Prop
+  | head {ρ : List EVal} {c : Kername} {op : NatOp} :
+      lookupConst lenv c = some ⟨none⟩ → natOpOf c = some op → NatArgs lenv ρ (.const c) op []
+  | arg {ρ : List EVal} {op : NatOp} {f a : LBTerm} {va : EVal} {xs : List Nat} {x : Nat} :
+      NatArgs lenv ρ f op xs → EvalEnv lenv ρ a va → decV va = some x →
+      NatArgs lenv ρ (.app f a) op (xs ++ [x])
 
 /-- Application of a value to a value; a closure that encodes a number is not applied. -/
 inductive ApplyV (lenv : GlobalDeclarations) : EVal → EVal → EVal → Prop

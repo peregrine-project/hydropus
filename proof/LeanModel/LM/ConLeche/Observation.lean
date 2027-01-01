@@ -59,7 +59,7 @@ theorem fo_value_conleche {V : Type (u + 1)} [_root_.ConLeche.SetTheory V]
     {inl : List Kername} {n : Nat}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)
@@ -95,7 +95,7 @@ theorem fo_observation_conleche_tower (V : Type u) [_root_.ConLeche.SetTheory V]
     {t T : Metalean.Expr ζ 0 0} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)
@@ -127,7 +127,7 @@ theorem fo_observation_conleche_tower_cl {P P' decls : List ConstantInfo} {E E' 
     {t T : Metalean.Expr ζ 0 0} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)

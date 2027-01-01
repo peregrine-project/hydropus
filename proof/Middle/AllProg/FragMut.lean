@@ -11,9 +11,8 @@ fixpoint of the pre-definitions). The fragment `FragK` excludes such programs
 
 * `FragKM`, `fragK_sub_fragKM`: `FragK ⊆ FragKM`; `erasedAdequacy_of_fragKM`: `ErasedAdequacy` is
   antitone in the fragment.
-* `singleBlocksB_of_progEnv`: the program relation `ProgEnv` (the front's hypothesis `henv`) asks
-  every definition to be alone in its block (`ProgEnv.defn`), so on a program with `ProgEnv` the
-  two fragments agree (`fragKM_iff_fragK`), and `ErasedAdequacy FragKM ↔ ErasedAdequacy FragK`
+* `fragKM_iff_fragK`: on a program whose definitions are alone in their blocks (`SingleBlocks`, a part of
+  `PreDefsOK`) the two fragments agree, and `ErasedAdequacy FragKM ↔ ErasedAdequacy FragK`
   (`erasedAdequacy_fragKM_iff`). A program with a mutual block is in `FragKM` but has no
   `AdeqHyp`; the block-aware hypotheses `AdeqHypM` and the premise `ErasedAdequacyM`
   (`Middle.AllProg.MutHyp`) cover it.
@@ -67,28 +66,27 @@ theorem erasedAdequacy_mono.{u} {frag frag' : AdeqProg → Prop} (hsub : ∀ p, 
 theorem erasedAdequacy_of_fragKM.{u} (hA : ErasedAdequacy.{u} FragKM) : ErasedAdequacy.{u} FragK :=
   erasedAdequacy_mono (fun _ => fragK_sub_fragKM) hA
 
-/-- **The program relation keeps every definition alone in its block** (`ProgEnv.defn`). -/
-theorem singleBlocksB_of_progEnv {P : List ConstantInfo} {ζ : Metalean.Sigs} {E : Metalean.Env ζ}
-    {B : Binds ζ} (henv : ProgEnv P ζ E B) : singleBlocksB P = true := by
+/-- The condition `SingleBlocks` as the check of this file. -/
+theorem singleBlocksB_of_single {P : List ConstantInfo} (hs : SingleBlocks P) :
+    singleBlocksB P = true := by
   simp only [singleBlocksB, List.all_eq_true]
   intro ci hci
   cases ci with
   | defnInfo d =>
-    have h := (NonRec.ProgEnv.scoped henv hci (v := d.value) rfl).1
     simp only [singleBlockB, beq_iff_eq]
-    exact h
+    exact hs d hci
   | _ => rfl
 
-/-- On a program with the program relation, the two fragments agree. -/
-theorem fragKM_iff_fragK {p : AdeqProg} (henv : ProgEnv p.P p.ζ p.E p.B) : FragKM p ↔ FragK p := by
+/-- On a program whose definitions are alone in their blocks, the two fragments agree. -/
+theorem fragKM_iff_fragK {p : AdeqProg} (hs : SingleBlocks p.P) : FragKM p ↔ FragK p := by
   unfold FragK FragKM
-  rw [fragKB_eq, singleBlocksB_of_progEnv henv, Bool.and_true]
+  rw [fragKB_eq, singleBlocksB_of_single hs, Bool.and_true]
 
 /-- **`ErasedAdequacy` of the two fragments is the same statement**: `ErasedAdequacy` takes
-`ProgEnv`, which excludes mutual blocks. -/
+`PreDefsOK`, which excludes mutual blocks. -/
 theorem erasedAdequacy_fragKM_iff.{u} : ErasedAdequacy.{u} FragKM ↔ ErasedAdequacy.{u} FragK :=
-  ⟨erasedAdequacy_of_fragKM, fun hA p hp henv =>
-    hA p ((fragKM_iff_fragK henv).1 hp) henv⟩
+  ⟨erasedAdequacy_of_fragKM, fun hA p hp henv hwf hview hpre =>
+    hA p ((fragKM_iff_fragK hpre.single).1 hp) henv hwf hview hpre⟩
 
 /-- A program with a definition of a mutual block (for example mutually recursive `even` and `odd`)
 is not in `FragK`. -/
@@ -115,7 +113,7 @@ theorem fragKMB_eq_fragSMB {p : AdeqProg} {s : FrontSrc} (hP : p.P = s.P) (hv : 
 
 /-- The steps of the routes on `FragKM` before the route of `FragK`: the fragment test of `FragKM`,
 then, for a closure with a definition of a mutual block, the model's check `adeqGen`, which rejects
-it (`ProgEnv` asks every definition to be alone in its block, `singleBlocksB_of_progEnv`); `none`
+it (`PreDefsOK` asks every definition to be alone in its block, `singleBlocksB_of_single`); `none`
 when the route of `FragK` applies. -/
 def mutGate (k tk : Nat) (s : FrontSrc) : Option String :=
   if fragSMB s = false then some "frag(fragKMB)" else

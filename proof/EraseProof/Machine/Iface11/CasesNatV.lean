@@ -444,12 +444,13 @@ theorem casesSatNR_caseNatV (hG : CoreEnvM E B P decls view cfg)
   exact key
 
 /-- **The fragment conditions of the `casesOn` step with the successor alternative a λ or a free
-variable**: no spine of the fragment is headed by `Int.casesOn`, and the successor alternative of a
-`Nat.casesOn` spine is a λ or a free variable (`natLamV`) and satisfies `MachineFreeM`. The closure of
+variable**: without `intCtors` no spine of the fragment is headed by `Int.casesOn`, and the
+successor alternative of a `Nat.casesOn` spine is a λ or a free variable (`natLamV`) and satisfies `MachineFreeM`. The closure of
 the fragment under application to a variable is a separate premise of the steps (`Iface14.FvClC`).
 Counterpart: none. -/
 structure FragCasesNV (cfg : ErasureConfig) (Q : Lean.Expr → Prop) : Prop where
-  notInt : ∀ c us xs0, Q (mkAppN (.const c us) (List.toArray xs0)) → c ≠ ``Int.casesOn
+  notInt : cfg.intCtors = false →
+    ∀ c us xs0, Q (mkAppN (.const c us) (List.toArray xs0)) → c ≠ ``Int.casesOn
   natLamV : ∀ us xs0, Q (mkAppN (.const ``Nat.casesOn us) (List.toArray xs0)) →
     ∀ s, xs0[3]? = some s → (∃ nm A b bi, s = .lam nm A b bi) ∨ ∃ y, s = .fvar y
   natMF : ∀ us xs0, Q (mkAppN (.const ``Nat.casesOn us) (List.toArray xs0)) →
@@ -458,7 +459,7 @@ structure FragCasesNV (cfg : ErasureConfig) (Q : Lean.Expr → Prop) : Prop wher
 /-- `FragCasesNM` implies `FragCasesNV`. Counterpart: none. -/
 theorem _root_.EraseProof.Machine.Trav.M.FragCasesNM.toV {cfg : ErasureConfig}
     {Q : Lean.Expr → Prop} (h : FragCasesNM cfg Q) : FragCasesNV cfg Q where
-  notInt := h.notInt
+  notInt _ := h.notInt
   natLamV us xs0 hq s hs := .inl (h.natLam us xs0 hq s hs)
   natMF := h.natMF
 
@@ -545,7 +546,7 @@ theorem casesSatSpecNR_ofNV (hG : CoreEnvM E B P decls view cfg)
               · exact isErasable_lit_natCase hG hD hNv hctx _ 1 b hb
             · exact hO.oracle hctx x hx us as hq _ (List.mem_append_right _ h) b hb) hrun
       · refine casesSatNR_case hG hRk hF hQfvapp ih hci hd hiv hlp hu hc3 hctx hq hfu hok hR he ht
-          hsat ⟨fun h => hN ?_, hC.notInt c us as hq⟩ hrun
+          hsat ⟨fun h => hN ?_, fun hi => hC.notInt hi c us as hq⟩ hrun
         rw [hc₀] at h
         cases h
         rw [hname]; exact hT₀

@@ -2,6 +2,7 @@ import Pipeline.Instances
 import LcnfProof.Keq.Compose
 import LcnfProof.Checked.Checks
 import LcnfProof.PassB5.Bridge
+import LcnfProof.LBEnv.NoEmptyFix
 import LcnfProof.Keq.TypedRun
 import LcnfProof.Keq.SuccExt
 
@@ -24,7 +25,8 @@ is the source evaluation with first-order results.
   simulation `vdecl_sim` composed with `erase_lcnf_correct_evalDeclT`). The target `LBoxPT` is λ□ with the builtins realized (`LBEvalP` with
   `natRealizer`) and first-order results; the relation is the reading `srcErase σ v []`.
 * `noAxBridge : Pass LBoxPT EnvFO`: on a λ□ environment without axioms (`noAxioms`, decidable)
-  `LBEvalP` is `LBEval` (`LBEvalP.toEval`), so `ref_to_evalEnv_checked` applies under `envCheck`.
+  `LBEvalP` is `LBEval` (`LBEvalP.toEval`), so `ref_to_evalEnv_checked` applies under `envCheck`; without empty fixpoint
+  blocks (`fixNE`) the value has no number from `2 ^ 63` on.
 * `lcnfPure = lcnfFront ≫ₚ (noAxBridge ≫ₚ passBPass)`: Lean to λpure through the LCNF front.
 -/
 
@@ -89,10 +91,16 @@ theorem LBEvalP.toEval {R : Realizer} {fl : WcbvFlags} {lenv : GlobalDeclaration
   | _, _, .axPartial _ hc .. => absurd hc (hno _)
   | _, _, .axFull _ hc .. => absurd hc (hno _)
 
-/-- The reading `srcErase` of any expression is a first-order λ□ term. -/
+theorem natTerm_foTerm (n : Nat) : FOTermN (natTerm n) := by
+  unfold natTerm
+  split
+  · exact .prim _
+  · exact .num n
+
+/-- The reading `srcErase` of any expression is a first-order λ□ term (with numbers of any size). -/
 theorem srcErase_foTerm (σ : EvalEnv) :
-    ∀ (e : Expr) (acc : List LBTerm), (∀ a ∈ acc, FOTerm a) → FOTerm (srcErase σ e acc)
-  | .lit (.natVal n), [], _ => by rw [srcErase]; exact .prim _
+    ∀ (e : Expr) (acc : List LBTerm), (∀ a ∈ acc, FOTermN a) → FOTermN (srcErase σ e acc)
+  | .lit (.natVal n), [], _ => by rw [srcErase]; exact natTerm_foTerm n
   | .lit (.natVal _), _ :: _, _ => by unfold srcErase; exact .box
   | .lit (.strVal _), _, _ => by unfold srcErase; exact .box
   | .app f a, acc, h => by
@@ -105,15 +113,16 @@ theorem srcErase_foTerm (σ : EvalEnv) :
     rw [srcErase]
     split
     · split
-      · exact .prim _
+      · exact natTerm_foTerm _
       · exact .box
     · split
       · unfold natSuccTerm
         split
-        · exact .prim _
-        · exact .prim _
+        · exact natTerm_foTerm _
+        · exact natTerm_foTerm _
+        · exact natTerm_foTerm _
         · exact .box
-      · exact PassB5.foErase_foTerm σ _ acc h
+      · exact PassB5.foErase_ind .box .ctor σ _ acc h
   | .bvar _, _, _ | .fvar _, _, _ | .mvar _, _, _ | .sort _, _, _ | .lam .., _, _
   | .forallE .., _, _ | .letE .., _, _ | .mdata .., _, _ | .proj .., _, _ => by
     unfold srcErase; exact .box
@@ -123,20 +132,26 @@ first-order results. -/
 def LBoxPT : Lang where
   Prog := (Name → Option ConstantInfo) × GlobalDeclarations × LBTerm
   Val := LBTerm
-  Eval p w := LBEvalP (natRealizer p.1) defaultFlags p.2.1 p.2.2 w ∧ FOTerm w
+  Eval p w := LBEvalP (natRealizer p.1) defaultFlags p.2.1 p.2.2 w ∧ FOTermN w
+
+/-- The check of `noAxBridge`: no axioms, the conditions of λ□env, and no empty fixpoint block. Without the last one a value could be the
+number from `2 ^ 63` on that an empty block stands for (`natTerm`). -/
+def noAxCheck (lenv : GlobalDeclarations) (t : LBTerm) : Bool :=
+  noAxioms lenv && IRSem.LBox.envCheck lenv t && envFixNE lenv && fixNE t
 
 /-- From λ□ with realized builtins to λ□env, on environments without axioms. -/
 def noAxBridge : Pass LBoxPT EnvFO where
   Err := Empty
   compile p := .ok p.2
-  check p := noAxioms p.2.1 && IRSem.LBox.envCheck p.2.1 p.2.2
+  check p := noAxCheck p.2.1 p.2.2
   Rel _ w v := FOVal v ∧ rbE v = w
   correct := by
     rintro ⟨F, lenv, t⟩ q w hk hq ⟨hw, hfo⟩
     cases hq
-    simp only [Bool.and_eq_true] at hk
-    have hr : IRSem.LBox.Ref lenv t w := LBEvalP.toEval rfl (lookupConst_ne_ax hk.1) hw
-    obtain ⟨rv, d, hf, hr⟩ := IRSem.LBox.ref_to_evalEnv_checked hk.2 hr hfo
+    simp only [noAxCheck, Bool.and_eq_true] at hk
+    obtain ⟨⟨⟨hax, henv⟩, hE⟩, ht⟩ := hk
+    have hr : IRSem.LBox.Ref lenv t w := LBEvalP.toEval rfl (lookupConst_ne_ax hax) hw
+    obtain ⟨rv, d, hf, hr⟩ := IRSem.LBox.ref_to_evalEnv_checked henv hr (hfo.toFO (LBEval.fixNE rfl hE hr ht))
     exact ⟨rv, ⟨d, hf⟩, hf, hr⟩
 
 /-! ## The source language -/
@@ -181,10 +196,11 @@ def LeanLcnf : Lang where
   Val := Expr
   Eval p v := SrcEval p.1.σ p.1.C (.const p.1.f []) v ∧ FirstOrderValue p.1.σ v
 
-/-- The translation of `#erase_lcnf` (pure route), with the declarations of the context. -/
+/-- The translation of `#erase_lcnf` (pure route), with the declarations of the context. A case on `Int` is a case on its constructors
+(`intCtors`). -/
 def lcnfCompile (p : LcnfProg) :
     Except EraseError ((Name → Option ConstantInfo) × GlobalDeclarations × LBTerm) :=
-  match eraseLcnfPure p.pc {} .base p.comps p.f with
+  match eraseLcnfPure p.pc { intCtors := true } .base p.comps p.f with
   | .ok (.untyped lenv (some main), _) => .ok (findConst p.pc.decls, lenv, main)
   | .ok (.untyped _ none, _) => .error (.failed "no main term")
   | .error err => .error err
@@ -199,7 +215,7 @@ def typedRunOkD (pc : PureCtx) (comps : List Component) (f : Name) (fuel : Nat) 
 (`checkAll`) and the success of the typed run, which replaces the type check of the program
 (`erase_lcnf_correct_evalDeclT`). -/
 def lcnfCheckD (pc : PureCtx) (comps : List Component) (f : Name) (fuel : Nat) : Bool :=
-  checkAll pc comps f && typedRunOkD pc comps f fuel
+  checkAll pc comps f true && typedRunOkD pc comps f fuel
 
 /-- The check of a program. -/
 def lcnfCheck (p : LcnfProg) : Bool := lcnfCheckD p.pc p.comps p.f p.fuel
@@ -231,14 +247,14 @@ theorem keq_lambdabox_vdataT {σ : EvalEnv} {C : Expr → Expr → Prop} (pc : P
     (hc : VCode σ C (progOfComps (findConst pc.decls) comps).withSucc [] RCtx.none [] []
       (Pure.instLevels ci.levelParams [] e) body)
     (hfr : LetFresh [] body)
-    (hchk : checkAll pc comps f = true) {vT : Val}
+    {ic : Bool} (hchk : checkAll pc comps f ic = true) {vT : Val}
     (hTyped : evalDeclT (findConst pc.decls) (progOfComps (findConst pc.decls) comps) fuel f =
       .ok vT)
     (hTrans : ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws))
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws))
     {v : Expr} (hev : SrcEval σ C (.const f []) v) :
     ∃ lenv main ws,
-      eraseLcnfPure pc {} .base comps f = .ok (.untyped lenv (some main), ws) ∧
+      eraseLcnfPure pc { intCtors := ic } .base comps f = .ok (.untyped lenv (some main), ws) ∧
       LBEvalP (natRealizer (findConst pc.decls)) defaultFlags lenv main (srcErase σ v []) := by
   obtain ⟨fuel', w, hrun, hrel⟩ := vdecl_sim hwf hN hd hp hb hu hc hfr hev
   have hrunT := evalDecl_ext (withSucc_ext _ _) (evalDeclT_evalDecl hTyped)
@@ -266,7 +282,7 @@ theorem keq_lambdabox_vdataT {σ : EvalEnv} {C : Expr → Expr → Prop} (pc : P
 theorem lcnfCompile_ok {p : LcnfProg} {F : Name → Option ConstantInfo} {lenv : GlobalDeclarations}
     {main : LBTerm} (h : lcnfCompile p = .ok (F, lenv, main)) :
     F = findConst p.pc.decls ∧
-      ∃ ws, eraseLcnfPure p.pc {} .base p.comps p.f = .ok (.untyped lenv (some main), ws) := by
+      ∃ ws, eraseLcnfPure p.pc { intCtors := true } .base p.comps p.f = .ok (.untyped lenv (some main), ws) := by
   unfold lcnfCompile at h
   split at h
   · rename_i lenv' main' ws hr

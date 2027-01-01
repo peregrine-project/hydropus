@@ -110,7 +110,7 @@ theorem casesSatSpecNR_ofN (hG : CoreEnvM E B P decls view cfg)
               · exact isErasable_lit_natCase hG hD hNv hctx _ 1 b hb
             · exact hO.oracle tc.locals x us as hq _ (List.mem_append_right _ h) b hb) hrun
       · refine casesSatNR_case hG hRk hF (EraseProof.Machine.Iface14.FvCl.of hF hQfvapp).toC ih hci hd hiv hlp hu hc3 hctx hq hfu hok hR he ht
-          hsat ⟨fun h => hN ?_, hC.notInt c us as hq⟩ hrun
+          hsat ⟨fun h => hN ?_, fun _ => hC.notInt c us as hq⟩ hrun
         rw [hc₀] at h
         cases h
         rw [hname]; exact hT₀
@@ -189,7 +189,7 @@ theorem erasePureD_travMR_of_partsN (hG : CoreEnvM E B P decls view cfg)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)

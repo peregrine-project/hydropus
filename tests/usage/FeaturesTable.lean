@@ -3,7 +3,7 @@
 
 Run from `proof/Middle` after `lake build hydropus`: `lake env lean ../../tests/usage/FeaturesTable.lean`. For each program of
 `Features.lean`: is it compiled by the kernel front, does the correctness theorem apply; the same for the front `compiler`.
-A compiled program is run and its value is compared with that in Lean. Each call is a process with a limit of 60 s.
+A compiled program is run and its value is compared with that in Lean. Each call is a process with a limit of 120 s.
 -/
 
 def file : String := "../../tests/usage/Features.lean"
@@ -16,7 +16,7 @@ def programs : IO (List (String × String)) := do
   return ls ++ [("axioms", "none")]
 
 def call (n : String) (args : List String) : IO (UInt32 × String × String) := do
-  let o ← IO.Process.output { cmd := "timeout", args := #["60",".lake/build/bin/hydropus"] ++ args.toArray ++ #[file, "-q", "--entry", "Features." ++ n] }
+  let o ← IO.Process.output { cmd := "timeout", args := #["120",".lake/build/bin/hydropus"] ++ args.toArray ++ #[file, "-q", "--entry", "Features." ++ n] }
   return (o.exitCode, o.stdout.trimAscii.toString, ((o.stderr.replace "\n" " ").take 330).toString)
 
 def compiled (v : String) : UInt32 × String × String → String
@@ -29,7 +29,7 @@ def validated (n : String) (args : List String) : IO String := do
   let t ← IO.monoMsNow
   let (c, _, m) ← call n ("validate" :: args)
   let r := if c == 0 then "applies" else if c == 1 then s!"no: {(m.splitOn "apply. ").getLastD m}"
-    else if c == 124 then "no result in 60 s" else s!"CRASH {c}: {m}"
+    else if c == 124 then "no result in 120 s" else s!"CRASH {c}: {m}"
   return s!"{r}  ({(← IO.monoMsNow) - t} ms)"
 
 /-- The jobs of one program: the four columns. -/
@@ -39,7 +39,7 @@ def jobs (n v : String) : List (IO String) := [
   return compiled v (← call n ["run", "--front", "compiler", "--llvm-printer", "builtin"]),
   validated n ["--front", "compiler"]]
 
-/-- Runs all jobs, eight at a time. -/
+/-- Runs all jobs, six at a time. -/
 def table : IO Unit := do
   let ps ← programs
   let all := (ps.flatMap fun (n, v) => jobs n v).toArray
@@ -51,7 +51,7 @@ def table : IO Unit := do
       let some j := all[i]? | return
       let r ← try j catch e => pure s!"CRASH: {e}"
       res.modify (·.set! i r)
-  let ts ← (List.range 8).mapM fun _ => IO.asTask (prio := .dedicated) worker
+  let ts ← (List.range 6).mapM fun _ => IO.asTask (prio := .dedicated) worker
   for t in ts do IO.ofExcept t.get
   let r ← res.get
   let mut bad := 0

@@ -50,6 +50,17 @@ def recorded (env : Environment) (f : Name) : Bool :=
   (Elab.Structural.eqnInfoExt.find? env f).isSome || (Elab.WF.eqnInfoExt.find? env f).isSome ||
     (Elab.PartialFixpoint.eqnInfoExt.find? env f).isSome
 
+/-- The members of the recursive block of `f`, if Lean packed them into one function `g` (recursion by a relation, more than
+one member): the value of `f` is then a call of `g`, and `g` recurs. -/
+def packedIn (env : Environment) (f : Name) : Option Name :=
+  match Elab.WF.eqnInfoExt.find? env f with
+  | some i => if i.declNames.size == 1 then none else some i.declNameNonRec
+  | none => none
+
+/-- `g` is the function into which Lean packed a mutual block. Lean names it under the first member, and proves its equation
+`g.eq_def`. -/
+def isPacked (env : Environment) (g : Name) : Bool := packedIn env g.getPrefix == some g
+
 /-- What the rule gives for a constant. -/
 inductive Outcome where
   /-- The entry of the slot `f._unsafe_rec`. -/
@@ -63,15 +74,15 @@ inductive Outcome where
 definition in Lean's records; the η step proves its theorem `eq_def` from the one of the original. -/
 initialize etaCopyExt : TagDeclarationExtension ← mkTagDeclarationExtension
 
-/-- The theorem `f.eq_def` of a recursive definition: Lean's, made on demand; for a copy of the η step, the
-theorem of that name which the step proved. A theorem `f.eq_def` of another origin is not read: Lean reserves
+/-- The theorem `f.eq_def` of a recursive definition: Lean's, made on demand, also for a packed mutual block; for a copy of
+the η step, the theorem of that name which the step proved. A theorem `f.eq_def` of another origin is not read: Lean reserves
 the name for most definitions, but a user can state one for a matcher. -/
 def eqDefName? (f : Name) : MetaM (Option Name) := do
   let env ← getEnv
   if recorded env f then
     if let some eq ← getUnfoldEqnFor? f (nonRec := false) then return some eq
   let n := Name.str f "eq_def"
-  if etaCopyExt.isTagged env f then
+  if etaCopyExt.isTagged env f || isPacked env f then
     if let some (.thmInfo _) := env.find? n then return some n
   return none
 
@@ -82,6 +93,8 @@ def ruleBody (f : Name) : MetaM Outcome := do
   let env ← getEnv
   let some (.defnInfo d) := env.find? f | return .notRecursive
   unless d.safety matches .safe do return .notRecursive
+  -- a member of a packed block is no recursive function: its value calls the packed one
+  if (packedIn env f).isSome then return .notRecursive
   let eq? ← tryCatchRuntimeEx (do return Except.ok (← eqDefName? f))
     (fun ex => do return .error (← ex.toMessageData.toString))
   match eq? with
@@ -116,16 +129,46 @@ structure Bodies where
   /-- The recursive definitions without a body, with the reason. -/
   missing : Array (Name × String) := #[]
 
+/-- `e` as an arity `Π x₁…xₙ, Sort u`, where Lean's kernel reduces it to one, with `Prop` for a sort that is zero under every assignment. `i` is the
+number of the variables of `lctx`. -/
+partial def arityOf? (env : Environment) (lctx : LocalContext) (i : Nat) : Expr → Option Expr
+  | .sort u => some (.sort (if u.normalize == .zero then .zero else u))
+  | .forallE n t b bi =>
+    let x : FVarId := ⟨.num `_arity i⟩
+    (arityOf? env (lctx.mkLocalDecl x n t bi) (i + 1) (b.instantiate1 (.fvar x))).map fun b => .forallE n t (b.abstract #[.fvar x]) bi
+  | e => match Kernel.whnf env lctx e with
+    | .ok e' => if e'.isSort || e'.isForall then arityOf? env lctx i e' else none
+    | .error _ => none
+
+/-- The inductive type with its type as an arity (`abbrev Ty := Type`, `inductive A : Ty`). Lean's kernel reads the sort and the indices from the reduced
+type, and records the type as the user wrote it. -/
+def withArity (env : Environment) (iv : InductiveVal) : InductiveVal :=
+  match sortDecided iv with
+  | .ok _ => iv
+  | .error _ => match arityOf? env {} 0 iv.type with
+    | some t => { iv with type := t }
+    | none => iv
+
 /-- The view of an environment in which the slot `f._unsafe_rec` of a definition `f` holds the body of the
 rule, if there is one, and nothing else: Lean's companion of a definition is not read. The companion of
-another constant (a `partial def` is an opaque) stays, since the fragment test refuses the constant by it. -/
+another constant (a `partial def` is an opaque) stays, since the fragment test refuses the constant by it.
+
+`all` is the list of the constants that the user declared together. For a definition, a theorem or an opaque constant it is a record only: Lean's
+kernel holds each alone, and the value mentions older constants. So a member without a body is alone in the view (`alone`). The type of an inductive type
+is an arity (`withArity`). -/
 def viewWith (env : Environment) (bodies : NameMap DefinitionVal) : EnvView :=
   let v := EnvView.ofEnvironment env
+  let alone : ConstantInfo → ConstantInfo
+    | .defnInfo d => if bodies.contains (Compiler.mkUnsafeRecName d.name) then .defnInfo d else .defnInfo { d with all := [d.name] }
+    | .thmInfo t => .thmInfo { t with all := [t.name] }
+    | .opaqueInfo o => .opaqueInfo { o with all := [o.name] }
+    | .inductInfo iv => .inductInfo (withArity env iv)
+    | ci => ci
   { v with find? := fun n => match Compiler.isUnsafeRecName? n with
       | some f => match env.find? f with
         | some (.defnInfo _) => (bodies.find? n).map .defnInfo
         | _ => v.find? n
-      | none => v.find? n }
+      | none => (v.find? n).map alone }
 
 /-- Apply the rule to the names not tried yet. The flag: a body was added. -/
 def Bodies.extend (b : Bodies) (names : List Name) : MetaM (Bodies × Bool) := do

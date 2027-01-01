@@ -89,13 +89,7 @@ theorem erases_constRecPre_inv10 {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n}
     (h : Erases E B lps σ Γ Δ (.const c us) hb) :
     (hb = .box ∧ ErasableS E B lps Γ Δ (.const c us)) ∨ hb = .const (toKername c) ∨
       (∃ x t, hb = .fvar x ∧ Δ.findFix x = some t) ∨
-      ∃ (x : FVarId) (b : LBTerm) (t : Metalean.Expr ζ lps.length 0),
-        hb = .fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0 ∧
-        ConstAt c (ci.levelParams.map .param) pre ∧
-        (∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil [] pre p) ∧
-        TrM E B lps .nil [] (.const c us) t ∧
-        Erases E B lps σ .nil [(some x, .vfix t)] (Pure.instLevels ci.levelParams us pre) b ∧
-        closedn 1 (toBvar x 0 b) = true ∧ ∀ y, hasFVar y (toBvar x 0 b) = false := by
+      ∃ ms i, hb = .fix (fixDefs ms) i ∧ SimRecPre.BlockErases E B lps σ ci.levelParams us c ms i := by
   have hsa := specialArity_none_of_def10 hc hdef hcases
   have hhd : ∀ {c' : Name} {us' : List Level} {args : List Lean.Expr},
       Lean.Expr.const c us = mkAppN (.const c' us') args.toArray → c' = c := by
@@ -109,13 +103,11 @@ theorem erases_constRecPre_inv10 {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n}
   | box hbx => subst hx; exact .inl ⟨rfl, hbx⟩
   | const => cases hx; exact .inr (.inl rfl)
   | fixVar _ _ hF => cases hx; exact .inr (.inr (.inl ⟨_, _, rfl, hF⟩))
-  | constFix hci _ _ _ _ hpre' hca hp ht heb hcl hfv =>
+  | constFix hci _ _ _ _ _ hB hi hn heb hcl hfv =>
     cases hx
     rw [hc] at hci
     cases hci
-    rw [hpre] at hpre'
-    cases hpre'
-    exact .inr (.inr (.inr ⟨_, _, _, rfl, hca, hp, ht, heb, hcl, hfv⟩))
+    exact .inr (.inr (.inr ⟨_, _, rfl, hB, ⟨_, hi, hn⟩, heb, hcl, hfv⟩))
   | ctor hc' =>
     cases hhd hx
     exact absurd hc' (not_ctor_of_none10 hsa _)

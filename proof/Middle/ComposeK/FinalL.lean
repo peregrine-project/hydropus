@@ -69,13 +69,13 @@ theorem K1_frontM_ofL (hE : erasePureD_erasesMR_statementL) : K1_frontM_statemen
 /-! ## The composition -/
 
 theorem k1L_m4_side (H : K1_frontM_statementL) (n₀ : Nat) :
-    ∀ q, (k1PassDL H).post q → (Middle.LBoxWf.m4Pass n₀).pre q :=
+    ∀ q, (k1PassDL H).post q → (Middle.Unrec.boxPass n₀).pre q :=
   fun _ h => h
 
 /-- **The kernel front's pipeline from the kernel front pass** (precondition with `CasesShapeOK` and
 `SuccLamOK`). Counterpart: `correct_rel_compose` (`LambdaANF/toplevel_theorems.v:901`). -/
 def pipelineKCL (H : K1_frontM_statementL) (n₀ : Nat) : PassI LeanMN PureN :=
-  ((((((k1PassDL H).comp (Middle.LBoxWf.m4Pass n₀) (k1L_m4_side H n₀)).comp
+  ((((((k1PassDL H).comp (Middle.Unrec.boxPass n₀) (k1L_m4_side H n₀)).comp
     LcnfProof.PassB.N.WfB.guardPass (m4_guard_side n₀)).comp passBPass3S guard_passB_side).comp
     chainGuard passB_chainGuard_side).comp purePassC3 chainGuard_pure_side)
 

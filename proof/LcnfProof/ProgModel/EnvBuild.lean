@@ -95,7 +95,7 @@ def stepDecl (k tk : Nat) {P : List ConstantInfo} (g : GEnv P) (ci : ConstantInf
       let ⟨e, he⟩ ← orErr s!"definition {v.name}: value not translated"
         (trAny g.E g.B g.hwf k tk v.levelParams v.value)
       let ⟨hd⟩ ← chk s!"definition {v.name}: not typed" (checkDef (EraseProof.ProgModel.SlowW.recSel k) g.hwf t e)
-      pure ⟨_, _, _, .defn g.henv (Option.isNone_iff_eq_none.mp hf) hn (safe_of_B hs) ha ht he,
+      pure ⟨_, _, _, .defn1 g.henv (Option.isNone_iff_eq_none.mp hf) hn (safe_of_B hs) ha ht he,
         .snoc g.hwf (.def hd.1 hd.2)⟩
     else .error s!"definition {v.name}: recursive (all)"
     else .error s!"definition {v.name}: not safe"

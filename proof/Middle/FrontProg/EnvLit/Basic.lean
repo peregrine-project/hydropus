@@ -1,4 +1,4 @@
-import EraseProof.MachineEnv.Assembly
+import Middle.FrontProg.Closed.FrontCheck
 
 /-!
 # Literals of a generated Metalean environment: equality checks and the literal form
@@ -12,11 +12,15 @@ kernel:
 * `Lit`: a signature `ζ`, a Metalean environment `E : Env ζ` and a name table given as an
   association list. `Gen.lean` prints terms of this type.
 
+The checks of `MachineSrc` on a literal are in `EnvCheck.lean`. This file does not import them: the runs of the generator
+(`Checkpoint.lean`, `CGen.lean` and the modules `Gen…` of `Middle/ComposeK/`) are then not built again when a check of the
+operations changes.
+
 Counterpart: none.
 -/
 
 open Lean Metalean
-open EraseProof EraseProof.Machine EraseProof.MachineEnv
+open EraseProof
 open Middle.FrontProg.Closed
 
 namespace Middle.FrontProg.EnvLit
@@ -528,11 +532,6 @@ def Lit.B (k tk : Nat) (s : FrontSrc) (L : Lit) : Binds L.ζ := fun n =>
   | some b => b
   | none => fbB k tk s L n
 
-/-- **`k1EnvB` on a literal.** -/
-def k1EnvL (k : Nat) (s : FrontSrc) (L : Lit) (B : Binds L.ζ) (hwf : EnvWF L.E) : Bool :=
-  machineSigmaB s.view s.cfg s.P && natBindsB B && boolBindsB B && boolNPB L.E B &&
-    kernelOpsB k L.E hwf B && foChecksB k L.E hwf B
-
 /-- **Run 1**: `litGen k tk s = some L` from the kernel's run of `litMatch` on `litGen`. -/
 theorem litGen_of_match {k tk : Nat} {s : FrontSrc} {L : Lit}
     (h : (litGen k tk s).map (litMatch · L) = some true) : litGen k tk s = some L := by
@@ -576,21 +575,5 @@ theorem litOf_B {k tk : Nat} {s : FrontSrc} {r : FrontOK s} (hr : frontGen k tk 
   · unfold fbB
     rw [hr]
     simp [litOf]
-
-/-- **The split run**: `k1EnvCheck` from the run of `litGen` and the run of `k1EnvL` on its
-literal. -/
-theorem k1EnvCheck_of_lit {k tk k' : Nat} {s : FrontSrc} {L : Lit}
-    (h1 : litGen k tk s = some L) (h2 : k1EnvL k' s L (L.B k tk s) (hwfOf h1) = true) :
-    k1EnvCheck k tk k' s = true := by
-  obtain ⟨r, hr, rfl⟩ := litGen_ok h1
-  rw [litOf_B hr] at h2
-  unfold k1EnvCheck
-  rw [hr]
-  show k1EnvB k' r = true
-  obtain ⟨hP, hv, hc, -⟩ := r.2
-  unfold k1EnvL at h2
-  unfold k1EnvB
-  rw [hP, hv, hc]
-  exact h2
 
 end Middle.FrontProg.EnvLit

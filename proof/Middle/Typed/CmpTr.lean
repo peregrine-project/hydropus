@@ -189,7 +189,7 @@ theorem ev_lamS {δ : List LBTerm} (hδ : ∀ t ∈ δ, closedn 0 t = true) {f a
     (hf : Ev ρ f (substl δ (.lambda .anon b))) (ex : Ev ρ a x) (hx : closedn 0 x = true)
     (h : Ev ρ (substl (x :: δ) b) r) : Ev ρ (.app f a) r := by
   rw [substl_lambda] at hf
-  refine LBEval.beta hf ex ?_
+  refine NaturalModel.SetModel.Real.Ev.beta hf ex ?_
   rw [csubst_substl1 hx δ _ hδ]
   exact h
 
@@ -237,7 +237,7 @@ theorem opLam_app (hL : LamOK fb ρ) {t : PR} (h : t.bnd 2 = true) {r : OpRes} (
   obtain ⟨f2, x1, e4, e5, e6⟩ := (evalHyps_holds.appSplit _ _ _).1 e1
   obtain rfl := (hL.numF y).2 _ e2
   obtain rfl := (hL.numF x).2 _ e5
-  have e7 : f2 = opLam t r := Test.LBEval.deterministic e4 (.atom rfl)
+  have e7 : f2 = opLam t r := NaturalModel.SetModel.Real.Ev.det e4 (.atom rfl)
   subst e7
   exact (evalHyps_holds.appSplit _ _ _).2
     ⟨f1, _, (evalHyps_holds.appSplit _ _ _).2 ⟨_, _, hf, ea, e6⟩, eb, e3⟩

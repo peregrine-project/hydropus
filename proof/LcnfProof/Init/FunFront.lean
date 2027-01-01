@@ -302,13 +302,13 @@ theorem lcnfFrontKSF_nat {itemsOf : LcnfSrc → List FItem} {p : LcnfSrc}
     {n : Nat} (hk : frontKFB p (itemsOf p) = true) (hq : lcnfCompile p.toProg = .ok (F, lenv, main))
     (hb : bridgeChk (F, lenv, main) = true)
     (hev : SrcEval p.toProg.σ p.C (.const p.f []) v) (hn : natOfE? v = some n) :
-    PassB.N.LBEvalS PassB.N.RNatS defaultFlags lenv main (AsmNat.enc (n % 2 ^ 63)) := by
+    PassB.N.LBEvalS PassB.N.RNatS defaultFlags lenv main (AsmNat.enc n) := by
   have hc : (lcnfFrontKSF itemsOf).check p = true :=
     Pass.comp_check_of (A := lcnfFrontKNDF itemsOf) (B := natBridge) hq hk hb
   have hc' : (lcnfFrontKSF itemsOf).compile p = .ok (lenv, main) :=
     Pass.comp_compile_ok.mpr ⟨_, hq, rfl⟩
   obtain ⟨w, hw, hr⟩ := (lcnfFrontKSF itemsOf).correct hc hc' hev
-  rw [lcnfFrontKSF_rel hr, srcErase_natOf hn, encT_natTerm_mod] at hw
+  rw [lcnfFrontKSF_rel hr, srcErase_natOf hn, encT_natTerm] at hw
   exact hw
 
 end LcnfProof.Init.FunFront

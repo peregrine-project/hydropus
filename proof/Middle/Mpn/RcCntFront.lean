@@ -90,13 +90,12 @@ theorem emitCnt_ok {c : Cut} {ds : Array (Decl .impure)} {q : CntProg} (h : emit
     · cases h
     · cases h; exact hC
 
-/-- **From the λpure program to VeIR.** -/
-theorem veirNumCnt_of_pure {K : CallOracle} (hK : KernelRuns K) {l n : Nat} {c : Cut}
-    {ds : Array (Decl .impure)} {q : CntProg} (hm : PureN.Eval ds n) (hw : wcheck ds = true)
+/-- **From the λpure program to VeIR, with every operation that `cntCheck` admits**, so also with the operations on unboxed machine words of
+`natPrimsW`. The premise is the value of the program that the emitter gets; `wcheck`, which refuses the operations on words, is not needed. -/
+theorem veirNumCnt_of_wrap {K : CallOracle} (hK : KernelRuns K) {l n k' : Nat} {c : Cut}
+    {ds : Array (Decl .impure)} {q : CntProg} (hr : evalDecl (IProg.ofDeclsP (wrapDs ds)) k' LcnfProof.PassB.mainName = .ok (.num n))
     (hk : cntCheck c ds = true) (hq : emitCnt c ds = .ok q) (hg : cntGate c ds l q = true)
     (hcost : CntCost c ds < 2 ^ 32) : VeirNumCnt K l c ds q n := by
-  obtain ⟨k, hk'⟩ := hm
-  obtain ⟨k', hr⟩ := evalDecl_wrap_num hw hk'
   simp only [cntCheck, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hk
   obtain ⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩ := hk
   have hroot : LcnfProof.PassB.mainName ∈ c.R := by simpa using h2
@@ -114,6 +113,29 @@ theorem veirNumCnt_of_pure {K : CallOracle} (hK : KernelRuns K) {l n : Nat} {c :
     · cases hr
   exact rcCnt_envK hK h4 h5 h6 h7 h8 (callDecl_emDs h1 h3 hroot (callDecl_of_evalDecl hd hb hp hr)) hcost
     (modB_sound (emitCnt_ok hq) hg)
+
+/-- **From the λpure program to VeIR, for a program that calls primitives on arrays of words.** The kernels meet `KernelRuns` as before, and the new
+premise is `ArrRuns K`: `KernelSpec` at the signature of each entry of `arrCalls`. The conclusion is that of `veirNumCnt_of_wrap`, and that the model
+of the run-time system calls the kernels on arrays as they are, so its failure is not a failure for want of a contract.
+
+What it does not say. `ArrRuns K` is a premise also for the real kernel of SHA-256: no proof here connects it with machine code. An argument that is no
+array of its length gives 0. The alternative that the model fails remains, as for every program of this route. -/
+theorem veirNumArr_of_wrap {K : CallOracle} (hK : KernelRuns K) (hA : Cnt.ArrRuns K) {l n k' : Nat} {c : Cut}
+    {ds : Array (Decl .impure)} {q : CntProg} (hr : evalDecl (IProg.ofDeclsP (wrapDs ds)) k' LcnfProof.PassB.mainName = .ok (.num n))
+    (hk : cntCheck c ds = true) (hq : emitCnt c ds = .ok q) (hg : cntGate c ds l q = true)
+    (hcost : CntCost c ds < 2 ^ 32) : VeirNumCnt K l c ds q n ∧
+      PureVeir.Proof.RcMain.Free.CntLink.cntKernels (envK K q.ctx q.mop) PureVeirTest.SimNonVacuity.Tm =
+        moduleKernels (envK K q.ctx q.mop) PureVeirTest.SimNonVacuity.Tm :=
+  ⟨veirNumCnt_of_wrap hK hr hk hq hg hcost, cntKernels_envK hA (modB_sound (emitCnt_ok hq) hg).noBody⟩
+
+/-- **From the λpure program to VeIR.** -/
+theorem veirNumCnt_of_pure {K : CallOracle} (hK : KernelRuns K) {l n : Nat} {c : Cut}
+    {ds : Array (Decl .impure)} {q : CntProg} (hm : PureN.Eval ds n) (hw : wcheck ds = true)
+    (hk : cntCheck c ds = true) (hq : emitCnt c ds = .ok q) (hg : cntGate c ds l q = true)
+    (hcost : CntCost c ds < 2 ^ 32) : VeirNumCnt K l c ds q n := by
+  obtain ⟨k, hk'⟩ := hm
+  obtain ⟨k', hr⟩ := evalDecl_wrap_num hw hk'
+  exact veirNumCnt_of_wrap hK hr hk hq hg hcost
 
 /-! ## A choice of the cut -/
 

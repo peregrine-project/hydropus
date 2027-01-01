@@ -399,7 +399,8 @@ theorem InvIn.visitConst_rec (hinj : KernameInj decls) {j : Nat} {c : Name} {us 
   | zero => rw [Erasure.visitMutual] at hv; cases hv
   | succ i =>
     exact InvIn.visitMutual_axiomK (σ := evalEnvOf view cfg decls) hinj (axBranch_of_rec hci)
-      (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb st tc ps () st' ps' hC hs hv
+      (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb
+      (regAlone_of_axBranch (pc := ⟨decls, view⟩) (cfg := cfg) rfl (axBranch_of_rec hci)) st tc ps () st' ps' hC hs hv
 
 end
 
@@ -601,7 +602,7 @@ theorem noShadow_of_factsE {e : Lean.Expr} (hG : CoreEnvM E B P decls view cfg)
     (hirr : cfg.remove_irrel_constr_args = false) (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hbd : Pipeline.Spec.BoolDecl (evalEnvOf view cfg decls))
     (hbeq : (findDecl decls ``Nat.beq).isSome)

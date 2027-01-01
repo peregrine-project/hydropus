@@ -94,9 +94,14 @@ The unary numeral of a literal is read in a loop, one constructor at a time, so 
 numbers. They stand in front of `infer` and `isDefEq`: a literal under a definition that is unfolded is a unary numeral also
 where the literals of the declaration itself are variables. -/
 
-/-- `acc` plus the number of the numeral `e` over the head with the index `i`, if it is one. -/
+/-- A numeral above this number is not read. `UInt32.size` is the literal `4294967296`: the reading is no call of the checker, so no budget ends it. The
+bound is above `1114112`, the number of the code points. -/
+def litReadMax : Nat := 2 ^ 21
+
+/-- `acc` plus the number of the numeral `e` over the head with the index `i`, if it is one and at most `litReadMax`. -/
 def litRead (i : Nat) {n : Nat} : Expr ζ ℓ n → Nat → Option Nat
   | .ctor (ι := ι) η' s c _ _ _ recFds, acc =>
+    if litReadMax < acc then none else
     if hidx η' = i then
       if c.val = 0 then some acc
       else if h : 0 < (ι.ctors s c).nrecFields then litRead i (recFds ⟨0, h⟩) (acc + 1) else none
@@ -109,6 +114,8 @@ theorem litRead_sound (η : Head ζ (.inductive natSig)) {n : Nat} (e : Expr ζ 
   | ctor η' s c ls ps fds recFds _ _ ih =>
     intro acc m h
     unfold litRead at h
+    split at h
+    · cases h
     split at h
     · rename_i hη
       obtain ⟨hsig, hh⟩ := hidx_inj η' η hη
@@ -173,6 +180,30 @@ def litEq? {n : Nat} (e₁ e₂ : Expr ζ ℓ n) : Option (PLift (e₁ = e₂)) 
       else none
     | _, _ => none
   | _, _ => none
+
+/-- `e` is a numeral over the head with the index `i` that `litRead` does not read to its end. -/
+def litLongAt (i : Nat) {n : Nat} : Expr ζ ℓ n → Nat → Bool
+  | .ctor (ι := ι) η' s c _ _ _ recFds, acc =>
+    if litReadMax < acc then true else
+    if hidx η' = i then
+      if h : 0 < (ι.ctors s c).nrecFields then litLongAt i (recFds ⟨0, h⟩) (acc + 1) else false
+    else false
+  | _, _ => false
+
+/-- A numeral of more than `litReadMax` constructors, such as that of `4294967296`. The checker takes a numeral apart one constructor at a time, far
+fewer than these, so it neither types nor compares one. To see this at once matters: each part would be read again up to `litReadMax`, and the reading is
+no call of the checker. -/
+def litLong {n : Nat} (e : Expr ζ ℓ n) : Bool :=
+  match natHead? e with
+  | some η => litLongAt (hidx η) e 0
+  | none => false
+
+/-- The comparison of two terms that are successors is without hope: one is a numeral that is too long, or both are numerals, and `litEq?` has found
+that their numbers differ. -/
+def litClash {n : Nat} (e₁ e₂ : Expr ζ ℓ n) : Bool :=
+  match natHead? e₁, natHead? e₂ with
+  | some η, some _ => litLong e₁ || litLong e₂ || ((litRead (hidx η) e₁ 0).isSome && (litRead (hidx η) e₂ 0).isSome)
+  | _, _ => false
 
 /-- The unfolding steps of one comparison, with `k` of them at most; `last` compares two terms without a definition at the head.
 The sort of the type is not computed again at each step. -/

@@ -191,8 +191,7 @@ theorem srcEval_cases_push {c : Name} {dv : DefinitionVal} {us : List Level} {iv
   | eta he =>
     rw [← mkAppN_const_snoc] at hE
     obtain ⟨rfl, rfl, rfl⟩ := SimIota.mkAppN_inj hE
-    simp [EvalEnv.etaSpine?, hdef, specialArity, hcs, hlen] at he
-    exact absurd he.1 (by omega)
+    simp [EvalEnv.etaSpine?, hdef, specialArity, hcs, hlen] at he <;> exact absurd he.1 (by omega)
   | ctor hf =>
     rw [← mkAppN_const_snoc] at hE
     obtain ⟨rfl, rfl, rfl⟩ := SimIota.mkAppN_inj hE

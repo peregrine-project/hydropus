@@ -9,7 +9,7 @@ open Middle.FrontProg.Inst Middle.FrontProg.EnvLit Middle.FrontProg.Closed
 
 namespace Middle.Prim.Bits
 
-open Middle.ComposeK.Iface15 Middle.ComposeK.Iface16 Middle.ComposeK.Iface17 Middle.ComposeK.Iface18
+open Middle.ComposeK.Iface16 Middle.ComposeK.Iface17 Middle.ComposeK.Iface18
 
 set_option Elab.async false
 

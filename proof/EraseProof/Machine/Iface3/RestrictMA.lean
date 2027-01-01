@@ -1,3 +1,4 @@
+import EraseProof.Bridge.RecWhred
 import EraseProof.Machine.DepClosedA
 import EraseProof.Machine.Iface18.DecRestrict
 import Pipeline.Spec.MachineA
@@ -33,11 +34,11 @@ environment for evaluation (MetaRocq's `eval_weakening`, `MR E/EWcbvEval.v`), re
 direction. -/
 theorem SrcEvalMA.restrictA {decls P : List ConstantInfo} {e v : Lean.Expr} {view : EnvView}
     {cfg : ErasureConfig} (hsub : SubEnv decls P)
-    (hcl : DepClosedA decls (axiomatized view cfg))
+    (hcl : DepClosedA decls (valueUnread view cfg))
     (hpcl : ∀ ci ∈ decls, ∀ pre, preDef? view cfg ci = some pre →
       (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
       axiomatized view cfg ci = false → ConstsIn (SibIn decls) pre)
-    (hscl : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (axiomatized view cfg ci = false ∨ x = ci.type) →
+    (hscl : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (valueUnread view cfg ci = false ∨ x = ci.type) →
       ConstsIn (SibIn decls) x)
     (hctors : ∀ C cv, findDecl P C = some (.ctorInfo cv) →
       ∃ iv, findDecl P cv.induct = some (.inductInfo iv) ∧ C ∈ iv.ctors)
@@ -67,7 +68,7 @@ theorem SrcEvalMA.restrictA {decls P : List ConstantInfo} {e v : Lean.Expr} {vie
   | delta hk hu _ ih =>
     intro hc
     have hu' := (ExtA.unfold?_agreeA (a := axiomatized view cfg) hsub hcl hc.1).trans hu
-    obtain ⟨eb, hv⟩ := ih (ConstsIn_instLevels (ExtA.unfold?_constsSA hscl hu'))
+    obtain ⟨eb, hv⟩ := ih (ConstsIn_instLevels (ExtA.unfold?_constsSA (fun _ => valueUnread_of_none) hscl hu'))
     exact ⟨.delta hk hu' eb, hv⟩
   | deltaRec hk hfd hdef hcas hat hax hpre hlam hlen hlv _ hC _ iha ihp =>
     intro hc
@@ -380,7 +381,7 @@ theorem SrcEvalMA.restrictA {decls P : List ConstantInfo} {e v : Lean.Expr} {vie
   | kernelOp hk hlen hlen' _ hv ih =>
     intro hc
     have ⟨hcD, has⟩ := ConstsIn_mkAppN.1 hc
-    obtain ⟨hv', hvC⟩ := resExprA_restrict hsub hcl hres hcD hv
+    obtain ⟨hv', hvC⟩ := resExprA_restrict hsub hcl (fun _ => valueUnread_of_path) hres hcD hv
     exact ⟨.kernelOp hk hlen hlen' (fun i a x h1 h2 => (ih i a x h1 h2 (has a (mem h1))).1) hv',
       hvC⟩
   | natZero => intro _; exact ⟨.natZero, trivial⟩
@@ -390,7 +391,7 @@ theorem SrcEvalMA.restrictA {decls P : List ConstantInfo} {e v : Lean.Expr} {vie
     intro hc
     obtain ⟨ef, hfC⟩ := ihf hc.1
     obtain ⟨ea, -⟩ := iha hc.2
-    obtain ⟨hv', hvC⟩ := resExprA_restrict hsub hcl hres (ConstsIn_mkAppN.1 hfC).1 hv
+    obtain ⟨hv', hvC⟩ := resExprA_restrict hsub hcl (fun _ => valueUnread_of_path) hres (ConstsIn_mkAppN.1 hfC).1 hv
     exact ⟨.kernelOpApp (fun hs => hns ((ExtA.shortSpine_iffA hsub hcl (SibIn_isSome hc)).1 hs))
       hk hlen ef ea hv', hvC⟩
 

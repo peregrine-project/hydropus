@@ -32,7 +32,7 @@ theorem hall_of_src {view : EnvView} {cfg : ErasureConfig} {P decls : List Const
     (hnd : NatDecl (evalEnvOf view cfg P)) :
     ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ iv, findConst decls d = some (.inductInfo iv) → iv.all.length = 1 := by
-  intro d hd hneg hdum iv hiv
+  intro d hd _ hdum iv hiv
   have hP : findDecl P d = some (.inductInfo iv) := Extend.findDecl_sub hsub hiv
   have hspecial : ∀ op, kernelOp? d = some op → False := by
     intro op hop
@@ -40,12 +40,11 @@ theorem hall_of_src {view : EnvView} {cfg : ErasureConfig} {P decls : List Const
     have := hNS d op _ hop hB
     simp [MBinding.isSpecial] at this
   unfold NatIntX at hd
-  rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact (hspecial _ rfl).elim
   · exact (hspecial _ rfl).elim
   · exact (hspecial _ rfl).elim
   · exact (hspecial _ rfl).elim
-  · exact absurd rfl hneg
   · obtain ⟨cv, hcv, -⟩ := hnd.2
     have : findDecl P ``Nat.succ = some (.ctorInfo cv) := hcv
     rw [hP] at this

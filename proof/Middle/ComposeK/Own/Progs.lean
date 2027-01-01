@@ -1,5 +1,5 @@
 import Middle.ComposeK.Iface16.Progs
-import Middle.ComposeK.Iface18.Ckpt
+import Middle.ComposeK.Iface18.CkptGen
 import Middle.FrontProg.Own.Prog
 import Middle.FrontProg.Own.Report
 

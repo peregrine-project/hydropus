@@ -53,7 +53,7 @@ theorem progEnv_defn_gen (henv : ProgEnv P ζ E B) {v : DefinitionVal} (hok : de
   have hs : v.safety = .safe := by
     have := hok.1.2
     revert this; cases v.safety <;> simp
-  exact .defn henv hok.1.1.1 hok.1.1.2 hs hok.2
+  exact .defn1 henv hok.1.1.1 hok.1.1.2 hs hok.2
     (trGen_sound E B _ large hL (Option.some_get ht).symm) (trGen_sound E B _ large hL (Option.some_get he).symm)
 
 end EraseProof.ProgModel

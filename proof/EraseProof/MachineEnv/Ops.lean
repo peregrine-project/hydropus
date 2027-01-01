@@ -34,16 +34,12 @@ theorem opEqAt_ble {E : Metalean.Env ζ} {B : Binds ζ} {kind : ConstKind}
     {ηB : Head ζ (.inductive Metalean.Bool.sig)} (hb : B ``Nat.ble = some (.const ηOp))
     (hN : B ``Nat = some (.ind ηN 0)) (hBo : B ``Bool = some (.ind ηB 0))
     (hs : BleSchemas E ηN ηB ηOp) : OpEqAt E B ``Nat.ble opBle := by
-  intro bc hbc
-  rw [hb] at hbc
-  cases hbc
-  refine ⟨kind, ηOp, rfl, fun ηN' hN' => ?_⟩
-  rw [hN] at hN'
-  cases hN'
-  refine .inl ⟨rfl, .inr ⟨Nat.ble, fun a b => rfl, fun ηB' hB' => ?_⟩⟩
+  refine opEqAt_of hb hN fun ℓ n Γ xs hl => ?_
+  obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp hl
+  intro ηB' hB'
   rw [hBo] at hB'
   cases hB'
-  exact boolOpEq_ble hs
+  exact boolOpEq_ble hs Γ a b
 
 /-- The check of `Nat.ble`'s equations, when `B` binds it. -/
 def bleEqB (k : Nat) (E : Metalean.Env ζ) (hE : EnvWF E) (B : Binds ζ) : Bool :=

@@ -194,7 +194,7 @@ theorem fragQWB_of_fragQRB {view : EnvView} {cfg : ErasureConfig} {decls : List 
     unfold fragQWB constQWB
     split at h <;> rename_i hc <;> simp only [hc] <;>
       first | exact h | exact Bool.or_eq_true_iff.2 (.inl h) | cases h |
-      (simp only [Bool.and_eq_true, decide_eq_true_eq] at h; simpa using h.2)
+      (simp only [Bool.and_eq_true, decide_eq_true_eq] at h; simpa using Or.inr h.2)
   | .app f a, h => by
     simp only [fragQRB, Bool.and_eq_true] at h
     have hf := h.1

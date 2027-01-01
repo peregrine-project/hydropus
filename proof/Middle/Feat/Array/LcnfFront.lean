@@ -8,7 +8,7 @@ import LcnfProof.Sim.AdequacyGlobalsRec
 
 The front theorem `LcnfProof.erase_lcnf_correct_evalDeclTD`
 (`proof/LcnfProof/Main.lean`) relates the typed run of an LCNF program whose builtins are the
-`Nat` operations (`progOfComps`, `natPrims63`) to the λ□ run of its translation under
+`Nat` operations (`progOfComps`, `natPrimsS`) to the λ□ run of its translation under
 `natRealizer`. Its adequacy lemmas read the fragment condition `InFragment` in two places, both to
 place a component entry without LCNF code among the builtins: `globalsEnv_rec_of` (the head of
 such an entry is an axiom of the translation) and `progOk_of` (`Nat.succ` is not an entry). This
@@ -28,7 +28,7 @@ operation of the table; the rest of the adequacy (`globals_run_rec`, `lookup_of_
 -/
 
 open Lean Lean.Compiler.LCNF EraseProof Erasure Erasure.FromLCNF
-open LcnfProof (Val Prog ctorTab natTerm natBound natPrims63 builtinNames progOfComps readback
+open LcnfProof (Val Prog ctorTab natTerm natPrimsS builtinNames progOfComps readback
   FirstOrder Env.find?)
 open LcnfProof.Sim LcnfProof.Sim.Adequacy
 

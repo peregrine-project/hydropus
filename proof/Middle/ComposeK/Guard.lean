@@ -57,7 +57,7 @@ theorem passBPass3S_compile : passBPass3S.compile = passBCompile := rfl
 
 /-- The Boolean form of `PureChainChecks3`. -/
 def chainChecksB (ds : Array (Decl .impure)) : Bool :=
-  noSelfCallDs3 ds && noBadCallDs (d1 ds) && p3CondB (d2 ds) && deadOKDs (d3 ds) &&
+  noSelfCallDs3 ds && noBadCallDs3 (d1 ds) && p3CondB (d2 ds) && deadOKDs (d3 ds) &&
     arityGDs (d4 ds)
 
 /-- Soundness of `chainChecksB`. -/

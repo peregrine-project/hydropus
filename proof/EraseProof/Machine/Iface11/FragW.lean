@@ -95,20 +95,27 @@ set_option linter.concreteInstances false
 /-- **The parameter of the fragment test**. `anyOrder`: it admits the recursors in `RecSimpleT1`,
 whose induction hypotheses are about any fields (a constructor with a recursive field before an ordinary
 one). `anyPi`: it admits a motive of `Nat.rec` with any Π-type as its body (`Iface14.motForallB`), as
-`fun x => (y : α) → h y < x → motive y` in `WellFounded.Nat.fix`. The defaults are `false`. -/
+`fun x => (y : α) → h y < x → motive y` in `WellFounded.Nat.fix`. `typed`: of the recursors in
+`RecSimpleT1` it admits only those that pass `route6SB`, which gives the typing of the arguments of their
+spines (`Iface17/HookS.lean`). The defaults are `false`. -/
 class RecFlag where
   anyOrder : Bool
   anyPi : Bool
+  typed : Bool
 
 /-- The default: recursors in the simple shape (`Iface10.RecSimple`) and motives that pass
 `Iface14.motFragB` only. -/
-instance (priority := low) recFlagSimple : RecFlag := ⟨false, false⟩
+instance (priority := low) recFlagSimple : RecFlag := ⟨false, false, false⟩
 
 /-- Also the recursors in `RecSimpleT1`. -/
-abbrev recFlagOrder : RecFlag := ⟨true, false⟩
+abbrev recFlagOrder : RecFlag := ⟨true, false, false⟩
 
 /-- The wider test: also the recursors in `RecSimpleT1` and the motives over any Π-type. -/
-abbrev recFlagAny : RecFlag := ⟨true, true⟩
+abbrev recFlagAny : RecFlag := ⟨true, true, false⟩
+
+/-- The test of the front: also the recursors in `RecSimpleT1` that pass `route6SB`, and the motives over
+any Π-type. -/
+abbrev recFlagTyped : RecFlag := ⟨true, true, true⟩
 
 /-- The test on the motive of `Nat.rec`: `Iface14.motFragB`, or, under `RecFlag.anyPi`, a λ over a Π-type. -/
 def motRecB [RecFlag] (decls : List ConstantInfo) (m : Lean.Expr) : Bool :=
@@ -124,17 +131,19 @@ theorem motOKB_of_rec [RecFlag] {decls : List ConstantInfo} {m : Lean.Expr}
   simp only [motRecB, Bool.or_eq_true, Bool.and_eq_true] at h
   exact h.elim Iface14.motOKB_of_frag fun h => Iface14.motOKB_of_forall h.2
 
-/-- The constants the fragment admits: those of the closure other than quotient constants and
-`Int.casesOn`, where a recursor has to pass `recSimpleB`, or be `Nat.rec` and pass `natRecOKB`, or,
-under `RecFlag.anyOrder`, pass `recSimpleT1B`. -/
+/-- The constants the fragment admits: those of the closure other than quotient constants and,
+without `ErasureConfig.intCtors`, `Int.casesOn`, where a recursor has to pass `recSimpleB`, or be
+`Nat.rec` and pass `natRecOKB`, or,
+under `RecFlag.anyOrder`, pass `recSimpleT1B` and, under `RecFlag.typed`, also `route6SB`. -/
 def constQWB [RecFlag] (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) (c : Name) :
     Bool :=
   match findDecl decls c with
   | some (.recInfo rv) => recSimpleB view cfg decls c rv ||
       ((c == ``Nat.rec && natRecOKB view cfg decls rv) ||
-        (RecFlag.anyOrder && recSimpleT1B view cfg decls c rv))
+        (RecFlag.anyOrder && recSimpleT1B view cfg decls c rv &&
+          (!RecFlag.typed || route6SB view decls rv)))
   | some (.quotInfo _) => false
-  | some _ => decide (c ≠ ``Int.casesOn)
+  | some _ => cfg.intCtors || decide (c ≠ ``Int.casesOn)
   | none => false
 
 /-- **The fragment test**, one arm per constructor of `Lean.Expr`. A constant passes `constQWB`; at an
@@ -355,8 +364,9 @@ theorem constQWB_of_getAppFn {e : Lean.Expr} {c : Name} {us : List Level}
     exact ihf h.1.1 (by simpa [Lean.Expr.getAppFn] using he)
   | _ => simp [Lean.Expr.getAppFn] at he
 
-/-- `Int.casesOn` is not admitted. -/
-theorem constQWB_ne_int {c : Name} (h : constQWB view cfg decls c = true) : c ≠ ``Int.casesOn := by
+/-- `Int.casesOn` is not admitted without `intCtors`. -/
+theorem constQWB_ne_int {c : Name} (hi : cfg.intCtors = false)
+    (h : constQWB view cfg decls c = true) : c ≠ ``Int.casesOn := by
   unfold constQWB at h
   split at h
   · rcases Bool.or_eq_true_iff.1 h with h | h
@@ -366,10 +376,11 @@ theorem constQWB_ne_int {c : Name} (h : constQWB view cfg decls c = true) : c �
     · rw [Bool.and_eq_true, beq_iff_eq] at h
       rw [h.1]
       decide
-    · obtain ⟨T, rfl, -⟩ := recSimpleT1B_rec (Bool.and_eq_true_iff.1 h).2
+    · obtain ⟨T, rfl, -⟩ := recSimpleT1B_rec
+        (Bool.and_eq_true_iff.1 (Bool.and_eq_true_iff.1 h).1).2
       simp
   · cases h
-  · simpa using h
+  · simpa [hi] using h
   · cases h
 
 theorem hQm_QW : ∀ {d e}, QW view cfg decls (.mdata d e) → QW view cfg decls e := by
@@ -432,14 +443,14 @@ theorem hsplit_QW {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} :
   simp only [QW, fragQWB, decide_eq_true_eq] at hq
   omega
 
-/-- **A term of the fragment does not mention `Int.casesOn`.** -/
+/-- **A term of the fragment does not mention `Int.casesOn`** without `intCtors`. -/
 theorem machineFree_of_fragQWB : ∀ {e : Lean.Expr}, fragQWB view cfg decls e = true →
     FrameM.MachineFreeM cfg e
   | .bvar _, _ => trivial
   | .fvar _, _ => trivial
   | .mvar _, _ => trivial
   | .sort _, _ => trivial
-  | .const _ _, h => fun _ => constQWB_ne_int h
+  | .const _ _, h => fun _ hi => constQWB_ne_int hi h
   | .app f a, h => by
     simp only [fragQWB, Bool.and_eq_true] at h
     exact ⟨machineFree_of_fragQWB h.1.1, machineFree_of_fragQWB h.1.2⟩
@@ -481,8 +492,8 @@ theorem fragLAM_QW : FragLAM (QW view cfg decls) := by
 fragment is a λ or a free variable (the application arm of the test at the prefix with four
 arguments). Counterpart: none. -/
 theorem fragCasesNV_QW : FragCasesNV cfg (QW view cfg decls) := by
-  refine ⟨fun c us xs0 h => ?_, fun us xs0 h s hs => ?_, fun us xs0 h s hs => ?_⟩
-  · exact constQWB_ne_int (constQWB_of_getAppFn h (Pipeline.Spec.getAppFn_mkAppN_const' c us xs0))
+  refine ⟨fun hi c us xs0 h => ?_, fun us xs0 h s hs => ?_, fun us xs0 h s hs => ?_⟩
+  · exact constQWB_ne_int hi (constQWB_of_getAppFn h (Pipeline.Spec.getAppFn_mkAppN_const' c us xs0))
   · obtain ⟨x0, x1, x2, rest, rfl⟩ : ∃ x0 x1 x2 rest, xs0 = x0 :: x1 :: x2 :: s :: rest := by
       match xs0, hs with
       | x0 :: x1 :: x2 :: s' :: rest, hs =>
@@ -571,8 +582,8 @@ theorem recHead_QW {e : Lean.Expr} {c : Name} {us : List Level} {rv : RecursorVa
     have hty := natRecMotiveTyB_sound hn.1.1
     exact .inl ⟨rfl, fun m hm => motOKB_of_rec (motive_QW h he hrv (by rw [← hm, hty.1])),
       fun _ => hty⟩
-  · rw [Bool.and_eq_true] at ht
-    exact .inr (.inr ⟨ht.1, recSimpleT1B_sound ht.2⟩)
+  · rw [Bool.and_eq_true, Bool.and_eq_true] at ht
+    exact .inr (.inr ⟨ht.1.1, recSimpleT1B_sound ht.1.2⟩)
 
 /-- **The arguments of a typed `Nat.rec` spine of the fragment are translated and typed**
 (`rec_args_typed_mutM`). Counterpart: none. -/

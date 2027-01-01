@@ -1,3 +1,4 @@
+import Middle.ComposeK.Iface18.Ckpt
 import Middle.ComposeK.PrimP1.LitEnv
 import Middle.Typed.RunsM
 
@@ -148,7 +149,8 @@ theorem leanVeirValue_of_table {T : List OpEntry} (hT : TableOK T) {s : FrontSrc
     exact h1
   have hT' : ∀ D, collectDepsMachine s.view s.cfg s.e = .ok D →
       CoreEnvM p.E p.B p.P D p.view p.cfg →
-      EraseProof.Machine.Iface12.HookT p.view p.cfg p.E p.B D := fun D hD hG => by
+      EraseProof.Machine.Iface12.HookT p.view p.cfg p.E p.B D
+        (@EraseProof.Machine.Iface15.QC recFlagAny p.view p.cfg D) := fun D hD hG => by
     refine hookT_of_R6B hG ?_
     unfold hookRB at hk
     rw [hD] at hk

@@ -477,7 +477,7 @@ theorem Erases.absN {σ : EvalEnv} (x : FVarId)
   case constFix =>
     intro _ _ _ _ _ _ _ _ _ _ hci hdef hcas hat hax hpre hca hp ht hb hcl' hfv _ d Δ₁ _ _ _
     simp only [absFV]
-    rw [TargetLift.toBvar_noFVar x _ d (by simp [hasFVar, hasFVarD, hfv x])]
+    rw [TargetLift.toBvar_noFVar x _ d (hfv x)]
     exact .constFix hci hdef hcas hat hax hpre hca hp ht hb hcl' hfv
   case ctor =>
     intro _ _ _ _ _ _ _ as _ hcv hnp hid hle hlen _ ih d Δ₁ W hN hcl

@@ -1,4 +1,4 @@
-import EraseProof.Machine.NV.Front
+import EraseProof.Machine.NV.FrontDef
 import Middle.FrontProg.InstData
 import Middle.FrontProg.EqDef
 

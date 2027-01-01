@@ -31,7 +31,7 @@ structure MutEnvMRA {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ)
     (P decls : List ConstantInfo) (view : EnvView) (cfg : ErasureConfig)
     (Q : Lean.Expr → Prop) : Prop where
   inj : KernameInj decls
-  pre : PreDefsOK E B view cfg P
+  pre : PreDefsB E B view cfg P
   preConsts : ∀ ci ∈ decls, axiomatized view cfg ci = false → ∀ p, preDef? view cfg ci = some p →
     (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
     ConstsIn (fun c => (findDecl decls c).isSome) p
@@ -39,23 +39,26 @@ structure MutEnvMRA {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ)
     (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
     ConstsIn (fun c => (findDecl decls c).isSome) p ∧ FVarsIn (fun _ => False) p ∧ Q p ∧
       FrameM.MachineFreeM cfg p
-  readQ : ∀ ci ∈ decls, ¬ AxNames view cfg decls ci.name → ∀ x, ReadExpr decls ci x → Q x
+  readQ : ∀ ci ∈ decls, ¬ AxNames view cfg decls ci.name → ∀ x, ReadExpr decls ci x →
+    (preDef? view cfg ci = none ∨ x = ci.type) → Q x
 
 section
 variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P decls : List ConstantInfo}
   {view : EnvView} {cfg : ErasureConfig} {Q : Lean.Expr → Prop}
 
 /-- `MutEnvMR` at `X := ∅` gives `MutEnvMRA`. Counterpart: none. -/
-theorem MutEnvMR.toA (h : MutEnvMR E B P decls view cfg (fun _ => False) Q) :
+theorem MutEnvMR.toA (hP : ProgEnv P ζ E B) (h : MutEnvMR E B P decls view cfg (fun _ => False) Q) :
     MutEnvMRA E B P decls view cfg Q :=
-  ⟨h.inj, h.pre, fun ci hci _ p hp hcs => h.preConsts ci hci p hp hcs,
-    fun ci hci _ p hp hcs => h.preRead ci hci id p hp hcs, fun ci hci _ x hx => h.readQ ci hci id x hx⟩
+  ⟨h.inj, h.pre.toB hP, fun ci hci _ p hp hcs => h.preConsts ci hci p hp hcs,
+    fun ci hci _ p hp hcs => h.preRead ci hci id p hp hcs, fun ci hci _ x hx _ => h.readQ ci hci id x hx⟩
 
 /-- **The declarations of `decls` after a declaration of the program form a scope up to the
-axiomatized ones**: `suffixScopeMR` at the exempt set `AxNames`, from `MutEnvMRA`, without
+axiomatized ones**, in a program without blocks of several functions (`PreDefsOK`; with such a block the names after a member are
+no scope, `Iface6/PreScopeB.lean` has the statement for blocks): `suffixScopeMR` at the exempt set `AxNames`, from
+`MutEnvMRA`, without
 `DepClosed`. Counterpart: `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem suffixScopeMRA (hG : CoreEnvM E B P decls view cfg) (hM : MutEnvMRA E B P decls view cfg Q)
-    {pre post : List ConstantInfo} {ci : ConstantInfo} (hsplit : P = pre ++ ci :: post) :
+    (hpre : PreDefsOK E B view cfg P) {pre post : List ConstantInfo} {ci : ConstantInfo} (hsplit : P = pre ++ ci :: post) :
     ScopeOKX view cfg decls (AxNames view cfg decls)
       (fun d => (findDecl decls d).isSome ∧ d ∈ post.map (·.name)) := by
   have hnd := ProgEnv.fresh hG.prog
@@ -81,14 +84,14 @@ theorem suffixScopeMRA (hG : CoreEnvM E B P decls view cfg) (hM : MutEnvMRA E B 
   rw [TravFrame.declView_value] at hw
   rcases hp : preDef? view cfg cd' with _ | p
   · rw [hp] at hw
-    exact ⟨ConstsIn.nameOccurs (value_constsM hG hcd hw hthm' hcs' hax).1 hd',
+    exact ⟨ConstsIn.nameOccurs (value_constsM hG hcd hw hthm' hcs' hax hp).1 hd',
       hin (ConstsIn.nameOccurs (ProgEnv.value_suffix hG.prog hw hthm' _ post₂ hsplit') hd')⟩
   · rw [hp] at hw
     cases hw
     have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ cd'.name).isNone := by
       simp [EvalEnv.casesOn?, hnP, hcs']
     have hpd := hM.preConsts cd' (findDecl_eq_some hcd).1 hax _ hp hcsn
-    obtain ⟨hcons, -⟩ := hM.pre _ _ _ _ hsplit' hp
+    obtain ⟨hcons, -⟩ := hpre _ _ _ _ hsplit' hp
     refine ⟨ConstsIn.nameOccurs hpd hd', ?_⟩
     rcases ConstsIn.nameOccurs hcons hd' with h | h
     · rw [h, hnP]; exact hdp
@@ -101,17 +104,18 @@ up to the axiomatized declarations that does not hold the declaration: `valueSco
 at the exempt set, without `DepClosed`. Counterpart: `erase_global_deps_fresh`
 (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem valueScopeMRA (hG : CoreEnvM E B P decls view cfg) (hM : MutEnvMRA E B P decls view cfg Q)
+    (hpre : PreDefsOK E B view cfg P)
     {c : Name} {ci : ConstantInfo} (hci : findDecl decls c = some ci)
-    (hax : axiomatized view cfg ci = false) {v : Lean.Expr}
+    (hax : axiomatized view cfg ci = false) (hp : preDef? view cfg ci = none) {v : Lean.Expr}
     (hv : ci.value? (allowOpaque := true) = some v)
     (hthm : IsThm ci = false) (hcs : casesInfo? decls c = none) :
     ∃ S', ScopeOKX view cfg decls (AxNames view cfg decls) S' ∧
       (∀ d, nameOccurs d v = true → S' d) ∧ ¬ S' c := by
   obtain ⟨hm, hn⟩ := findDecl_eq_some (SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hci)
   obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hm
-  refine ⟨_, suffixScopeMRA hG hM hsplit, fun d hd => ?_,
+  refine ⟨_, suffixScopeMRA hG hM hpre hsplit, fun d hd => ?_,
     fun h => not_mem_postM hG hsplit (hn ▸ h.2)⟩
-  exact ⟨ConstsIn.nameOccurs (value_constsM hG hci hv hthm hcs hax).1 hd,
+  exact ⟨ConstsIn.nameOccurs (value_constsM hG hci hv hthm hcs hax hp).1 hd,
     ConstsIn.nameOccurs (ProgEnv.value_suffix hG.prog hv hthm pre post hsplit) hd⟩
 
 /-- The compiled pre-definition of a non-axiomatized declaration of `decls` has a scope up to the
@@ -119,6 +123,7 @@ axiomatized declarations that does not hold the declaration, apart from the decl
 `preScopeMR` at the exempt set, without `DepClosed`. Counterpart:
 `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem preScopeMRA (hG : CoreEnvM E B P decls view cfg) (hM : MutEnvMRA E B P decls view cfg Q)
+    (hpre : PreDefsOK E B view cfg P)
     {c : Name} {ci : ConstantInfo} (hci : findDecl decls c = some ci)
     (hax : axiomatized view cfg ci = false) {p : Lean.Expr} (hp : preDef? view cfg ci = some p)
     (hcs : casesInfo? decls c = none) :
@@ -129,8 +134,8 @@ theorem preScopeMRA (hG : CoreEnvM E B P decls view cfg) (hM : MutEnvMRA E B P d
   have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone := by
     simp [EvalEnv.casesOn?, hn, hcs]
   have hpd := hM.preConsts ci (findDecl_eq_some hci).1 hax p hp hcsn
-  obtain ⟨hcons, -⟩ := hM.pre _ _ _ _ hsplit hp
-  refine ⟨_, suffixScopeMRA hG hM hsplit, fun d hd => ?_,
+  obtain ⟨hcons, -⟩ := hpre _ _ _ _ hsplit hp
+  refine ⟨_, suffixScopeMRA hG hM hpre hsplit, fun d hd => ?_,
     fun h => not_mem_postM hG hsplit (hn ▸ h.2)⟩
   rcases ConstsIn.nameOccurs hcons hd with h | h
   · exact .inl (h.trans hn)

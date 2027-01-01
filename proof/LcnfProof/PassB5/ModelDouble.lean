@@ -317,7 +317,7 @@ def BD : Binds ζD := (Binds.wk BN).set ``InstanceSrc.double (.const .here)
 theorem wfD : EnvWF ED := .snoc wfN (.def dValM_typed.regular dValM_typed)
 
 theorem henvD : ProgEnv PDN ζD ED BD :=
-  ProgEnv.defn (v := double_def) henvN (by decide) (by decide) rfl rfl tr_dTy tr_dVal
+  ProgEnv.defn1 (v := double_def) henvN (by decide) (by decide) rfl rfl tr_dTy tr_dVal
 
 theorem hnD : (ED.get ηND).block = nBlock := by
   simp! [ED, EN, Env.get, Entry.block]
@@ -392,7 +392,7 @@ theorem outDN_eq : passBOut (lenvOf rDN.1) (tbOf rDN.1) = .ok outDN := by
 theorem double_correct_full :
     ∃ n w, Impure.evalDecl (progOfDecls outDN.decls) n mainName = .ok w ∧
       FOPure (lenvOf rDN.1) (foErase (evalEnvOf (viewOf PDN) cfg PDN) (natE 6) List.nil) w :=
-  lean_pure_correct_fo henvD wfD hviewDN (hpre_of nopreDN) tr_eD ⟨_, tED_typed⟩ fragDN hrunDN
+  lean_pure_correct_fo henvD wfD hviewDN ((hpre_of nopreDN (by decide)).toB henvD) tr_eD ⟨_, tED_typed⟩ fragDN hrunDN
     hevD foDN hpDN outDN_eq
 
 theorem foErase_DN :

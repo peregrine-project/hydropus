@@ -71,13 +71,11 @@ def natRecKeptB (cfg : ErasureConfig) (decls : List ConstantInfo) (r : RecursorV
 
 /-- `Eliminated` as a test. -/
 def phaseElimB (decls : List ConstantInfo) (iv : InductiveVal) : Bool :=
-  (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ (.str iv.name "casesOn")).isSome ||
-    match iv.ctors with
-    | [cn] =>
-      match findDecl decls cn with
+  ((EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ (.str iv.name "casesOn")).isSome ||
+    iv.ctors.length == 1) &&
+    iv.ctors.any fun cn => match findDecl decls cn with
       | some (.ctorInfo cv) => decide (0 < cv.numFields)
       | _ => false
-    | _ => false
 
 /-- The sort condition of the inductive case of `PhaseIDecl` as a test. -/
 def phaseSortB (decls : List ConstantInfo) (iv : InductiveVal) : Bool :=
@@ -93,7 +91,7 @@ def phaseIdxB (decls : List ConstantInfo) (iv : InductiveVal) : Bool :=
   !(EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ (.str iv.name "casesOn")).isSome ||
     iv.ctors.all fun cn =>
       match findDecl decls cn with
-      | some (.ctorInfo cv) => (indexFields cv.numParams cv.type).all (·.isNone)
+      | some (.ctorInfo cv) => (substFields iv.type cv.numParams cv.type).all (·.isNone)
       | _ => true
 
 /-- **`PhaseIDecl` at one declaration as a test**, one arm per constructor of `ConstantInfo`.
@@ -110,7 +108,8 @@ def phaseDeclB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo
       ((view.find? (Compiler.mkUnsafeRecName d.name)).isNone ||
         ((isStructuralRecursive (.defnInfo d) && cfg.structural == .kernel) ||
           (preDef? view cfg (.defnInfo d)).isSome)) &&
-      ((view.implementedBy? d.name).isNone || genCtorIdx view d)
+      ((view.implementedBy? d.name).isNone || genCtorIdx view d) &&
+      (d.all == [d.name] || (preDef? view cfg (.defnInfo d)).isSome)
   | .opaqueInfo o => !o.isUnsafe && (view.find? (Compiler.mkUnsafeRecName o.name)).isNone &&
       (view.implementedBy? o.name).isNone
   | .axiomInfo a => !a.isUnsafe && (view.implementedBy? a.name).isNone
@@ -191,9 +190,17 @@ theorem natRecKept_of_B {r : RecursorVal} (h : natRecKeptB cfg decls r = true) :
 theorem not_eliminated_of_B{iv : InductiveVal} (h : phaseElimB decls iv = false) :
     ¬ Eliminated decls iv := by
   intro hel
-  rcases hel with hc | ⟨cn, cv, hcs, hcv, hnf⟩
-  · simp [phaseElimB, hc] at h
-  · simp [phaseElimB, hcs, hcv, hnf] at h
+  obtain ⟨hel, cn, hcm, cv, hcv, hnf⟩ := hel
+  have h2 : (iv.ctors.any fun cn => match findDecl decls cn with
+      | some (.ctorInfo cv) => decide (0 < cv.numFields)
+      | _ => false) = true :=
+    List.any_eq_true.2 ⟨cn, hcm, by rw [hcv]; exact decide_eq_true hnf⟩
+  rw [phaseElimB, h2, Bool.and_true, Bool.or_eq_false_iff] at h
+  rcases hel with hc | ⟨c, hc⟩
+  · rw [hc] at h
+    cases h.1
+  · rw [hc] at h
+    cases h.2
 
 theorem phaseSort_of_B {iv : InductiveVal} (h : phaseSortB decls iv = true) :
     ∃ n u, arityShape iv.type = some (n, u) ∧ (u = .zero ∨ u.isNeverZero = true ∨
@@ -214,7 +221,7 @@ theorem phaseSort_of_B {iv : InductiveVal} (h : phaseSortB decls iv = true) :
 theorem phaseIdx_of_B {iv : InductiveVal} (h : phaseIdxB decls iv = true) :
     (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ (.str iv.name "casesOn")).isSome →
       ∀ cn ∈ iv.ctors, ∀ cv, findDecl decls cn = some (.ctorInfo cv) →
-        (indexFields cv.numParams cv.type).all (·.isNone) = true := by
+        (substFields iv.type cv.numParams cv.type).all (·.isNone) = true := by
   intro hc cn hcn cv hcv
   simp only [phaseIdxB, hc, Bool.not_true, Bool.false_or, List.all_eq_true] at h
   have h1 := h cn hcn
@@ -236,8 +243,8 @@ theorem phaseDecl_of_B {ci : ConstantInfo} (h : phaseDeclB view cfg decls ci = t
     · exact .inr (.inr (.inr (.inr (natRecKept_of_B h))))
   | defnInfo d =>
     simp only [phaseDeclB, Bool.and_eq_true, Bool.or_eq_true, Option.isNone_iff_eq_none] at h
-    obtain ⟨⟨h1, h2⟩, h3⟩ := h
-    refine ⟨?_, ?_, ?_⟩
+    obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
+    refine ⟨?_, ?_, ?_, h4.imp_left beq_iff_eq.1⟩
     · revert h1
       cases d.safety <;> simp
     · rcases h2 with h2 | h2

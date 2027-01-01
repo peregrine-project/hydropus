@@ -72,10 +72,11 @@ end transport
 
 /-! ## `B` in any λ□ environment that declares it -/
 
-/-- `ρ` has the default flags and declares NV-0's `B` under `iidB`. -/
+/-- `ρ` has the default flags, evaluates by `LBEval` and declares NV-0's `B` under `iidB`. -/
 structure BEnv (ρ : RParams) : Prop where
   fl : ρ.fl = defaultFlags
   look : lookupInd ρ.lenv iidB = lookupInd NV0.lenvB iidB
+  plain : NaturalModel.SetModel.Real.Plain ρ
 
 theorem BEnv.lookupCtor {ρ : RParams} (hB : BEnv ρ) (c : Nat) :
     EraseProof.lookupCtor ρ.lenv iidB c = EraseProof.lookupCtor NV0.lenvB iidB c := by
@@ -83,11 +84,11 @@ theorem BEnv.lookupCtor {ρ : RParams} (hB : BEnv ρ) (c : Nat) :
 
 theorem final_ctorB_X {ρ : RParams} (hB : BEnv ρ) (c : Nat) (hc : c = 0 ∨ c = 1) :
     Final ρ (.construct iidB c List.nil) := by
-  have ha : LBEval ρ.fl ρ.lenv (.construct iidB c List.nil) (.construct iidB c List.nil) := by
+  have ha : Ev ρ (.construct iidB c List.nil) (.construct iidB c List.nil) := by
     refine .atom ?_
     rw [lbAtom, hB.fl, hB.lookupCtor]
     rcases hc with rfl | rfl <;> rfl
-  exact ⟨ha, fun w hw => Test.LBEval.deterministic hw ha⟩
+  exact ⟨ha, fun w hw => Ev.det hw ha⟩
 
 theorem ev_caseB_X {ρ : RParams} (hB : BEnv ρ) {d : LBTerm} {c : Nat} (hc : c = 0 ∨ c = 1)
     (hd : Ev ρ d (.construct iidB c List.nil))
@@ -98,10 +99,9 @@ theorem ev_caseB_X {ρ : RParams} (hB : BEnv ρ) {d : LBTerm} {c : Nat} (hc : c 
   have hcp : ctorIsPropParsDecl ρ.lenv iidB c = ctorIsPropParsDecl NV0.lenvB iidB c := by
     simp only [ctorIsPropParsDecl, hB.lookupCtor]
   have hfl : ρ.fl.with_constructor_as_block = false := by rw [hB.fl]; rfl
-  unfold Ev at hd hdet ⊢
   constructor
   · intro h
-    cases h with
+    cases h.inv with
     | iota _ hdisc hcp' hbr' _ _ hres =>
       have e := hdet _ hdisc
       obtain ⟨hargs, hhead⟩ := NaturalModel.SetModel.Real.mkApps_eq_of_notApp
@@ -116,9 +116,9 @@ theorem ev_caseB_X {ρ : RParams} (hB : BEnv ρ) {d : LBTerm} {c : Nat} (hc : c 
     | atom ha => simp [lbAtom] at ha
   · intro h
     rcases hc with rfl | rfl
-    · exact LBEval.iota (args := List.nil) hfl hd (by rw [hcp]; rfl) hbr rfl rfl
+    · exact Ev.iota (args := List.nil) hfl hd (by rw [hcp]; rfl) hbr rfl rfl
         (by simpa [iotaRed, substl] using h)
-    · exact LBEval.iota (args := List.nil) hfl hd (by rw [hcp]; rfl) hbr rfl rfl
+    · exact Ev.iota (args := List.nil) hfl hd (by rw [hcp]; rfl) hbr rfl rfl
         (by simpa [iotaRed, substl] using h)
 
 variable {κ : ℕ → Cardinal.{u}} (hm : StrictMono κ) (hi : ∀ n, (κ n).IsInaccessible)
@@ -186,6 +186,6 @@ instance gEnvC_ρG2_1 : GEnvC (ρG2 N₁ k₁ N₂ k₂) iidG N₁ k₁ := ⟨.o
 
 instance gEnvC_ρG2_2 : GEnvC (ρG2 N₁ k₁ N₂ k₂) iidG2 N₂ k₂ := ⟨.of_bodyG rfl rfl⟩
 
-theorem bEnv_ρG2 : BEnv (ρG2 N₁ k₁ N₂ k₂) := ⟨rfl, rfl⟩
+theorem bEnv_ρG2 : BEnv (ρG2 N₁ k₁ N₂ k₂) := ⟨rfl, rfl, rfl⟩
 
 end NaturalModel.Struct3.SK.GP

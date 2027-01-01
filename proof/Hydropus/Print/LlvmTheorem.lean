@@ -28,7 +28,7 @@ def caseChars (t : MTy) (c : Nat × String) : List Char :=
   t.ll.toList ++ ' ' :: (intChars (signedOf (widthOf t) c.1) ++
     ',' :: ' ' :: 'l' :: 'a' :: 'b' :: 'e' :: 'l' :: ' ' :: '%' :: c.2.toList)
 
-def termText (t : MTerm) : List Char := ' ' :: ' ' :: (t.ll.toList ++ ['\n'])
+def termText (t : MTerm) : List Char := ' ' :: ' ' :: ((llTerm t).toList ++ ['\n'])
 
 /-- The terminator without the arguments of its edges. -/
 def stripArgs : MTerm → MTerm
@@ -87,21 +87,21 @@ theorem opLine_termText (t : MTerm) (rest : List Char) : opLine (termText t ++ r
   cases t with
   | ret v =>
     obtain ⟨v, t⟩ := v
-    simp [opLine, termText, MTerm.ll, toString, opBody, lit_def, val_ne]
-  | br d a => simp [opLine, termText, MTerm.ll, toString, opBody, lit_def, val_ne]
-  | condBr c t ta f fa => simp [opLine, termText, MTerm.ll, toString, opBody, lit_def, val_ne]
-  | switch v t d cs => simp [opLine, termText, MTerm.ll, toString, opBody, lit_def, val_ne]
-  | unreachable => simp [opLine, termText, MTerm.ll, opBody, lit_def, val_ne]
+    simp [opLine, termText, llTerm, toString, opBody, lit_def, val_ne]
+  | br d a => simp [opLine, termText, llTerm, toString, opBody, lit_def, val_ne]
+  | condBr c t ta f fa => simp [opLine, termText, llTerm, toString, opBody, lit_def, val_ne]
+  | switch v t d cs => simp [opLine, termText, llTerm, toString, opBody, lit_def, val_ne]
+  | unreachable => simp [opLine, termText, llTerm, opBody, lit_def, val_ne]
 
 theorem phiLine_termText (t : MTerm) (rest : List Char) : phiLine (termText t ++ rest) = none := by
   cases t with
   | ret v =>
     obtain ⟨v, t⟩ := v
-    simp [phiLine, termText, MTerm.ll, toString, lit_def, val_ne]
-  | br d a => simp [phiLine, termText, MTerm.ll, toString, lit_def, val_ne]
-  | condBr c t ta f fa => simp [phiLine, termText, MTerm.ll, toString, lit_def, val_ne]
-  | switch v t d cs => simp [phiLine, termText, MTerm.ll, toString, lit_def, val_ne]
-  | unreachable => simp [phiLine, termText, MTerm.ll, lit_def, val_ne]
+    simp [phiLine, termText, llTerm, toString, lit_def, val_ne]
+  | br d a => simp [phiLine, termText, llTerm, toString, lit_def, val_ne]
+  | condBr c t ta f fa => simp [phiLine, termText, llTerm, toString, lit_def, val_ne]
+  | switch v t d cs => simp [phiLine, termText, llTerm, toString, lit_def, val_ne]
+  | unreachable => simp [phiLine, termText, llTerm, lit_def, val_ne]
 
 /-! ## `phi` lines -/
 
@@ -166,7 +166,7 @@ def termNames : MTerm → Bool
   | .unreachable => true
 
 theorem toList_switch (v : String) (t : MTy) (d : String) (cases : List (Nat × String)) :
-    (MTerm.switch v t d cases).ll.toList = 's' :: 'w' :: 'i' :: 't' :: 'c' :: 'h' :: ' ' :: (t.ll.toList ++ ' ' :: '%' ::
+    (llTerm (.switch v t d cases)).toList ='s' :: 'w' :: 'i' :: 't' :: 'c' :: 'h' :: ' ' :: (t.ll.toList ++ ' ' :: '%' ::
       (v.toList ++ ',' :: ' ' :: 'l' :: 'a' :: 'b' :: 'e' :: 'l' :: ' ' :: '%' :: (d.toList ++ ' ' :: '[' :: ' ' ::
         (sepChars " " (caseChars t) cases ++ [' ', ']'])))) := by
   have h : (" ".intercalate (cases.map fun (k, l) => s!"{t.ll} {signedOf (widthOf t) k}, label {llv l}")).toList
@@ -180,33 +180,33 @@ theorem toList_switch (v : String) (t : MTy) (d : String) (cases : List (Nat × 
   have e : ∀ w, w = widthOf t → (" ".intercalate (cases.map fun (k, l) => s!"{t.ll} {signedOf w k}, label {llv l}")).toList
       = sepChars " " (caseChars t) cases := fun w hw => hw ▸ h
   have e' := e (match t with | .i w => w | .ptr => 64) (by cases t <;> rfl)
-  simp only [MTerm.ll, String.toList_append]
+  simp only [llTerm, String.toList_append]
   simp [toString, llv] at e' ⊢
   exact e'
 
 theorem termBody_termText (t : MTerm) (rest : List Char) (h : termNames t = true) :
-    termBody (t.ll.toList ++ '\n' :: rest) = some (stripArgs t, '\n' :: rest) := by
+    termBody ((llTerm t).toList ++ '\n' :: rest) = some (stripArgs t, '\n' :: rest) := by
   have dn := delim_nl rest
   cases t with
   | ret v =>
-    have e : (MTerm.ret v).ll.toList ++ '\n' :: rest = 'r' :: 'e' :: 't' :: ' ' :: (argChars v ++ '\n' :: rest) := by
+    have e : (llTerm (.ret v)).toList ++ '\n' :: rest = 'r' :: 'e' :: 't' :: ' ' :: (argChars v ++ '\n' :: rest) := by
       obtain ⟨v, t⟩ := v
-      simp [MTerm.ll, argChars, llv, toString]
+      simp [llTerm, argChars, llv, toString]
     rw [e]
     simp [termBody, lit_def, arg_append v _ h dn, stripArgs]
   | br d a =>
-    have e : (MTerm.br d a).ll.toList ++ '\n' :: rest
+    have e : (llTerm (.br d a)).toList ++ '\n' :: rest
         = 'b' :: 'r' :: ' ' :: 'l' :: 'a' :: 'b' :: 'e' :: 'l' :: ' ' :: '%' :: (d.toList ++ '\n' :: rest) := by
-      simp [MTerm.ll, llv, toString]
+      simp [llTerm, llv, toString]
     rw [e]
     simp [termBody, lit_def, val_cons d _ h dn, stripArgs]
   | condBr c t ta f fa =>
     simp only [termNames, Bool.and_eq_true] at h
     obtain ⟨⟨hc, ht⟩, hf⟩ := h
-    have e : (MTerm.condBr c t ta f fa).ll.toList ++ '\n' :: rest = 'b' :: 'r' :: ' ' :: 'i' :: '1' :: ' ' :: '%' ::
+    have e : (llTerm (.condBr c t ta f fa)).toList ++ '\n' :: rest = 'b' :: 'r' :: ' ' :: 'i' :: '1' :: ' ' :: '%' ::
         (c.toList ++ ',' :: ' ' :: 'l' :: 'a' :: 'b' :: 'e' :: 'l' :: ' ' :: '%' ::
           (t.toList ++ ',' :: ' ' :: 'l' :: 'a' :: 'b' :: 'e' :: 'l' :: ' ' :: '%' :: (f.toList ++ '\n' :: rest))) := by
-      simp [MTerm.ll, llv, toString]
+      simp [llTerm, llv, toString]
     rw [e]
     simp [termBody, lit_def, val_cons c _ hc (delim_comma _), val_cons t _ ht (delim_comma _), val_cons f _ hf dn,
       stripArgs]
@@ -232,7 +232,7 @@ theorem termBody_termText (t : MTerm) (rest : List Char) (h : termNames t = true
     rw [toList_switch]
     simp [termBody, lit_def, ty_ll t _ (delim_sp _), val_cons v _ hv (delim_comma _), val_cons d _ hd (delim_sp _),
       hs', stripArgs]
-  | unreachable => simp [MTerm.ll, termBody, lit_def, stripArgs]
+  | unreachable => simp [llTerm, termBody, lit_def, stripArgs]
 
 theorem termLine_termText (t : MTerm) (rest : List Char) (h : termNames t = true) :
     termLine (termText t ++ rest) = some (stripArgs t, rest) := by

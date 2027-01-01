@@ -11,7 +11,7 @@ axioms realised by `R`, deterministic) in place of `LBEval ρ.fl ρ.lenv`:
 `apiR`, `WRelR`, `aWR` replace `api`, `WRel`, `aW`.
 
 Without realised axioms it is `asmModel` (`asmModelR_none`, for flags without constructor
-blocks, the flags of the pipeline): on programs without `Nat` axioms nothing changes.
+blocks, the flags of the pipeline, and the evaluation `LBEval` in `ρ`): on programs without `Nat` axioms nothing changes.
 
 `snat : SU 1` is the set-model code of `ℕ` (the von Neumann numerals, as `sfin` for `Fin n`), and
 `anat : AU 1` the code of `Nat` of the block: `n` is realised by `enc n` only.
@@ -86,25 +86,25 @@ noncomputable def asmModelR : NaturalModel.LeanModel.{u + 1} where
 
 section None
 
-variable (hb : ρ.fl.with_constructor_as_block = false)
-include hb
+variable (hb : ρ.fl.with_constructor_as_block = false) (hpl : NaturalModel.SetModel.Real.Plain ρ)
+include hb hpl
 
-theorem evR_none (t w : LBTerm) : EvR ρ (fun _ => none) t w ↔ Ev ρ t w :=
-  LBEvalD.iff_LBEval hb
+theorem evR_none (t w : LBTerm) : EvR ρ (fun _ => none) t w ↔ Ev ρ t w := by
+  rw [hpl.ev]; exact LBEvalD.iff_LBEval hb
 
 theorem finalR_none (v : LBTerm) : FinalR ρ (fun _ => none) v ↔ Final ρ v := by
-  simp only [FinalR, Final, evR_none ρ hb]
+  simp only [FinalR, Final, evR_none ρ hb hpl]
 
 theorem compR_none {ℓ : Nat} (c : AU.{u} ℓ) (x : AEl c) (t : LBTerm) :
     CompR ρ (fun _ => none) c x t ↔ Comp ρ c x t := by
-  simp only [CompR, Comp, evR_none ρ hb, finalR_none ρ hb]
+  simp only [CompR, Comp, evR_none ρ hb hpl, finalR_none ρ hb hpl]
 
 theorem apiR_none {ℓ ℓ' : Nat} (A : AU.{u} ℓ) (B : AEl A → AU.{u} ℓ') :
     apiR ρ (fun _ => none) A B = api ρ A B := by
   unfold apiR api
   congr 1
   funext f v
-  simp only [finalR_none ρ hb, compR_none ρ hb]
+  simp only [finalR_none ρ hb hpl, compR_none ρ hb hpl]
 
 theorem wrelR_none_iff {k : Nat} (P : APoly.{u} k) (i : AEl P.I) (x : SEl (sW (carP P) i))
     (v : LBTerm) : WRelR ρ (fun _ => none) P i x v ↔ WRel ρ P i x v := by
@@ -114,22 +114,22 @@ theorem wrelR_none_iff {k : Nat} (P : APoly.{u} k) (i : AEl P.I) (x : SEl (sW (c
     | sup f va vk ha hex _ ih =>
       exact .sup f va vk ha (fun b vb hb' => by
         obtain ⟨w, hw⟩ := hex b vb hb'
-        exact ⟨w, (evR_none ρ hb _ _).mp hw⟩)
-        (fun b vb hb' w hw => ih b vb hb' w ((evR_none ρ hb _ _).mpr hw))
+        exact ⟨w, (evR_none ρ hb hpl _ _).mp hw⟩)
+        (fun b vb hb' w hw => ih b vb hb' w ((evR_none ρ hb hpl _ _).mpr hw))
   · intro h
     induction h with
     | sup f va vk ha hex _ ih =>
       exact .sup f va vk ha (fun b vb hb' => by
         obtain ⟨w, hw⟩ := hex b vb hb'
-        exact ⟨w, (evR_none ρ hb _ _).mpr hw⟩)
-        (fun b vb hb' w hw => ih b vb hb' w ((evR_none ρ hb _ _).mp hw))
+        exact ⟨w, (evR_none ρ hb hpl _ _).mpr hw⟩)
+        (fun b vb hb' w hw => ih b vb hb' w ((evR_none ρ hb hpl _ _).mp hw))
 
 theorem aWR_none {k : Nat} (P : APoly.{u} k) (i : AEl P.I) :
     aWR ρ (fun _ => none) P i = aW ρ P i := by
   unfold aWR aW
   congr 1
   funext x v
-  exact propext (wrelR_none_iff ρ hb P i x v)
+  exact propext (wrelR_none_iff ρ hb hpl P i x v)
 
 /-- **Relation to `asmModel`**: with no realised axiom (a program without `Nat` axioms), the
 variant is `asmModel`. -/
@@ -137,9 +137,9 @@ theorem asmModelR_none : asmModelR.{u} ρ (fun _ => none) = asmModel ρ := by
   unfold asmModelR asmModel
   congr
   · funext ℓ ℓ' A B
-    exact apiR_none ρ hb A B
+    exact apiR_none ρ hb hpl A B
   · funext k P i
-    exact aWR_none ρ hb P i
+    exact aWR_none ρ hb hpl P i
 
 end None
 

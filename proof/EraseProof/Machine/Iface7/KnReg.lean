@@ -81,7 +81,7 @@ theorem InvIn.register_inductive {cfg : ErasureConfig} {σ : EvalEnv} {iv : Indu
       have := hs.whole T r' hT ivT hfT iv.name (by rw [hall]; exact hmem)
       rw [hnew] at this
       cases this
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, hs.blocks.congr hc⟩
   · show KnNodup ((mutualBlockKername iv.all, _) :: s₁.gdecls)
     rw [hg]
     exact KnNodup.cons hs.nodup hfresh

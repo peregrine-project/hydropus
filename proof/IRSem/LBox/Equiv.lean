@@ -194,7 +194,7 @@ def ErasedToEnv : Prop :=
     {view : EnvView} {cfg : ErasureConfig} {lps : List Name} {e : Expr}
     {t : Metalean.Expr ζ lps.length 0} {lenv : GlobalDeclarations} {tb : LBTerm}
     {inl : List Kername} {w : LBTerm},
-    ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsOK E B view cfg P →
+    ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsB E B view cfg P →
     TrM E B lps .nil [] e t → (∃ T, E[.nil] ⊢ t : T) → collectDeps view cfg e = .ok decls →
     eraseEntry view cfg e = pure (.untyped lenv (some tb), inl) →
     Ref lenv tb w → FOTerm w → ∃ v, EvalEnv lenv [] tb v ∧ FOVal v ∧ rbE v = w
@@ -214,7 +214,7 @@ theorem erasedToEnv_of_check
       {view : EnvView} {cfg : ErasureConfig} {lps : List Name} {e : Expr}
       {t : Metalean.Expr ζ lps.length 0} {lenv : GlobalDeclarations} {tb : LBTerm}
       {inl : List Kername},
-      ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsOK E B view cfg P →
+      ProgEnv P ζ E B → Metalean.EnvWF E → ViewAgrees view P → PreDefsB E B view cfg P →
       TrM E B lps .nil [] e t → (∃ T, E[.nil] ⊢ t : T) → collectDeps view cfg e = .ok decls →
       eraseEntry view cfg e = pure (.untyped lenv (some tb), inl) → envCheck lenv tb = true) :
     ErasedToEnv := by

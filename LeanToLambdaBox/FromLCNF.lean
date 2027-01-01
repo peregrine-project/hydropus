@@ -54,6 +54,13 @@ instance : LcnfBackend CoreM where
   inductInfo := getConstInfoInduct
   warn s := logWarning s
 
+/-- The state of the `CoreM` backend of `#erase_lcnf`. -/
+structure LcnfCoreState where
+  /-- The counter of fresh variables. -/
+  next : Nat := 0
+  /-- The `@[extern]` constants that are taken as Lean defines them: `isExtern` is false for them. -/
+  logical : Name → Bool := fun _ => false
+
 /-- The `CoreM` backend of `#erase_lcnf`: `CoreM` with a counter of fresh variables.
 
 The variables of the stored LCNF code are `_uniq.N`, drawn from the name generator of the
@@ -61,14 +68,14 @@ compilation that stored them. A variable drawn from the name generator of the co
 (`mkFreshFVarId`) can be equal to one of them, and then `toBvar` in `addFix` abstracts the wrong
 variable (for example, a recursive call becomes a parameter). Here the fresh variables are
 `_lcnf.N`, a prefix that no LCNF variable has, as `LcnfPureM` uses `_pure.N`. -/
-abbrev LcnfCoreM := StateT Nat CoreM
+abbrev LcnfCoreM := StateT LcnfCoreState CoreM
 
 /-- The fresh variable `_lcnf.N` of `LcnfCoreM`. -/
 def LcnfCoreM.freshFVarId : LcnfCoreM FVarId :=
-  modifyGet fun n => (⟨.num `_lcnf n⟩, n + 1)
+  modifyGet fun s => (⟨.num `_lcnf s.next⟩, { s with next := s.next + 1 })
 
 /-- The operations of `Erasure.Backend` at `LcnfCoreM`: those of `CoreM` (the backend of `#erase`),
-except `freshFVarId`. -/
+except `freshFVarId`, and `isExtern` at the constants of `LcnfCoreState.logical`. -/
 instance : Backend LcnfCoreM where
   findConst? n := (Backend.findConst? n : CoreM _)
   unknownConstant n := (Backend.unknownConstant n : CoreM _)
@@ -84,7 +91,9 @@ instance : Backend LcnfCoreM where
   casesInfo? n := (Backend.casesInfo? n : CoreM _)
   ctorArity? n := (Backend.ctorArity? n : CoreM _)
   argMask lctx ci := (Backend.argMask lctx ci : CoreM _)
-  isExtern n := (Backend.isExtern n : CoreM _)
+  isExtern n := do
+    if (← get).logical n then return false
+    (Backend.isExtern n : CoreM _)
   inlineAttr? n := (Backend.inlineAttr? n : CoreM _)
   isInstance n := (Backend.isInstance n : CoreM _)
   prepare cfg e := (Backend.prepare cfg e : CoreM _)
@@ -97,9 +106,11 @@ instance : LcnfBackend LcnfCoreM where
   inductInfo n := (getConstInfoInduct n : CoreM _)
   warn s := (logWarning s : CoreM _)
 
-/-- Run a translation at `LcnfCoreM`, with the counter of fresh variables at 0. -/
-def runLcnfCore {α : Type} (x : EraseT LcnfCoreM α) (cfg : ErasureConfig) : CoreM (α × ErasureState) :=
-  (Erasure.run x cfg).run' 0
+/-- Run a translation at `LcnfCoreM`, with the counter of fresh variables at 0. The `@[extern]`
+constants of `logical` are taken as Lean defines them. -/
+def runLcnfCore {α : Type} (x : EraseT LcnfCoreM α) (cfg : ErasureConfig)
+    (logical : Name → Bool := fun _ => false) : CoreM (α × ErasureState) :=
+  (Erasure.run x cfg).run' { logical }
 
 /-- The monad of the translation: the erasure traversal's monad over `LcnfCoreM`. -/
 abbrev EraseM := EraseT LcnfCoreM
@@ -239,13 +250,13 @@ structure Node where
   decl : Option (Decl .pure)
   deps : Array Name
 
-/-- The declarations reachable from `root`. -/
-partial def gatherGraph (phase : Phase) (machine : Bool) (root : Name) (intCtors : Bool := false)
-    : CoreM (Std.HashMap Name Node) := do
+/-- The declarations reachable from `root`, where `fetch` gives the LCNF declaration of a constant. -/
+partial def gatherGraphBy (fetch : Name → CoreM (Option (Decl .pure))) (machine : Bool) (root : Name)
+    (intCtors : Bool := false) : CoreM (Std.HashMap Name Node) := do
   let env ← getEnv
   let rec go (n : Name) (g : Std.HashMap Name Node) : CoreM (Std.HashMap Name Node) := do
     if g.contains n then return g
-    let decl? ← fetchDecl phase n
+    let decl? ← fetch n
     let node : Node ← match decl? with
       | some d =>
         match d.value with
@@ -254,6 +265,11 @@ partial def gatherGraph (phase : Phase) (machine : Bool) (root : Name) (intCtors
       | none => pure { decl := none, deps := #[] }
     node.deps.foldlM (init := g.insert n node) fun g m => go m g
   go root {}
+
+/-- The declarations reachable from `root`, with the code that Lean's compiler has for them. -/
+def gatherGraph (phase : Phase) (machine : Bool) (root : Name) (intCtors : Bool := false) :
+    CoreM (Std.HashMap Name Node) :=
+  gatherGraphBy (fetchDecl phase) machine root intCtors
 
 structure TarjanState where
   next : Nat := 0
@@ -551,14 +567,20 @@ where
 
 end Translation
 
-def eraseDecl (name : Name) (phase : Phase) (cfg : ErasureConfig) : CoreM Program := do
+/-- The translation of the constant `name`, where `fetch` gives the LCNF declaration of a constant and
+the `@[extern]` constants of `logical` are taken as Lean defines them. -/
+def eraseDeclBy (fetch : Name → CoreM (Option (Decl .pure))) (logical : Name → Bool) (name : Name)
+    (phase : Phase) (cfg : ErasureConfig) : CoreM Program := do
   let machine := cfg.nat matches .machine
-  let g ← gatherGraph phase machine name cfg.intCtors
+  let g ← gatherGraphBy fetch machine name cfg.intCtors
   let (t, s) ← runLcnfCore (do
       for comp in components g name do
         addComponent phase g comp
-      knOf {} name) cfg
+      knOf {} name) cfg logical
   return .untyped s.gdecls (some t)
+
+def eraseDecl (name : Name) (phase : Phase) (cfg : ErasureConfig) : CoreM Program :=
+  eraseDeclBy (fetchDecl phase) (fun _ => false) name phase cfg
 
 /-! ## The command -/
 

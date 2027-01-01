@@ -113,25 +113,26 @@ def pipelineKCLE (H : K1_frontM_statementLE) (n₀ : Nat) : PassI LeanMN PureN :
   ((k1PassDLE H).comp etaOpsPass (fun _ h => ⟨h.1, etaOKP_of_opsDecl h.1 h.2⟩)).comp (tailK4 n₀)
     (fun _ h => h)
 
-/-- **The compiler with `etaOps`**: the front, `etaOps`, then the stages of `tailK4`. -/
-def compileK4E (n₀ : Nat) (p : FrontProg) :=
-  compileComp (compileComp frontM etaOpsPass.compile) (tailK4 n₀).compile p
+/-- **The compiler with `etaOps`**: the front, `etaOps`, then the stages of `tailK4`. `o` selects the optional λ□ passes;
+without it there are none. -/
+def compileK4E (n₀ : Nat) (p : FrontProg) (o : Middle.Red.BoxOpts := .off) :=
+  compileComp (compileComp frontM etaOpsPass.compile) (tailK4 n₀ o).compile p
 
 /-- The compiler of `pipelineKCLE` is `compileK4E`. -/
 theorem pipelineKCLE_compile (H : K1_frontM_statementLE) (n₀ : Nat) (p : FrontProg) :
     (pipelineKCLE H n₀).compile p = compileK4E n₀ p := rfl
 
-theorem compileK4E_ok {n₀ : Nat} {p : FrontProg} {ds : Array (Decl .impure)}
-    (hc : compileK4E n₀ p = .ok ds) :
-    ∃ L, frontM p = .ok L ∧ (tailK4 n₀).compile (etaOps L) = .ok ds := by
+theorem compileK4E_ok {n₀ : Nat} {o : Middle.Red.BoxOpts} {p : FrontProg} {ds : Array (Decl .impure)}
+    (hc : compileK4E n₀ p o = .ok ds) :
+    ∃ L, frontM p = .ok L ∧ (tailK4 n₀ o).compile (etaOps L) = .ok ds := by
   obtain ⟨L', h1, h2⟩ := compileComp_ok.mp hc
   obtain ⟨L, h0, he⟩ := compileComp_ok.mp h1
   cases he
   exact ⟨L, h0, h2⟩
 
 /-- **`primsB` of `tailK4`'s output**, from `WfPure` of it. -/
-theorem primsB_tailK4 {n₀ : Nat} {L : LProg} {ds : Array (Decl .impure)}
-    (hc : (tailK4 n₀).compile L = .ok ds) (hw : WfPure ds) : primsB ds = true := by
+theorem primsB_tailK4 {n₀ : Nat} {o : Middle.Red.BoxOpts} {L : LProg} {ds : Array (Decl .impure)}
+    (hc : (tailK4 n₀ o).compile L = .ok ds) (hw : WfPure ds) : primsB ds = true := by
   obtain ⟨d4, h4, h5⟩ := PassI.comp_compile_ok.mp hc
   obtain ⟨d3, h3, hg⟩ := PassI.comp_compile_ok.mp h4
   obtain ⟨L', -, hb⟩ := PassI.comp_compile_ok.mp h3
@@ -140,8 +141,8 @@ theorem primsB_tailK4 {n₀ : Nat} {L : LProg} {ds : Array (Decl .impure)}
   cases h5
   exact LcnfProof.PassB.N.WfB.NT.primsB_m4Ds_passBOut ho hw
 
-theorem primsB_compileK4E {n₀ : Nat} {p : FrontProg} {ds : Array (Decl .impure)}
-    (hc : compileK4E n₀ p = .ok ds) (hw : WfPure ds) : primsB ds = true := by
+theorem primsB_compileK4E {n₀ : Nat} {o : Middle.Red.BoxOpts} {p : FrontProg} {ds : Array (Decl .impure)}
+    (hc : compileK4E n₀ p o = .ok ds) (hw : WfPure ds) : primsB ds = true := by
   obtain ⟨L, -, h⟩ := compileK4E_ok hc
   exact primsB_tailK4 h hw
 

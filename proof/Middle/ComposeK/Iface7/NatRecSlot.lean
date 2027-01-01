@@ -32,7 +32,7 @@ Counterpart: none. -/
 theorem hNR_of_src {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView}
     {cfg : ErasureConfig} {P decls : List ConstantInfo}
     (hsub : SubEnv decls P) (henv : ProgEnv P ζ E B) (hNv : NatEnvM E B)
-    (hdA : DepClosedA decls (axiomatized view cfg)) (hm : cfg.nat = .machine) :
+    (hdA : DepClosedA decls (valueUnread view cfg)) (hm : cfg.nat = .machine) :
     ∀ rv, findDecl decls ``Nat.rec = some (.recInfo rv) → rv.all = [``Nat] ∧
       ∃ ivs cvs, (evalEnvOf view cfg decls).recBlock? rv = some (ivs, cvs) ∧
         recStaysConstant cfg.nat rv ivs cvs = true := by
@@ -130,7 +130,7 @@ structure NRPremisesJ {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
   hNv : NatEnvM E B
   hO : CasesNatOracleM decls Q
   hirr : cfg.remove_irrel_constr_args = false
-  hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg
+  hint : cfg.intCtors = true
   hdum0 : findConst decls `_inhabitedExprDummy = none
   hdd : EraseProof.Machine.Iface7.DecOpIn decls → DecDeclM (evalEnvOf view cfg decls)
   hq : Q e
@@ -142,7 +142,7 @@ structure NRPremisesJ {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
     st.constants[c]? = none →
     (visitMutual (m := PureM) i c).runPure st tc ⟨decls, view⟩ ps = .ok (((), st'), ps') →
     KnI (evalEnvOf view cfg decls) st'
-  hdeps : EraseProof.Machine.DepClosedA decls (axiomatized view cfg)
+  hdeps : EraseProof.Machine.DepClosedA decls (valueUnread view cfg)
   hphase : ∀ ci ∈ decls, PhaseIDecl view cfg decls ci
 
 /-- **`TravMRStatementFN` from `NRPremisesJ`** (`travMRStatementFN_of_premisesI` with `hNR` from

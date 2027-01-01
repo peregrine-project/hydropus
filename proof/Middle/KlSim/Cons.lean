@@ -321,7 +321,7 @@ theorem eraseOpenNat_root {a : AdeqProg} {lenvE : GlobalDeclarations} {tb : LBTe
     rw [he] at hev ⊢
     exact hev
   rw [LcnfProof.KlSim.fsub_noFV (LcnfProof.KlSim.noFV_sound hnf) θ']
-  exact (erasedAdequacyE_fragE.{0} a hF H.henv H.hwf H.hview H.hpre H.he H.hB H.hty lenvE tb inl
+  exact (erasedAdequacyE_fragE.{0} a hF H.henv H.hwf H.hview (H.hpre.toB H.henv) H.he H.hB H.hty lenvE tb inl
     hrun v n hev' (isNatVal_of_natOfE hn)).1
 
 /-! ## The `ECode` routes as corollaries -/

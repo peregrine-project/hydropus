@@ -26,7 +26,7 @@ theorem erasePure_stateOK {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds 
     {P decls : List ConstantInfo} {lps : List Name} {e : Expr} {view : EnvView}
     {cfg : ErasureConfig} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
+    (hpre : PreDefsB E B view cfg P) {t : Metalean.Expr ζ lps.length 0}
     (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hcol : collectDeps view cfg e = .ok decls) (hrun : erasePure view cfg decls e = .ok (p, inl)) :
     ∃ st tb, p = .untyped st.gdecls (some tb) ∧
@@ -44,20 +44,9 @@ theorem erasePure_stateOK {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds 
   cases hret
   have hctx : CtxOK E B lps (.nil : Metalean.Ctx ζ lps.length 0 0) [] cfg { «config» := cfg } {} :=
     ⟨.nil, fun _ h => (nomatch h), fun _ => rfl, fun _ _ => rfl, fun _ _ h => (nomatch h), rfl⟩
-  have hsc : ScopeOK view cfg decls (fun d => (findDecl decls d).isSome) := fun c hc => by
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.1 hc
-    refine ⟨ci, hci, fun v hv hthm hcs d hd => ?_⟩
-    rw [TravFrame.declView_value] at hv
-    rcases hq : preDef? view cfg ci with _ | q
-    · rw [hq] at hv
-      exact ConstsIn.nameOccurs (hG.value_consts hci hv hthm hcs).1 hd
-    · rw [hq] at hv
-      cases hv
-      have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone := by
-        simp [EvalEnv.casesOn?, (findDecl_eq_some hci).2, hcs]
-      exact ConstsIn.nameOccurs (hG.preRead ci (findDecl_eq_some hci).1 _ hq hcsn).1 hd
+  have hsc := hG.declScope.scopeOK fun _ h => h.2
   obtain ⟨her, -, hgr⟩ := (stepIH_of_stepsB h hG travFuel).expr travFuel (Nat.le_refl _) e hctx
-    hsc (fun d _ hd => ⟨fun _ => ConstsIn.nameOccurs hcE hd.nameOccurs, fun h => (nomatch h)⟩)
+    hsc (fun d _ hd => ⟨fun _ => ⟨ConstsIn.nameOccurs hcE hd.nameOccurs, (collectDeps_r6 hcol).1 d hd.nameOccurs⟩, fun h => (nomatch h)⟩)
     (collectDeps_machineFree henv hview hpre he hcol).1
     (collectDeps_natPlain henv hview hpre he hcol).1 hrfE StateOK.empty he hty hvis
   exact ⟨_, _, rfl, her, hgr.inv⟩
@@ -69,13 +58,12 @@ theorem wfix0_of_erasesDecl {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Bind
   unfold ErasesDecl at h
   split at h
   · rw [h] at hb; cases hb
-  · rcases h with ⟨-, h⟩ | ⟨-, -, b', h1, h2⟩ | ⟨-, pre, x, b', t, -, h1, -, -, -, h2, -, -⟩
+  · rcases h with ⟨-, h⟩ | ⟨-, -, b', h1, h2⟩ | ⟨-, pre, ms, i, m, -, h1, -, -, -, h2, -⟩
     · rw [h] at hb; cases hb
     · rw [h1] at hb; cases hb
       exact G0.Erases.wfix0 h2
     · rw [h1] at hb; cases hb
-      simp only [G0.wfix, G0.wfixD, beq_self_eq_true, Bool.true_or, Bool.true_and, Bool.and_true]
-      exact G0.wfix_toBvar _ 0 _ (G0.Erases.wfix0 h2)
+      exact G0.wfix_fixDefs (fun m' hm' => G0.Erases.wfix0 (h2 m' hm')) _
 
 theorem lookupInd_ne_of_lookupConst {lenv : GlobalDeclarations} {kn : Kername} {cb : ConstantBody}
     {j : Nat} (h : lookupConst lenv kn = some cb) : lookupInd lenv ⟨kn, j⟩ = none := by

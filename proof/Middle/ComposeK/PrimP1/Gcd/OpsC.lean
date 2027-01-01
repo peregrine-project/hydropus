@@ -1,3 +1,4 @@
+import EraseProof.MachineEnv.AddBeq
 import Middle.ComposeK.Iface18.EnvGcd.Gen4
 
 /-! # The environment of `gcdMain`: `Nat.beq`

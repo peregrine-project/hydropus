@@ -136,7 +136,7 @@ theorem lokR : LOK (List.nil : List (GBlk ρR)) where
   pw := List.Pairwise.nil
   neB := fun _ h => nomatch h
 
-theorem bEnvR : NaturalModel.Struct3.SK.GP.BEnv ρR := ⟨rfl, rfl⟩
+theorem bEnvR : NaturalModel.Struct3.SK.GP.BEnv ρR := ⟨rfl, rfl, rfl⟩
 
 def A1R : Allow ζ1 := ⟨fun _ => True, fun _ => True, fun _ => True, fun _ => True⟩
 def AR : Allow ζR := ⟨fun _ => True, fun _ => True, fun _ => True, fun _ => True⟩
@@ -229,7 +229,7 @@ def lenvNV1 : GlobalDeclarations :=
 
 theorem p0_eq : EraseProof.Test.NV1.p0 = .untyped lenvNV1 (some tbN) := rfl
 
-def ρNV1 : RParams := { ρR with lenv := lenvNV1 }
+def ρNV1 : RParams := { ρR with lenv := lenvNV1, sys := .lb _ _ }
 
 theorem hlenvNV1 : Anon.mapLenvA ρNV1.lenv = Anon.mapLenvA (ParBox.mapLenv (fun _ => 0) ρR.lenv) := by
   rfl

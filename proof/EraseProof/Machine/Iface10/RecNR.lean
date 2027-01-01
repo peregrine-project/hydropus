@@ -120,33 +120,9 @@ theorem fieldsErasable_of_phaseA {ax : ConstantInfo → Bool}
     (henv : ProgEnv P ζ E B) (hsub : SubEnv decls P) (hdc : DepClosedA decls ax) {iv : InductiveVal}
     (hivd : findDecl decls iv.name = some (.inductInfo iv))
     (hph : PhaseIDecl view cfg decls (.inductInfo iv)) (h1 : iv.ctors.length = 1)
-    (hFE : SortZeroOrPos iv → FieldsErasable E B iv.name) : FieldsErasable E B iv.name := by
-  by_cases hel : Eliminated decls iv
-  · exact hFE (sortZeroOrPos_of_phase hph hel)
-  obtain ⟨cn, hcs⟩ : ∃ cn, iv.ctors = [cn] := by
-    match h : iv.ctors, h1 with
-    | [cn], _ => exact ⟨cn, rfl⟩
-  have hivP : findDecl P iv.name = some (.inductInfo iv) := hsub _ (findDecl_eq_some hivd).1
-  intro ι η s hB ℓ n Γ c ls ps fds recFds _ _ _
-  obtain ⟨cv, hcn, hcv, hnf, -⟩ := SimInd.ind_ctor henv hB hivP c
-  rw [hcs] at hcn
-  have hc0 : c.val = 0 := by
-    rcases hk : c.val with _ | k
-    · rfl
-    · rw [hk] at hcn; simp at hcn
-  rw [hc0] at hcn
-  simp only [List.getElem?_cons_zero, Option.some.injEq] at hcn
-  subst hcn
-  obtain ⟨ci₀, hci₀⟩ := Option.isSome_iff_exists.1
-    ((hdc _ (findDecl_eq_some hivd).1).2.2.1 _ rfl _ (by rw [hcs]; exact List.mem_singleton_self _))
-  have hcP := hsub _ (findDecl_eq_some hci₀).1
-  rw [(findDecl_eq_some hci₀).2, hcv] at hcP
-  cases hcP
-  have hz : cv.numFields = 0 := by
-    by_contra hpos
-    exact hel (.inr ⟨cv.name, cv, hcs, hci₀, Nat.pos_of_ne_zero hpos⟩)
-  rw [hz] at hnf
-  exact ⟨fun f => (Fin.cast (by omega) f).elim0, fun f => (Fin.cast (by omega) f).elim0⟩
+    (hFE : SortZeroOrPos iv → FieldsErasable E B iv.name) : FieldsErasable E B iv.name :=
+  fieldsErasable_of_ctors henv hsub (findDecl_eq_some hivd).1
+    (fun cn hcn => (hdc _ (findDecl_eq_some hivd).1).2.2.1 _ rfl cn hcn) hph h1 hFE
 
 /-- The arguments of a typed recursor spine in the simple shape are translated and typed (the
 core's `rec_args_typed` over `CoreEnvM`). Counterpart: none. -/

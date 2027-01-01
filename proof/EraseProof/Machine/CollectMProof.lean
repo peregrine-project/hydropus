@@ -9,7 +9,8 @@ three hypotheses on the program (`CollectMHyp`): it
 declares the roots that the test adds (`natMachineDeps`), none of its `@[extern]` leaves is named
 `T.casesOn`, and the type of its `Nat.add` mentions `Nat`. The proof reads the run of
 `closureM` (`closureM_ok`): the closure runs at `nat := .peano`, and `preDef?` and `axiomatized` do
-not read `nat`; an `@[extern]` leaf is axiomatized, so its value is exempt (`DepClosedA`).
+not read `nat`; the value of an `@[extern]` leaf, which is axiomatized, and that of a definition with a compiled body are exempt
+(`DepClosedA` at `valueUnread`).
 `collectMSpec'_of` adds that `MachineSrc` holds of the resulting declarations.
 
 Counterpart: none (MetaRocq's erasure takes a closed environment).
@@ -53,22 +54,22 @@ variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
 /-- **The closure facts of `collectDepsMachine`.** -/
 theorem collectDepsMachine_spec {P decls : List ConstantInfo} {lps : List Name} {e : Lean.Expr}
     {t : Metalean.Expr ζ lps.length 0} {view : EnvView} {cfg : ErasureConfig}
-    (henv : ProgEnv P ζ E B) (hview : ViewAgrees view P) (hpre : PreDefsOK E B view cfg P)
+    (henv : ProgEnv P ζ E B) (hview : ViewAgrees view P) (hpre : PreDefsB E B view cfg P)
     (he : TrM E B lps .nil List.nil e t) (hH : CollectMHyp P view cfg)
     (hS : MachineSrc E B lps (evalEnvOf view cfg P))
     (h : collectDepsMachine view cfg e = .ok decls) :
-    SubEnv decls P ∧ DepClosedA decls (axiomatized view cfg) ∧
+    SubEnv decls P ∧ DepClosedA decls (valueUnread view cfg) ∧
     (∀ ci ∈ decls, ∀ pre, preDef? view cfg ci = some pre →
       (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
       axiomatized view cfg ci = false → ConstsIn (SibIn decls) pre) ∧
-    (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (axiomatized view cfg ci = false ∨ x = ci.type) →
+    (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (valueUnread view cfg ci = false ∨ x = ci.type) →
       ConstsIn (SibIn decls) x) ∧
     ConstsIn (SibIn decls) e ∧ KernameInj decls ∧ BlockNamesInj decls ∧ ArityTypes decls ∧
     (∀ n ∈ [``Nat.zero, ``Nat.succ, ``Bool, ``Bool.false, ``Bool.true], (findDecl decls n).isSome) := by
   obtain ⟨hroots, hnc, ⟨na, hnaP, hnan, hnaty⟩⟩ := hH
   obtain ⟨cs, cases, hcs, hcl, -, hcol, hbc⟩ := collectDepsMachine_ok h
   obtain ⟨hsubP, -, -, -, hcov, hscan⟩ := closureM_ok (cfg := { cfg with nat := .peano }) henv hview
-    (fun _ hci _ hp => PreDefsOK.namesIn henv hpre hci hp) hcl nofun
+    (hpre.names henv) hcl nofun
     (fun n hn => by
       rcases List.mem_append.1 hn with hn | hn
       · exact (TrM.namesIn henv he).exprConsts hcs n hn
@@ -88,18 +89,23 @@ theorem collectDepsMachine_spec {P decls : List ConstantInfo} {lps : List Name} 
     exact findDecl_isSome_iff.2 (hr.rec_sibs hyd (hck rv rfl) T' hT').mem
   -- the reads that the semantics makes
   have hread : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x →
-      (axiomatized view cfg ci = false ∨ x = ci.type ∨ ∃ T, ci.name = .str T "casesOn") →
+      (valueUnread view cfg ci = false ∨ x = ci.type ∨ ∃ T, ci.name = .str T "casesOn") →
       ∃ xs, exprConsts { cfg with nat := .peano } x = .ok xs ∧
         ∀ n ∈ xs, Covered view { cfg with nat := .peano } decls n := by
     intro ci hci x hx hl
     refine hr.read hci hx ?_
     rcases hl with hax | hty | ⟨T, hT⟩
-    · exact .inl (leaf_false_of_ax hax)
+    · obtain ⟨hax, hp⟩ := valueUnread_false hax
+      refine .inl ⟨leaf_false_of_ax hax, Bool.eq_false_iff.2 fun hc => ?_⟩
+      obtain ⟨d, rfl, hs, -, hn⟩ := compiledLeaf_iff.1 hc
+      rcases hp with hp | hp
+      · have hp' : preDef? view { cfg with nat := .peano } (.defnInfo d) = none := hp
+        rw [hp'] at hs; cases hs
+      · exact hn hp
     · exact .inr hty
-    · left
-      cases hlf : externLeaf view { cfg with nat := .peano } ci
-      · rfl
-      · exact absurd hT (hnc ci (hsubP ci hci) hlf T)
+    · refine .inl ⟨Bool.eq_false_iff.2 fun hlf => hnc ci (hsubP ci hci) hlf T hT, Bool.eq_false_iff.2 fun hc => ?_⟩
+      obtain ⟨d, rfl, -, hn, -⟩ := compiledLeaf_iff.1 hc
+      exact hn T hT
   -- the five names
   have hin : ∀ n ∈ [``Nat.zero, ``Nat.succ, ``Bool, ``Bool.false, ``Bool.true],
       (findDecl decls n).isSome := by
@@ -141,7 +147,7 @@ theorem collectDepsMachine_spec {P decls : List ConstantInfo} {lps : List Name} 
     KernameInj.of_findCollision hcol, BlockNamesInj.of_findBlockCollision hbc, ?_, hin⟩
   · obtain ⟨xs, hxs, hxc⟩ := hread ci hci x hx hl
     exact ConstsIn_mono (fun c hc => covIn c (hxc c hc)) (exprConsts_ok hxs).1
-  · rcases hr.scan ci hci with (⟨ns, ro, hcs', hns, -⟩ | ⟨R, rfl, -⟩) | ⟨hleaf, -⟩
+  · rcases hr.scan ci hci with (⟨ns, ro, hcs', hns, -⟩ | ⟨R, rfl, -⟩) | ⟨hleaf, -⟩ | ⟨-, ns, hns, hc⟩
     · rcases (closureStep_spec hcs').2.2.1 n hn with h | h
       · exact covIn n (hns n h)
       · rw [h, hr.fd hci]; rfl
@@ -154,10 +160,12 @@ theorem collectDepsMachine_spec {P decls : List ConstantInfo} {lps : List Name} 
         simp only [ConstantInfo.all, hall, List.mem_singleton] at hn
         rw [hn, show d.name = (ConstantInfo.defnInfo d).name from rfl, hr.fd hci]; rfl
       | _ => simp [externLeaf] at hleaf
+    · obtain ⟨-, ty, ps, -, rfl, -⟩ := compiledReads_ok hns
+      exact covIn n (hc n (List.mem_append_right _ hn))
   · subst hiv
     exact covIn n ((hr.ind_reads hci).1 n hn)
   · subst hcv
-    obtain ⟨ns, ro, hcs', hns, -⟩ := hr.scanned hci nofun rfl
+    obtain ⟨ns, ro, hcs', hns, -⟩ := hr.scanned hci nofun rfl rfl
     exact covIn _ (hns _ ((closureStep_spec hcs').2.2.2.2.2.2.1 cv rfl))
   · subst hR
     exact covIn n (hr.recr_all hci n hn)
@@ -168,7 +176,7 @@ theorem collectDepsMachine_spec {P decls : List ConstantInfo} {lps : List Name} 
   · exact ConstsIn_mono (fun c hc => covSib c (hcov c (List.mem_append_left _ hc)))
       (exprConsts_ok hcs).1
   · rintro iv ⟨ci, hci, rfl⟩
-    obtain ⟨ns, ro, hcs', -⟩ := hr.scanned hci nofun rfl
+    obtain ⟨ns, ro, hcs', -⟩ := hr.scanned hci nofun rfl rfl
     obtain ⟨-, -, b, hb⟩ := (declExclusion_ok (closureStep_spec hcs').1).2.2.2.2.1 iv rfl
     obtain ⟨n, u, hsh, -⟩ := sortDecided_ok hb
     rw [hsh]; rfl
@@ -177,15 +185,15 @@ theorem collectDepsMachine_spec {P decls : List ConstantInfo} {lps : List Name} 
 theorem collectMSpec'_of {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
     {P decls : List ConstantInfo} {lps : List Name} {e : Lean.Expr} {view : EnvView}
     {cfg : ErasureConfig} {t : Metalean.Expr ζ lps.length 0}
-    (henv : ProgEnv P ζ E B) (hview : ViewAgrees view P) (hpre : PreDefsOK E B view cfg P)
+    (henv : ProgEnv P ζ E B) (hview : ViewAgrees view P) (hpre : PreDefsB E B view cfg P)
     (he : TrM E B lps .nil List.nil e t) (hH : CollectMHyp P view cfg)
     (hS : MachineSrc E B lps (evalEnvOf view cfg P))
     (hcd : collectDepsMachine view cfg e = .ok decls) :
-    SubEnv decls P ∧ DepClosedA decls (axiomatized view cfg) ∧
+    SubEnv decls P ∧ DepClosedA decls (valueUnread view cfg) ∧
     (∀ ci ∈ decls, ∀ pre, preDef? view cfg ci = some pre →
       (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
       axiomatized view cfg ci = false → ConstsIn (SibIn decls) pre) ∧
-    (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (axiomatized view cfg ci = false ∨ x = ci.type) →
+    (∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (valueUnread view cfg ci = false ∨ x = ci.type) →
       ConstsIn (SibIn decls) x) ∧
     ConstsIn (SibIn decls) e ∧ KernameInj decls ∧ BlockNamesInj decls ∧ ArityTypes decls ∧
     MachineSrc E B lps (evalEnvOf view cfg decls) := by

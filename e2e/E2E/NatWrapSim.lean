@@ -1,4 +1,5 @@
 import E2E.NatWrap
+import E2E.WordArrAgree
 import LcnfProof.PassBN.Table
 
 /-!
@@ -242,17 +243,63 @@ open AsmNat in
 theorem uint_not_goodW : ∀ m ∈ uNatNames ++ uDecNames, m ∉ goodW := by decide
 
 open AsmNat in
+/-- The wrapper of an operation has as many arguments as the operation. -/
+theorem ar_name {op : NatOp} (hop : op ∈ natOps) : op.ar = war op.name := by
+  simp only [war, find?_name_of_nodup natOps_nodup hop, Option.map_some, Option.getD_some]
+
+open AsmNat in
+/-- A kernel of `natOps` is an entry of the emitter's table: the same name, arity and meaning. -/
+theorem kernel_entry : ∀ op ∈ natOpsK, ∃ e ∈ PureVeir.natCalls, e.name = op.name ∧ e.ar = op.ar ∧
+    ∀ xs, op.f xs = .nat (e.f xs) := by
+  intro op hop
+  simp only [natOpsK, List.mem_cons, List.not_mem_nil, or_false] at hop
+  rcases hop with rfl | rfl | rfl
+  · exact ⟨_, List.getElem_mem (l := PureVeir.natCalls) (n := 4) (by decide), rfl, rfl, fun _ => rfl⟩
+  · exact ⟨_, List.getElem_mem (l := PureVeir.natCalls) (n := 5) (by decide), rfl, rfl, fun _ => rfl⟩
+  · exact ⟨_, List.getElem_mem (l := PureVeir.natCalls) (n := 6) (by decide), rfl, rfl, fun xs =>
+      congrArg NatRes.nat (E2E.WordArrAgree.absorbL_eq xs)⟩
+
+/-- The linked primitives return numbers: none of them is in `boolOps`. -/
+theorem calls_not_bool : ∀ e ∈ PureVeir.natCalls, e.name ∉ boolOps := by
+  have h : PureVeir.natCalls.all (fun e => !boolOps.contains e.name) = true := by decide
+  intro e he hb
+  have := List.all_eq_true.mp h e he
+  simp [hb] at this
+
+/-- The builtin of an entry of the emitter's table, of any arity. -/
+theorem primsP_call {e : PureVeir.NatCall} (he : e ∈ PureVeir.natCalls) :
+    ∃ h', PureVeir.Proof.primsP e.name = some (e.ar, h') ∧
+      ∀ xs : List Nat, xs.length = e.ar → h' (xs.map .num) = some (.num (e.f xs)) := by
+  have hp : ∃ h', PureVeir.Impure.impurePrims false e.name = some (e.ar, h') := by
+    rw [PureVeir.Proof.impurePrims_call e he, PureVeir.Mono.monoNatPrims, PureVeir.natPrims_call e he]
+    exact ⟨_, rfl⟩
+  obtain ⟨h', hp⟩ := hp
+  refine ⟨h', ?_, fun xs hl => ?_⟩
+  · unfold PureVeir.Proof.primsP
+    rw [if_pos (List.contains_iff_mem.mpr (PureVeir.Proof.natCalls_specPrims he))]
+    exact hp
+  · have h := PureVeir.Proof.primRes_call_eq he hl
+    unfold PureVeir.Proof.primRes at h
+    rw [hp] at h
+    simpa [hl] using h
+
+open AsmNat in
 /-- On the operations of `good6`, `natPrimsB` and `primsP` agree on numbers. -/
 theorem prims_good {g : Name} (hg : g ∈ good6) {op : NatOp} (hop : op ∈ natOps) (hn : op.name = g)
     {xs : List Nat} (hl : xs.length = op.ar) : ∃ n h', op.f xs = .nat n ∧ op.ar = war g ∧
       PureVeir.Proof.primsP g = some (war g, h') ∧ h' (xs.map .num) = some (.num n) := by
   subst hn
-  rcases natOps_mem hop with hop | hop
-  swap
+  rw [← ar_name hop]
+  rcases natOps_mem hop with hop | hop | hop
+  rotate_left
   · exfalso
     rcases uintOps_shape hop with ⟨n, g', rfl, hn'⟩ | ⟨n, g', rfl, hn'⟩ | ⟨n, g', rfl, hn'⟩ <;>
       simp only [opU2_name, opU1_name, opUD_name] at hg <;>
       exact uint_not_goodW n (by simp [hn']) (List.mem_append_left _ hg)
+  · obtain ⟨e, he, hen, hea, hf⟩ := kernel_entry op hop
+    obtain ⟨h', hp, hh⟩ := primsP_call he
+    rw [← hen, ← hea]
+    exact ⟨_, h', hf xs, rfl, hp, hh xs (hl.trans hea.symm)⟩
   simp only [natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hop
   rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -365,12 +412,14 @@ theorem prims_bool {g : Name} (hg : g ∈ boolOps) {op : NatOp} (hop : op ∈ na
     (a b : Nat) : ∃ (c : Bool), ∃ h', (op.f [a, b] = .bool c ∨ op.f [a, b] = .dec c) ∧ op.ar = 2 ∧
       PureVeir.Proof.primsP g = some (2, h') ∧ h' [.num a, .num b] = some (.num (if c then 1 else 0)) := by
   subst hn
-  rcases natOps_mem hop with hop | hop
-  swap
+  rcases natOps_mem hop with hop | hop | hop
+  rotate_left
   · exfalso
     rcases uintOps_shape hop with ⟨n, g', rfl, hn'⟩ | ⟨n, g', rfl, hn'⟩ | ⟨n, g', rfl, hn'⟩ <;>
       simp only [opU2_name, opU1_name, opUD_name] at hg <;>
       exact uint_not_goodW n (by simp [hn']) (List.mem_append_right _ hg)
+  · obtain ⟨e, he, hen, -⟩ := kernel_entry op hop
+    exact absurd (hen ▸ hg) (calls_not_bool e he)
   simp only [natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hop
   rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -433,11 +482,6 @@ theorem prim3B' {g : Name} (hg : g ∈ boolOps) {ar : Nat} {h : List LV → Opti
 /-- The operations of `boolOps` have two arguments. -/
 theorem war_bool : ∀ g ∈ boolOps, war g = 2 := by decide
 
-theorem unOps_bool : ∀ g ∈ boolOps, unOps.contains g = false := by decide
-
-theorem wparams_bool (g : Name) (hg : g ∈ boolOps) : wparams g = [wx0, wx1] := by
-  simp only [wparams, unOps_bool g hg, Bool.false_eq_true, ↓reduceIte]
-
 /-- A call of a builtin of `goodW` in pass B's program, and the same call in pure-veir's program. -/
 theorem primW {g : Name} (hg : g ∈ goodW) {ar : Nat} {h : List LV → Option LV} {vs : List LV}
     {w : LV} (hp : LcnfProof.PassB.N.natPrimsB g = some (ar, h)) (hw : h vs = some w) :
@@ -453,20 +497,7 @@ theorem primW {g : Name} (hg : g ∈ goodW) {ar : Nat} {h : List LV → Option L
 open AsmNat in
 /-- An operation with a wrapper has as many arguments as its wrapper. -/
 theorem ar_goodW {g : Name} (hg : g ∈ goodW) {op : NatOp} (hop : op ∈ natOps) (hn : op.name = g) :
-    op.ar = war g := by
-  subst hn
-  rcases natOps_mem hop with hop | hop
-  swap
-  · exfalso
-    rcases uintOps_shape hop with ⟨n, g', rfl, hn'⟩ | ⟨n, g', rfl, hn'⟩ | ⟨n, g', rfl, hn'⟩ <;>
-      simp only [opU2_name, opU1_name, opUD_name] at hg <;>
-      exact uint_not_goodW n (by simp [hn']) (hg)
-  simp only [natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hop
-  rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals first
-    | exact absurd hg (by decide)
-    | rfl
+    op.ar = war g := hn ▸ ar_name hop
 
 section Prog
 
@@ -563,8 +594,52 @@ theorem QW_decl_wname (hw : wcheck ds = true) {g : Name} (hg : g ∈ goodW) :
 
 /-- The wrapper of `g` has `war g` parameters. -/
 theorem wrapper_params_size (g : Name) : (wrapper g).params.size = war g := by
-  unfold wrapper wparams war
-  split <;> rfl
+  simp [wrapper, wparams, LcnfProof.PassB.mkDecl]
+
+theorem wpar_inj : ∀ {i j : Nat}, wpar i = wpar j → i = j
+  | 0, 0, _ | 1, 1, _ => rfl
+  | i + 2, j + 2, h => by simpa [wpar] using h
+  | 0, 1, h | 1, 0, h | 0, _ + 2, h | _ + 2, 0, h | 1, _ + 2, h | _ + 2, 1, h => by
+    simp [wpar, wx0, wx1] at h
+
+theorem wparams_nodup (g : Name) : (wparams g).Nodup :=
+  List.nodup_range.map fun _ _ h => wpar_inj h
+
+theorem find?_bindParams_notMem {q : FVarId} : ∀ (ρ : PureVeir.Impure.IEnv) (qs : List FVarId) (vs : List PV),
+    q ∉ qs → (PureVeir.Impure.bindParams ρ qs vs).find? q = ρ.find? q
+  | _, [], _, _ => rfl
+  | ρ, q' :: qs, [], _ => by simp [PureVeir.Impure.bindParams]
+  | ρ, q' :: qs, v :: vs, hq => by
+    rw [List.mem_cons, not_or] at hq
+    rw [PureVeir.Impure.bindParams_cons, find?_bindParams_notMem _ qs vs hq.2]
+    have : (q' == q) = false := by simpa using Ne.symm hq.1
+    simp [PureVeir.Impure.IEnv.find?, this]
+
+/-- Distinct parameters, passed on as arguments, evaluate to the values they are bound to. -/
+theorem argVals_bindParams : ∀ (ρ : PureVeir.Impure.IEnv) (qs : List FVarId) (vs : List PV), qs.Nodup →
+    qs.length = vs.length →
+    (qs.map Arg.fvar).mapM (PureVeir.Impure.argVal (PureVeir.Impure.bindParams ρ qs vs)) = PureVeir.Res.ok vs
+  | _, [], [], _, _ => rfl
+  | _, [], _ :: _, _, h => by simp at h
+  | _, _ :: _, [], _, h => by simp at h
+  | ρ, q :: qs, v :: vs, hnd, hl => by
+    rw [List.nodup_cons] at hnd
+    have ih := argVals_bindParams ((q, v) :: ρ) qs vs hnd.2 (by simpa using hl)
+    rw [PureVeir.Impure.bindParams_cons, List.map_cons, List.mapM_cons]
+    have hq : PureVeir.Impure.argVal (PureVeir.Impure.bindParams ((q, v) :: ρ) qs vs) (.fvar q) = .ok v := by
+      simp only [PureVeir.Impure.argVal, find?_bindParams_notMem _ _ vs hnd.1]
+      simp [PureVeir.Impure.IEnv.find?, PureVeir.Res.ofOption]
+    rw [hq, ih]; rfl
+
+/-- The wrapper of `g` passes its parameters on, for every arity. -/
+theorem argVals_wparams (g : Name) {as : List PV} (hl : as.length = war g) :
+    PureVeir.Impure.argVals (PureVeir.Impure.bindParams [] (PureVeir.Impure.declParams (wrapper g)) as)
+      (LcnfProof.PassB.args (wparams g)) = .ok as := by
+  have hp : PureVeir.Impure.declParams (wrapper g) = wparams g := by
+    simp [PureVeir.Impure.declParams, wrapper, LcnfProof.PassB.mkDecl, LcnfProof.PassB.mkParam,
+      Function.comp_def]
+  rw [hp]
+  exact argVals_bindParams [] (wparams g) as (wparams_nodup g) (by simp [wparams, hl])
 
 /-- The arity of a name in pass B's program is the arity of its translation in pure-veir's. -/
 theorem arity_QW (hw : wcheck ds = true) {f : Name} {ar : Nat} (hb : bad f = false)
@@ -597,53 +672,33 @@ theorem call_wrapper (hw : wcheck ds = true) {g : Name} (hg : g ∈ good6) {as :
     (hl : as.length = war g) {k : Nat} {r : PV}
     (h : PureVeir.Impure.callDecl (QW ds) k g as = .ok r) :
     PureVeir.Impure.callDecl (QW ds) (k + 3) (wname g) as = .ok r := by
-  have h10 : (wx1 == wx0) = false := rfl
   have hnb : boolOps.contains g = false := not_boolOp g hg
-  cases hu : unOps.contains g with
-  | false =>
-    obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp (hl.trans (by simp only [war, hu]; rfl))
-    simp only [PureVeir.Impure.callDecl, QW_decl_wname hw (List.mem_append_left boolOps hg), wrapper,
-      wparams, hu, LcnfProof.PassB.mkDecl, hnb, Bool.false_eq_true, ↓reduceIte,
-      List.map_cons, List.map_nil, List.size_toArray, List.length_cons, List.length_nil,
-      beq_self_eq_true]
-    simp only [wrapBody, hu, Bool.false_eq_true, ↓reduceIte, PureVeir.Impure.evalCode,
-      PureVeir.Impure.evalLet, PureVeir.Impure.argVals, PureVeir.Impure.bindParams,
-      PureVeir.Impure.declParams]
-    simp [PureVeir.Impure.argVal, PureVeir.Impure.IEnv.find?, List.mapM_cons, h, h10,
-      PureVeir.Res.bind, bind, pure, PureVeir.Res.ofOption, LcnfProof.PassB.mkParam]
-  | true =>
-    obtain ⟨a, rfl⟩ := List.length_eq_one_iff.mp (hl.trans (by simp only [war, hu]; rfl))
-    simp only [PureVeir.Impure.callDecl, QW_decl_wname hw (List.mem_append_left boolOps hg), wrapper,
-      wparams, hu, LcnfProof.PassB.mkDecl, hnb, Bool.false_eq_true, ↓reduceIte,
-      List.map_cons, List.map_nil, List.size_toArray, List.length_cons, List.length_nil,
-      beq_self_eq_true]
-    simp only [wrapBody, hu, ↓reduceIte, PureVeir.Impure.evalCode,
-      PureVeir.Impure.evalLet, PureVeir.Impure.argVals, PureVeir.Impure.bindParams,
-      PureVeir.Impure.declParams]
-    simp [PureVeir.Impure.argVal, PureVeir.Impure.IEnv.find?, List.mapM_cons, h,
-      PureVeir.Res.bind, bind, pure, PureVeir.Res.ofOption, LcnfProof.PassB.mkParam]
+  simp only [PureVeir.Impure.callDecl, QW_decl_wname hw (List.mem_append_left boolOps hg)]
+  rw [show (wrapper g).value = .code (wrapBody g) by
+      simp only [wrapper, LcnfProof.PassB.mkDecl, hnb, Bool.false_eq_true, ↓reduceIte],
+    wrapper_params_size, hl]
+  simp only [beq_self_eq_true, ↓reduceIte, wrapBody, PureVeir.Impure.evalCode, PureVeir.Impure.evalLet,
+    argVals_wparams g hl]
+  simp [h, PureVeir.Impure.IEnv.find?, PureVeir.Res.bind, bind, PureVeir.Res.ofOption]
 
 /-- The wrapper of a `Bool` operation returns the builtin's scalar result as a number. -/
-theorem call_wrapperB (hw : wcheck ds = true) {g : Name} (hg : g ∈ boolOps) {a b : PV} {k : Nat}
-    {c : Bool}
-    (h : PureVeir.Impure.callDecl (QW ds) k g [a, b] = .ok (.num (if c then 1 else 0))) :
-    PureVeir.Impure.callDecl (QW ds) (k + 5) (wname g) [a, b] =
+theorem call_wrapperB (hw : wcheck ds = true) {g : Name} (hg : g ∈ boolOps) {as : List PV}
+    (hl : as.length = war g) {k : Nat} {c : Bool}
+    (h : PureVeir.Impure.callDecl (QW ds) k g as = .ok (.num (if c then 1 else 0))) :
+    PureVeir.Impure.callDecl (QW ds) (k + 5) (wname g) as =
       .ok (.num (if c then 1 else 0)) := by
   have h' := PureVeir.Impure.callDecl_mono _ h (by intro h; cases h) (show k ≤ k + 2 by omega)
-  have h10 : (wx1 == wx0) = false := rfl
   have h32 : (wx3 == wx2) = false := rfl
   have h42 : (wx4 == wx2) = false := rfl
   have hnb : boolOps.contains g = true := by simpa using hg
-  have hgW : g ∈ goodW := List.mem_append_right good6 hg
-  have hu : wparams g = [wx0, wx1] := wparams_bool g hg
-  simp only [PureVeir.Impure.callDecl, QW_decl_wname hw hgW, wrapper, hu,
-    LcnfProof.PassB.mkDecl, hnb, ↓reduceIte,
-    List.map_cons, List.map_nil, List.size_toArray, List.length_cons, List.length_nil,
-    beq_self_eq_true]
-  simp only [wrapBodyB, PureVeir.Impure.evalCode, PureVeir.Impure.evalLet, PureVeir.Impure.argVals,
-    PureVeir.Impure.bindParams, PureVeir.Impure.declParams]
+  simp only [PureVeir.Impure.callDecl, QW_decl_wname hw (List.mem_append_right good6 hg)]
+  rw [show (wrapper g).value = .code (wrapBodyB g) by
+      simp only [wrapper, LcnfProof.PassB.mkDecl, hnb, ↓reduceIte],
+    wrapper_params_size, hl]
+  simp only [beq_self_eq_true, ↓reduceIte, wrapBodyB, PureVeir.Impure.evalCode, PureVeir.Impure.evalLet,
+    argVals_wparams g hl]
   cases c <;>
-  simp [PureVeir.Impure.argVal, PureVeir.Impure.IEnv.find?, List.mapM_cons, h', h10, h32, h42,
+  simp [PureVeir.Impure.argVal, PureVeir.Impure.IEnv.find?, List.mapM_cons, h', h32, h42,
     PureVeir.Res.bind, bind, pure, PureVeir.Res.ofOption, LcnfProof.PassB.mkParam,
     PureVeir.Impure.tagOf, PureVeir.Impure.altForTag, boolAlt, boolAltInfo,
     PureVeir.Impure.argVals, Cases.discr, Cases.alts] <;>
@@ -1057,10 +1112,7 @@ theorem wrap_sim (hw : wcheck ds = true) : ∀ n,
             rcases List.mem_append.mp hgood with hg6 | hgB
             · exact ⟨gw, ⟨4, call_wrapper hw hg6 hlv e1⟩, 1, e1⟩
             · obtain ⟨_, c, _, _, _, rfl, _⟩ := prim3B' hgB hp' hg'
-              rw [war_bool f hgB] at hlv
-              obtain ⟨a, b, hab⟩ := List.length_eq_two.mp hlv
-              rw [hab] at e1 ⊢
-              exact ⟨gw, ⟨6, call_wrapperB hw hgB e1⟩, 1, e1⟩
+              exact ⟨gw, ⟨6, call_wrapperB hw hgB hlv e1⟩, 1, e1⟩
           · cases h
     · -- applyVal
       intro v vs w hv hvs h

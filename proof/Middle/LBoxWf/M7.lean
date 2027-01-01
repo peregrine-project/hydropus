@@ -68,7 +68,7 @@ theorem cidT_satU : ∀ t : LBTerm, satU t = true → satU (PG.cidT L t) = true
   | .letIn _ b c, h => by
     simp only [satU, PG.cidT, Bool.and_eq_true] at h ⊢; exact ⟨cidT_satU b h.1, cidT_satU c h.2⟩
   | .app f a, h => by
-    simp only [satU, PG.cidT, Bool.and_eq_true] at h ⊢; exact ⟨cidT_satHU f h.1, cidT_satU a h.2⟩
+    simp only [satU, PG.cidT, Bool.and_eq_true] at h ⊢; exact ⟨cidT_satSU f h.1, cidT_satU a h.2⟩
   | .construct _ _ as, h => by simp only [satU, PG.cidT] at h ⊢; exact cidL_satU as h
   | .case ip d bs, h => by
     simp only [satU, Bool.and_eq_true] at h
@@ -78,31 +78,19 @@ theorem cidT_satU : ∀ t : LBTerm, satU t = true → satU (PG.cidT L t) = true
     · simp only [satU, Bool.and_eq_true]; exact ⟨cidT_satU d h.1, cidB_satU bs h.2⟩
   | .proj _ d, h => by simp only [satU, PG.cidT] at h ⊢; exact cidT_satU d h
   | .fix ds _, h => by simp only [satU, PG.cidT] at h ⊢; exact cidD_satU ds h
-theorem cidT_satHU : ∀ t : LBTerm, satHU t = true → satHU (PG.cidT L t) = true
-  | .box, h | .bvar _, h | .fvar _, h | .prim _, h | .const _, h => h
-  | .lambda _ b, h => by simp only [satHU, PG.cidT] at h ⊢; exact cidT_satU b h
-  | .letIn _ b c, h => by
-    simp only [satHU, PG.cidT, Bool.and_eq_true] at h ⊢; exact ⟨cidT_satU b h.1, cidT_satU c h.2⟩
-  | .app f a, h => by
-    by_cases hc : ∃ c, f = .const c
-    · obtain ⟨c, hfc⟩ := hc
-      have h' : satHU (.app (.const c) a) = true := by rw [← hfc]; exact h
-      simp only [satHU, Bool.and_eq_true] at h'
-      have e : PG.cidT L (.app f a) = .app (.const c) (PG.cidT L a) := by
-        rw [hfc]; simp only [PG.cidT]
-      rw [e]
-      simp only [satHU, Bool.and_eq_true]
-      exact ⟨h'.1, cidT_satU a h'.2⟩
-    · have hf' : ∀ c, f ≠ .const c := fun c e => hc ⟨c, e⟩
-      rw [satHU_app_ne hf', Bool.and_eq_true] at h
-      simp only [PG.cidT]
-      exact satHU_app (cidT_satHU f h.1) (cidT_satU a h.2)
-  | .construct _ _ as, h => by simp only [satHU, PG.cidT] at h ⊢; exact cidL_satU as h
-  | .case ip d bs, h => by
+theorem cidT_satSU : ∀ (t : LBTerm) {k : Nat}, satSU k t = true → satSU k (PG.cidT L t) = true
+  | .box, _, h | .bvar _, _, h | .fvar _, _, h | .prim _, _, h | .const _, _, h => h
+  | .lambda _ b, _, h => by simp only [satSU, PG.cidT] at h ⊢; exact cidT_satU b h
+  | .letIn _ b c, _, h => by
+    simp only [satSU, PG.cidT, Bool.and_eq_true] at h ⊢; exact ⟨cidT_satU b h.1, cidT_satU c h.2⟩
+  | .app f a, _, h => by
+    simp only [satSU, PG.cidT, Bool.and_eq_true] at h ⊢; exact ⟨cidT_satSU f h.1, cidT_satU a h.2⟩
+  | .construct _ _ as, _, h => by simp only [satSU, PG.cidT] at h ⊢; exact cidL_satU as h
+  | .case ip d bs, _, h => by
     have := cidT_satU (.case ip d bs) h
-    exact satHU_of_satU _ this
-  | .proj _ d, h => by simp only [satHU, PG.cidT] at h ⊢; exact cidT_satU d h
-  | .fix ds _, h => by simp only [satHU, PG.cidT] at h ⊢; exact cidD_satU ds h
+    exact satSU_of_satU _ this
+  | .proj _ d, _, h => by simp only [satSU, PG.cidT] at h ⊢; exact cidT_satU d h
+  | .fix ds _, _, h => by simp only [satSU, PG.cidT] at h ⊢; exact cidD_satU ds h
 theorem cidL_satU : ∀ as : List LBTerm, satUL as = true → satUL (PG.cidL L as) = true
   | [], _ => rfl
   | a :: as, h => by

@@ -48,11 +48,58 @@ theorem ErasesDepsMR.ext {tb : LBTerm} (hx : LenvExt lenv lenv') (h : ErasesDeps
     exact .natRec (lookupConst_ext hx h1) h2 (ErasesInd.ext hx h3) (lookupConst_ext hx h4)
       (lookupConst_ext hx h5)
 
-/-- **The traversal's state invariant at `.machine` with the exception for `Nat.rec`**. The
-registration clause asks, of a registered constant other than `Nat.rec`, the erasure of its
-declaration (`ErasesDeclMR`), of a registered `Nat.rec` the relation `ErasesDepsMR` at the
-constant, and of every stored body `ErasesDepsMR`. Counterpart: none. -/
-structure StateOKMX (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv) (st : ErasureState) :
+/-- **The members of a block of definitions are registered together**: with a registered definition whose
+block does not have exactly one member, all members of the block are registered. The operations
+of `natAxNames` and `Nat.rec` are exempt: they are registered as axioms, outside `visitMutual`.
+Counterpart: none (a block is one declaration of MetaRocq's global environment). -/
+def BlockReg (σ : EvalEnv) (st : ErasureState) : Prop :=
+  ∀ c d, c ∉ natAxNames → c ≠ ``Nat.rec → (st.constants[c]?).isSome = true →
+    findDecl σ.decls c = some (.defnInfo d) → d.all.length ≠ 1 →
+    ∀ g ∈ d.all, (st.constants[g]?).isSome = true
+
+/-- A constant that can be registered alone: a definition with a one-member block, a declaration that is no definition, or a constant
+exempt from `BlockReg`. -/
+def RegAlone (σ : EvalEnv) (c : Name) : Prop :=
+  c ∈ natAxNames ∨ c = ``Nat.rec ∨ ∀ d, findDecl σ.decls c = some (.defnInfo d) → d.all.length = 1
+
+theorem RegAlone.of_eq {c : Name} {ci : ConstantInfo} (hc : findDecl σ.decls c = some ci)
+    (h : ci.all.length = 1) : RegAlone σ c :=
+  .inr (.inr fun d hd => by rw [hc] at hd; cases hd; exact h)
+
+/-- `BlockReg` reads only the registered constants. -/
+theorem BlockReg.congr {st st' : ErasureState} (h : BlockReg σ st) (hc : st'.constants = st.constants) :
+    BlockReg σ st' := by
+  unfold BlockReg
+  rw [hc]
+  exact h
+
+theorem BlockReg.empty : BlockReg σ {} := fun c d _ _ h => by simp at h
+
+theorem isSome_insert {m : Erasure.AssocMap Name Kername} {c g : Name} {kn : Kername}
+    (h : (m[g]?).isSome = true) : ((m.insert c kn)[g]?).isSome = true := by
+  rw [Erasure.AssocMap.getElem?_insert]
+  split
+  · rfl
+  · exact h
+
+theorem BlockReg.insert {st : ErasureState} (h : BlockReg σ st) {c : Name} (hc : RegAlone σ c) {kn : Kername}
+    {g : GlobalDeclarations} :
+    BlockReg σ { st with constants := st.constants.insert c kn, gdecls := g } := by
+  intro c' d h1 h2 hr hd hl g hg
+  change ((st.constants.insert c kn)[c']?).isSome = true at hr
+  refine isSome_insert ?_
+  by_cases hcc : c = c'
+  · subst hcc
+    rcases hc with hc | hc | hc
+    · exact absurd hc h1
+    · exact absurd hc h2
+    · exact absurd (hc d hd) hl
+  · rw [Erasure.AssocMap.getElem?_insert, show (c == c') = false from beq_eq_false_iff_ne.2 hcc] at hr
+    exact h c' d h1 h2 hr hd hl g hg
+
+/-- The state invariant `StateOKMX` without its clause on blocks: it holds while the members of a block are registered one after the
+other. -/
+structure StateOKMXOpen (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv) (st : ErasureState) :
     Prop where
   registered : ∀ c kn, st.constants[c]? = some kn → kn = toKername c ∧
     ∃ ci cb, findDecl σ.decls c = some ci ∧ KnNotBlock σ c ∧
@@ -69,6 +116,15 @@ structure StateOKMX (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv) (st : Er
   whole : ∀ (T : Name) (r : InductiveId × InductiveArgMasks), st.inductives[T]? = some r →
     ∀ iv, findDecl σ.decls T = some (.inductInfo iv) → ∀ n ∈ iv.all, ∃ r', st.inductives[n]? = some r'
   closed : LenvClosed st.gdecls
+
+/-- **The traversal's state invariant at `.machine` with the exception for `Nat.rec`**. The
+registration clause asks, of a registered constant other than `Nat.rec`, the erasure of its
+declaration (`ErasesDeclMR`), of a registered `Nat.rec` the relation `ErasesDepsMR` at the
+constant, and of every stored body `ErasesDepsMR`; the members of a block of definitions are registered
+together (`BlockReg`). Counterpart: none. -/
+structure StateOKMX (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv) (st : ErasureState) : Prop
+    extends StateOKMXOpen E B σ st where
+  blocks : BlockReg σ st
 
 /-- `StateOKMX` is `StateOKM` while `Nat.rec` is not registered. -/
 theorem StateOKMX.toM {st : ErasureState} (h : StateOKMX E B σ st)

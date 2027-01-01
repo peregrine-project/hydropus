@@ -72,7 +72,7 @@ theorem Rel.tself (hL : LamOK fb ρ) : ∀ {A : STy} {v : Lean.Expr} {w : LBTerm
 
 theorem Rel.final (hL : LamOK fb ρ) {A : STy} {v : Lean.Expr} {w : LBTerm}
     (h : Rel (fb := fb) ρ σ C A v w) : Final ρ w :=
-  ⟨h.tself hL, fun _ hw => Test.LBEval.deterministic hw (h.tself hL)⟩
+  ⟨h.tself hL, fun _ hw => NaturalModel.SetModel.Real.Ev.det hw (h.tself hL)⟩
 
 theorem Rel.self : ∀ {A : STy} {v : Lean.Expr} {w : LBTerm}, Rel (fb := fb) ρ σ C A v w →
     SrcEvalMA σ C v v
@@ -290,7 +290,7 @@ theorem connect (hL : LamOK fb ρ) (hE : EnvWF E) (hB : NatB B ηs) (henv : Prog
       .atom rfl⟩
     obtain ⟨r, r', hr, er, er'⟩ := ih (.cons _ hΔ) (hΓ.snoc hd) hb' hY (.cons ha hγ)
     refine ⟨r, r', hr, by rw [inst_instLd_one g3 ha.closed]; exact er, ?_⟩
-    refine LBEval.beta (.atom rfl) (ha.tself hL) ?_
+    refine NaturalModel.SetModel.Real.Ev.beta (.atom rfl) (ha.tself hL) ?_
     rw [csubst_substl1 ha.tclosed δ _ g5]
     exact er'
   | app hs hf ha ih1 ih2 =>
@@ -405,7 +405,7 @@ theorem connect_nat (hL : LamOK fb ρ) (hE : EnvWF E) (hB : NatB B ηs) (henv : 
   obtain rfl := ctyped_nat (lps := List.nil) hE hB henv hsub h ht hX
   obtain ⟨_, _, ⟨n, rfl, rfl⟩, h1, h2⟩ :=
     connect (C := C) hL hE hB henv hsub hR hBD hpf hEp hlev h .nil .nil ht hX .nil
-  exact ⟨n, h1, fun w => ⟨fun hw => Test.LBEval.deterministic hw h2, fun e => e ▸ h2⟩⟩
+  exact ⟨n, h1, fun w => ⟨fun hw => NaturalModel.SetModel.Real.Ev.det hw h2, fun e => e ▸ h2⟩⟩
 
 end
 

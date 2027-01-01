@@ -1,5 +1,6 @@
 import Middle.LBoxNat.PSEvalS
 import Middle.LBoxNat.PgStages
+import LcnfProof.PassBN.GuardedD
 
 /-!
 # The `PS` passes over the strict binary semantics
@@ -65,10 +66,6 @@ theorem psStageS {f : GlobalDeclarations × LBTerm → GlobalDeclarations × LBT
 
 /-! ## The realizer's results are values: a check -/
 
-/-- The `Nat` operations with a `Bool` or `Decidable` result. -/
-def boolDecNames : List Name :=
-  [``Nat.beq, ``Nat.ble, ``Nat.blt, ``Nat.decEq, ``Nat.decLt, ``Nat.decLe] ++ AsmNat.uDecNames
-
 /-- `Bool` and `Decidable` declared as the eraser declares them. -/
 def boolDecB (L : GlobalDeclarations) : Bool :=
   (lookupCtor L AsmNat.boolInd 0).isSome && (lookupCtor L AsmNat.boolInd 1).isSome &&
@@ -76,11 +73,11 @@ def boolDecB (L : GlobalDeclarations) : Bool :=
     | some (m, _, cd) => m.npars == 1 && cd.nargs == 2
     | none => false
 
-/-- The `Nat` operations with a `Bool` result. -/
-def boolNames : List Name := [``Nat.beq, ``Nat.ble, ``Nat.blt]
+/-- The operations with a `Bool` result, by the kind in the entry. -/
+def boolNames : List Name := (AsmNat.natOps.filter fun op => op.k.isBool).map (·.name)
 
-/-- The `Nat` operations with a `Decidable` result. -/
-def decNames : List Name := [``Nat.decEq, ``Nat.decLt, ``Nat.decLe] ++ AsmNat.uDecNames
+/-- The operations with a `Decidable` result, by the kind in the entry. -/
+def decNames : List Name := (AsmNat.natOps.filter fun op => op.k.isDec).map (·.name)
 
 /-- `Bool` declared as the eraser declares it. -/
 def boolB (L : GlobalDeclarations) : Bool :=
@@ -112,66 +109,21 @@ theorem rNatS_op {c : Kername} {ar : Nat} {g : List LBTerm → Option LBTerm}
   obtain ⟨op, hf, -, rfl⟩ := hc
   exact ⟨op, List.mem_of_find?_eq_some hf, by have h2 := List.find?_some hf; exact h2, rfl⟩
 
-/-- The `Nat` operations other than those of `boolDecNames` return numbers. -/
-theorem natOps_nat {op : AsmNat.NatOp} (hm : op ∈ AsmNat.natOps)
-    (hn : (boolDecNames.any fun n => decide (n = op.name)) = false) (xs : List Nat) :
-    ∃ n, op.f xs = .nat n := by
-  rcases AsmNat.natOps_mem hm with hm | hm
-  swap
-  · rcases AsmNat.uintOps_shape hm with ⟨n, g, rfl, -⟩ | ⟨n, g, rfl, -⟩ | ⟨n, g, rfl, hd⟩
-    · exact AsmNat.opU2_f n g xs
-    · exact AsmNat.opU1_f n g xs
-    · exfalso
-      have key : ∀ m ∈ AsmNat.uDecNames, (boolDecNames.any fun k => decide (k = m)) = true := by
-        decide
-      rw [AsmNat.opUD_name, key n hd] at hn
-      cases hn
-  simp only [AsmNat.natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hm
-  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    first
-    | (simp only [AsmNat.opAdd, AsmNat.opSub, AsmNat.opMul, AsmNat.opDiv, AsmNat.opMod,
-        AsmNat.opPow, AsmNat.opGcd, AsmNat.opLand, AsmNat.opLor, AsmNat.opXor, AsmNat.opShiftLeft,
-        AsmNat.opShiftRight, AsmNat.opPred, AsmNat.opSucc, AsmNat.opLog2, AsmNat.op2, AsmNat.op1]
-       split <;> exact ⟨_, rfl⟩)
-    | (simp [boolDecNames, AsmNat.opBeq, AsmNat.opBle, AsmNat.opBlt, AsmNat.opDecEq,
-        AsmNat.opDecLt, AsmNat.opDecLe, AsmNat.op2] at hn)
-
-/-- The result of a `Nat` operation is a number, or a `Bool` of an operation of `boolNames`, or a
-`Decidable` of an operation of `decNames`. -/
-theorem natOps_res {op : AsmNat.NatOp} (hm : op ∈ AsmNat.natOps) (xs : List Nat) :
+/-- The result of an operation, by the kind of its entry: a number, or a `Bool` of an operation of
+`boolNames`, or a `Decidable` of an operation of `decNames`. -/
+theorem natOps_res {op : AsmNat.NatOp} (hm : op ∈ AsmNat.natOps) {xs : List Nat} (hl : xs.length = op.ar) :
     (∃ n, op.f xs = .nat n) ∨ (op.name ∈ boolNames ∧ ∃ b, op.f xs = .bool b) ∨
       (op.name ∈ decNames ∧ ∃ b, op.f xs = .dec b) := by
-  rcases AsmNat.natOps_mem hm with hm | hm
-  swap
-  · rcases AsmNat.uintOps_shape hm with ⟨n, g, rfl, -⟩ | ⟨n, g, rfl, -⟩ | ⟨n, g, rfl, hn⟩
-    · exact .inl (AsmNat.opU2_f n g xs)
-    · exact .inl (AsmNat.opU1_f n g xs)
-    · match xs with
-      | [_, _] => exact .inr (.inr ⟨by
-          have key : ∀ m ∈ AsmNat.uDecNames, m ∈ decNames := by decide
-          exact key n hn, _, rfl⟩)
-      | [] => exact .inl ⟨0, rfl⟩
-      | [_] => exact .inl ⟨0, rfl⟩
-      | _ :: _ :: _ :: _ => exact .inl ⟨0, rfl⟩
-  simp only [AsmNat.natOpsN, List.mem_cons, List.not_mem_nil, or_false] at hm
-  rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [AsmNat.opAdd, AsmNat.opSub, AsmNat.opMul, AsmNat.opDiv, AsmNat.opMod,
-      AsmNat.opPow, AsmNat.opGcd, AsmNat.opLand, AsmNat.opLor, AsmNat.opXor, AsmNat.opShiftLeft,
-      AsmNat.opShiftRight, AsmNat.opPred, AsmNat.opSucc, AsmNat.opLog2, AsmNat.opBeq, AsmNat.opBle,
-      AsmNat.opBlt, AsmNat.opDecEq, AsmNat.opDecLt, AsmNat.opDecLe, AsmNat.op2, AsmNat.op1] <;>
-    split <;> simp [boolNames, decNames]
+  rcases op.kind_cases hl with ⟨-, h⟩ | ⟨hk, h⟩ | ⟨hk, h⟩
+  · exact .inl h
+  · exact .inr (.inl ⟨List.mem_map_of_mem (List.mem_filter.mpr ⟨hm, by rw [hk]; rfl⟩), h⟩)
+  · exact .inr (.inr ⟨List.mem_map_of_mem (List.mem_filter.mpr ⟨hm, by rw [hk]; rfl⟩), h⟩)
 
 /-- **The check gives `RGoodS`.** -/
 theorem rgoodS_of_B {L : GlobalDeclarations} (h : rgoodB L = true) : RGoodS L := by
   intro c ar g vs r hl hc hg
   obtain ⟨op, hm, hname, rfl⟩ := rNatS_op hc
-  unfold LcnfProof.PassB.N.gS at hg
-  split at hg
-  swap; · cases hg
-  simp only [Option.map_eq_some_iff] at hg
-  obtain ⟨xs, -, rfl⟩ := hg
+  obtain ⟨xs, hxs, hlen, rfl⟩ := LcnfProof.LBEnv.G0.N.gS_inv hg
   simp only [rgoodB, Bool.and_eq_true, Bool.or_eq_true] at h
   obtain ⟨hB, hD⟩ := h
   have hax : ∀ ns, noAxB L ns = true → op.name ∉ ns := by
@@ -180,7 +132,7 @@ theorem rgoodS_of_B {L : GlobalDeclarations} (h : rgoodB L = true) : RGoodS L :=
     have := List.all_eq_true.mp hall op.name hn
     rw [hk, hl] at this
     simp at this
-  rcases natOps_res hm xs with ⟨n, hn⟩ | ⟨hnm, b, hb⟩ | ⟨hnm, b, hb⟩
+  rcases natOps_res hm ((LcnfProof.LBEnv.G0.N.mapM_decS_length hxs).trans hlen) with ⟨n, hn⟩ | ⟨hnm, b, hb⟩ | ⟨hnm, b, hb⟩
   · rw [hn]
     exact enc_self n
   · rw [hb]

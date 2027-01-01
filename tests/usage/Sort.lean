@@ -14,5 +14,5 @@ def nth : List Nat → Nat → Nat
 
 def third : Nat := nth (sort [30, 10, 40, 20]) 2
 
--- `List.getD` reaches a string literal, which the front `kernel` refuses and the front `compiler` compiles.
+-- `List.getD` reaches a string literal, the message of a panic; with `panicAsDefault := false` it is a string of the program.
 def thirdD : Nat := (sort [30, 10, 40, 20]).getD 2 0

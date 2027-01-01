@@ -265,7 +265,7 @@ theorem accept_progEnv_defsI {pins : List ConLeche.NatOpPinSet} {ζ₀ : Sigs} {
         have h1 : ConLeche.Name.ofLeanName v.name = (cvOf v).name := rfl
         rw [h1, hnone] at hci'
         cases hci'
-    have hP' := EraseProof.ProgEnv.defn hP hfind (List.Nodup.of_map _ hnd) (hH.safe v hv)
+    have hP' := EraseProof.ProgEnv.defn1 hP hfind (List.Nodup.of_map _ hnd) (hH.safe v hv)
       (hH.all v hv) htM heM
     have hEC' := envCorr_defn (L₀ := leanLv v.levelParams) (hint := convHintK v.hints) hEC hnone
       (leanLv_reads _) htX heX htt hee

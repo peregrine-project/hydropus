@@ -104,7 +104,7 @@ theorem natR_declare (hG : CoreEnvM E B P decls view cfg) (hinj : KernameInj dec
 /-- **`NatR` registers the constants of `NatIntX ∪ {Nat.rec}` that emit a declaration**, when the
 constants outside `natAxNames` have no such declaration (`hnx`). Counterpart: none. -/
 theorem natR_X
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       EmitsConst ci = false ∧ ∀ q, ci ≠ .quotInfo q) :
     ∀ st fv c, NatR st fv → NatIntX c ∨ c = ``Nat.rec →
@@ -114,14 +114,14 @@ theorem natR_X
   intro st fv c ⟨hI, _, _⟩ hc ⟨ci, hci, hem⟩
   have hreg : c ∈ natAxNames → st.constants[c]? ≠ none := fun h => by
     rw [hI c h]; exact Option.some_ne_none _
-  have hno : (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+  have hno : (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → False := fun h => by
     obtain ⟨he, hq⟩ := hnx c h ci hci
     rcases hem with hem | ⟨q, rfl, -⟩
     · rw [he] at hem; cases hem
     · exact hq q rfl
   rcases hc with h | h
-  · rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact hreg (by simp [natAxNames])
     · exact hreg (by simp [natAxNames])
     · exact hreg (by simp [natAxNames])
@@ -129,8 +129,7 @@ theorem natR_X
     · exact (hno (.inl rfl)).elim
     · exact (hno (.inr (.inl rfl))).elim
     · exact (hno (.inr (.inr (.inl rfl)))).elim
-    · exact (hno (.inr (.inr (.inr (.inl rfl))))).elim
-  · exact (hno (.inr (.inr (.inr (.inr h))))).elim
+  · exact (hno (.inr (.inr (.inr h)))).elim
 
 
 /-- **The open step's conclusion at `R := NatR`** (`erasePureD_travMR_of_partsN` with
@@ -140,7 +139,7 @@ the state predicate are proved, but for the constants of `NatIntX ∪ {Nat.rec}`
 `erases_erase` (`MR E/ErasureFunction.v:1228`). -/
 theorem erasePureD_travMR_natR (hG : CoreEnvM E B P decls view cfg)
     (hM : MutEnvMR E B P decls view cfg (fun _ => False) Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       EmitsConst ci = false ∧ ∀ q, ci ≠ .quotInfo q)
     (hQm : ∀ {d e}, Q (.mdata d e) → Q e)
@@ -178,7 +177,7 @@ theorem erasePureD_travMR_natR (hG : CoreEnvM E B P decls view cfg)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)

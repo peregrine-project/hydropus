@@ -108,6 +108,14 @@ def natHead? {ζ : Sigs} (B : Binds ζ) :
 def AdeqOK (s : FrontSrc) : Type :=
   {p : AdeqProg // p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.e = s.e ∧ AdeqHyp p}
 
+/-- An `AdeqProg` with the computational part `s` and its `AdeqHypB`: the program may have blocks of several functions. -/
+def AdeqOKB (s : FrontSrc) : Type :=
+  {p : AdeqProg // p.P = s.P ∧ p.view = s.view ∧ p.cfg = s.cfg ∧ p.e = s.e ∧ AdeqHypB p}
+
+/-- **No program is lost**: `AdeqOK` gives `AdeqOKB`, with the same program. -/
+@[reducible] def AdeqOK.toB {s : FrontSrc} (a : AdeqOK s) : AdeqOKB s :=
+  ⟨a.1, a.2.1, a.2.2.1, a.2.2.2.1, a.2.2.2.2.1, a.2.2.2.2.2.toB⟩
+
 /-- **The front's model at type `Nat`, generated and checked** (`frontGen` with the typing at
 `Nat`). -/
 def adeqGen (k tk : Nat) (s : FrontSrc) : Except String (AdeqOK s) :=
@@ -129,8 +137,8 @@ def adeqGen (k tk : Nat) (s : FrontSrc) : Except String (AdeqOK s) :=
             | .error _ => .error "main term: not typed at Nat"
             | .ok ⟨hty⟩ =>
               .ok ⟨⟨s.P, g.ζ, g.E, g.B, s.view, s.cfg, s.e, t, ηN⟩, rfl, rfl, rfl, rfl,
-                ⟨g.henv, g.hwf, viewAgrees_of_B hv, fun P₁ ci P₀ pre h hp => hpre P₁ ci P₀ pre h hp,
-                  ht, hB, hty⟩⟩
+                ⟨g.henv, g.hwf, viewAgrees_of_B hv,
+                  ⟨hpre.1, fun P₁ ci P₀ pre h hp => hpre.2 P₁ ci P₀ pre h hp⟩, ht, hB, hty⟩⟩
     else .error "view: names"
 
 /-! ## The route as one computation -/

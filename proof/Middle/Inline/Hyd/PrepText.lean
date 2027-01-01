@@ -1,3 +1,5 @@
+import Middle.ComposeK.Word.EnvAny
+import Middle.ComposeK.Word.Stage
 import Middle.Inline.Hyd.PrepCheck
 import Middle.Inline.Hyd.PrepOwn
 
@@ -168,11 +170,12 @@ theorem step_own {p : FrontProg} (hF : FrontHyp p) {tab : Table} (h : OwnTable t
 
 /-- The new program satisfies the premise of the main theorem, in an environment that agrees with the user's. -/
 theorem frontHyp_step {p : FrontProg} (hF : FrontHyp p) {F : DefinitionVal → Lean.Expr} {e' : Lean.Expr} (hS : StepOK p F e')
-    {view' : EnvView} (hview : ViewAgrees view' (p.P.map (setVal F))) (hpre : PreDefsOK p.E p.B view' p.cfg p.P) :
+    {view' : EnvView} (hview : ViewAgrees view' (p.P.map (setVal F))) (hpre : PreDefsB p.E p.B view' p.cfg p.P)
+    (hc : SingleBlocks p.P ∨ CasesKept F view' p.cfg p.P) :
     ∃ (E' : Env p.ζ) (t' : Metalean.Expr p.ζ p.lps.length 0), FrontHyp (stepProg p F view' e' E' t') ∧ EnvRepl p.E E' ∧
       EnvRepl E' p.E ∧ ∀ T, Defeq p.E .nil p.t p.t T → Defeq E' .nil t' p.t T := by
   obtain ⟨⟨E', hP', hE', hR, hL⟩, t', T, ht', hq⟩ := hS
-  refine ⟨E', t', ⟨hP', hE', hview, preDefsOK_setVal F hR hpre, trM_envRepl hR ht', T, defeq_envRepl hR hq.right⟩, hR, hL, fun T' hT' => ?_⟩
+  refine ⟨E', t', ⟨hP', hE', hview, preDefsB_setVal F hR hc hpre, trM_envRepl hR ht', T, defeq_envRepl hR hq.right⟩, hR, hL, fun T' hT' => ?_⟩
   exact defeq_envRepl hR (Metalean.Defeq.retype hF.hwf .nil hq hT').symm
 
 /-- **The main term of `p` is the number `n` by definition**, in the typed environment of `p`. This does not ask for an evaluation: the
@@ -194,28 +197,16 @@ theorem eqNum_unique {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) {n m : N
   have h'' := Metalean.Defeq.retype hF.hwf .nil h' h.left
   exact Middle.Typed.natLitM_inj hF.hwf (Iface8.natLev_of_src hM.src (lps' := p.lps) ηN hN) (h''.symm.trans h)
 
-/-- **The text for a source after a step is correct for the number that the user's program is by definition.** The user's program need not
-evaluate. -/
-theorem step_value {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : OpTypes p.E p.B) {F : DefinitionVal → Lean.Expr}
-    {s : FrontSrc} (hS : StepOK p F s.e) (hP : s.P = p.P.map (setVal F)) (hcfg : s.cfg = Middle.FrontProg.Inst.cfgK)
-    (hpc : p.cfg = s.cfg) (hview : ViewAgrees s.view s.P) (hx : s.view.isExtern = p.view.isExtern)
-    (hpre : PreDefsOK p.E p.B s.view p.cfg p.P) (hK : keptB p.σ (evalEnvOf s.view p.cfg s.P) = true) :
-    ∃ (E' : Env p.ζ) (t' : Metalean.Expr p.ζ p.lps.length 0), FrontHyp (stepProg p F s.view s.e E' t') ∧
-      ∀ m, LeanMN.Eval (stepProg p F s.view s.e E' t') m → EqNum p m ∧
-        ∀ (r : Route) (ds : Array (Decl .impure)) (txt : String), r.frontText s = .ok (ds, txt) →
-          Middle.RouteRR.RcR.BudgetR (r.ds ds) → ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q m := by
-  obtain ⟨E', t', hF', hR, hL, hq⟩ := frontHyp_step hF hS (hP ▸ hview) hpre
-  obtain ⟨hc, hd⟩ := kept_of_B (hP ▸ hK)
-  have hsrc : MachineSrc E' p.B p.lps (evalEnvOf s.view p.cfg (p.P.map (setVal F))) := machineSrc_prep hR hL hx hc hd hM.src
-  have hM' : Checked (stepProg p F s.view s.e E' t') := ⟨hsrc, by
-    show Iface2.boolIndB (p.P.map (setVal F)) _ = true
-    rw [boolIndB_setVal]; exact hM.bool⟩
-  refine ⟨E', t', hF', fun m hm => ⟨?_, ?_⟩⟩
-  · obtain ⟨ηN, _, _, hN, -, -⟩ := id hM.src.natBinds
-    obtain ⟨T, hT⟩ := hF.hty
-    have h := hq T hT
-    exact ⟨ηN, hN, T, (defeq_envRepl hL h).symm.trans (defeq_envRepl hL (defeq_of_eval hF' hM' hN hm h.left))⟩
-  intro r ds txt ht hcost
+/-- **The λpure program that the command makes from `s` evaluates to `m`**, for every choice of the optional λ□ passes `o` and of the stage `st` before
+them (`Middle.Word.Stage`: `.id` for `compileK4E`, `unbStage` for a program with machine words), if `s` passes the two cheap checks. What follows for a text depends on the module: `PureVal.text` for the module of `Route.text`, `Middle/Inline/Big` for the one with
+its own number functions. -/
+def PureVal (s : FrontSrc) (m : Nat) : Prop :=
+  Middle.ComposeK.Iface9.frontEndB s = true → Middle.ComposeK.Iface15.frontChecksCB s = true →
+    ∀ (st : Middle.Word.Stage) (o : Middle.Red.BoxOpts) (ds : Array (Decl .impure)), Middle.Word.runKS st 3 s o = some ds →
+      PureN.Eval ds m ∧ wcheck ds = true
+
+theorem PureVal.text {s : FrontSrc} {m : Nat} (h : PureVal s m) (r : Route) (ds : Array (Decl .impure)) (txt : String)
+    (ht : r.frontText s = .ok (ds, txt)) : ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q m := by
   unfold Route.frontText at ht
   split at ht
   · rename_i hf
@@ -226,25 +217,67 @@ theorem step_value {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : OpT
         split at ht
         · rename_i txt' htxt
           cases ht
-          obtain ⟨ds', hrun', hcp⟩ := Middle.ComposeK.Iface15.compileK4E_of_run (n₀ := 3) (p := stepProg p F s.view s.e E' t') rfl hpc rfl
-            (by rw [hrun]; rfl)
-          rw [hrun] at hrun'
-          cases hrun'
-          have H := Middle.RouteRR.RcB.leanPure_at (p := stepProg p F s.view s.e E' t') hcfg hP.symm rfl hpc rfl hF' hsrc
-            (opTypes_envRepl hR hOp) hf hc 3 ds hcp m hm
-          exact Route.text_correct H.1 H.2.wcheck htxt hcost
+          obtain ⟨h1, h2⟩ := h hf hc .id r.box ds ((Middle.Word.runKS_id ..).trans hrun)
+          exact Route.text_correct h1 h2 htxt
         · cases ht
       · cases ht
     · cases ht
   · cases ht
 
+/-- `step_pure` at a given environment `E'` and main term `t'` of the new program, as `frontHyp_step` gives them. -/
+theorem step_pure_at {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : OpTypes p.E p.B) {F : DefinitionVal → Lean.Expr}
+    {s : FrontSrc} (hP : s.P = p.P.map (setVal F)) (hcfg : s.cfg = Middle.FrontProg.Inst.cfgK) (hpc : p.cfg = s.cfg)
+    {E' : Env p.ζ} {t' : Metalean.Expr p.ζ p.lps.length 0} (hF' : FrontHyp (stepProg p F s.view s.e E' t'))
+    (hM' : Checked (stepProg p F s.view s.e E' t')) (hR : EnvRepl p.E E') (hL : EnvRepl E' p.E)
+    (hq : ∀ T, Defeq p.E .nil p.t p.t T → Defeq E' .nil t' p.t T) :
+    ∀ m, LeanMN.Eval (stepProg p F s.view s.e E' t') m → EqNum p m ∧ PureVal s m := by
+  refine fun m hm => ⟨?_, ?_⟩
+  · obtain ⟨ηN, _, _, hN, -, -⟩ := id hM.src.natBinds
+    obtain ⟨T, hT⟩ := hF.hty
+    have h := hq T hT
+    exact ⟨ηN, hN, T, (defeq_envRepl hL h).symm.trans (defeq_envRepl hL (defeq_of_eval hF' hM' hN hm h.left))⟩
+  intro hf hc st o ds hrun
+  have hcp := Middle.Word.compileKS_of_run (p := stepProg p F s.view s.e E' t') rfl hpc rfl hrun
+  have H := Middle.Word.leanPureS_at st (p := stepProg p F s.view s.e E' t') hcfg hP.symm rfl hpc rfl hF' hM'.src
+    (opTypes_envRepl hR hOp) hf hc hcp hm
+  exact ⟨H.1, H.2.wcheck⟩
+
+/-- **The λpure program for a source after a step has the number that the user's program is by definition.** The user's program need not
+evaluate. -/
+theorem step_pure {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : OpTypes p.E p.B) {F : DefinitionVal → Lean.Expr}
+    {s : FrontSrc} (hS : StepOK p F s.e) (hP : s.P = p.P.map (setVal F)) (hcfg : s.cfg = Middle.FrontProg.Inst.cfgK)
+    (hpc : p.cfg = s.cfg) (hview : ViewAgrees s.view s.P) (hx : s.view.isExtern = p.view.isExtern)
+    (hpre : PreDefsB p.E p.B s.view p.cfg p.P) (hK : keptB p.σ (evalEnvOf s.view p.cfg s.P) = true) :
+    ∃ (E' : Env p.ζ) (t' : Metalean.Expr p.ζ p.lps.length 0), FrontHyp (stepProg p F s.view s.e E' t') ∧
+      ∀ m, LeanMN.Eval (stepProg p F s.view s.e E' t') m → EqNum p m ∧ PureVal s m := by
+  obtain ⟨hc, hd⟩ := kept_of_B (hP ▸ hK)
+  obtain ⟨E', t', hF', hR, hL, hq⟩ := frontHyp_step hF hS (hP ▸ hview) hpre (.inr hc)
+  have hsrc : MachineSrc E' p.B p.lps (evalEnvOf s.view p.cfg (p.P.map (setVal F))) := machineSrc_prep hR hL hx hc hd hM.src
+  have hM' : Checked (stepProg p F s.view s.e E' t') := ⟨hsrc, by
+    show Iface2.boolIndB (p.P.map (setVal F)) _ = true
+    rw [boolIndB_setVal]; exact hM.bool⟩
+  exact ⟨E', t', hF', step_pure_at hF hM hOp hP hcfg hpc hF' hM' hR hL hq⟩
+
+/-- **The text for a source after a step is correct for the number that the user's program is by definition.** The user's program need not
+evaluate. -/
+theorem step_value {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : OpTypes p.E p.B) {F : DefinitionVal → Lean.Expr}
+    {s : FrontSrc} (hS : StepOK p F s.e) (hP : s.P = p.P.map (setVal F)) (hcfg : s.cfg = Middle.FrontProg.Inst.cfgK)
+    (hpc : p.cfg = s.cfg) (hview : ViewAgrees s.view s.P) (hx : s.view.isExtern = p.view.isExtern)
+    (hpre : PreDefsB p.E p.B s.view p.cfg p.P) (hK : keptB p.σ (evalEnvOf s.view p.cfg s.P) = true) :
+    ∃ (E' : Env p.ζ) (t' : Metalean.Expr p.ζ p.lps.length 0), FrontHyp (stepProg p F s.view s.e E' t') ∧
+      ∀ m, LeanMN.Eval (stepProg p F s.view s.e E' t') m → EqNum p m ∧
+        ∀ (r : Route) (ds : Array (Decl .impure)) (txt : String), r.frontText s = .ok (ds, txt) →
+          ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q m := by
+  obtain ⟨E', t', hF', H⟩ := step_pure hF hM hOp hS hP hcfg hpc hview hx hpre hK
+  exact ⟨E', t', hF', fun m hm => ⟨(H m hm).1, (H m hm).2.text⟩⟩
+
 /-- **The text for a source after a step is correct for the user's value** (`lazy_text` with `StepOK` in place of `ValsConv` and `Conv`). -/
 theorem step_text {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : OpTypes p.E p.B) {F : DefinitionVal → Lean.Expr}
     {s : FrontSrc} (hS : StepOK p F s.e) (hP : s.P = p.P.map (setVal F)) (hcfg : s.cfg = Middle.FrontProg.Inst.cfgK)
     (hpc : p.cfg = s.cfg) (hview : ViewAgrees s.view s.P) (hx : s.view.isExtern = p.view.isExtern)
-    (hpre : PreDefsOK p.E p.B s.view p.cfg p.P) (hK : keptB p.σ (evalEnvOf s.view p.cfg s.P) = true)
+    (hpre : PreDefsB p.E p.B s.view p.cfg p.P) (hK : keptB p.σ (evalEnvOf s.view p.cfg s.P) = true)
     {r : Route} {ds : Array (Decl .impure)} {txt : String} (ht : r.frontText s = .ok (ds, txt))
-    (hcost : Middle.RouteRR.RcR.BudgetR (r.ds ds)) {n : Nat} (hn : LeanMN.Eval p n) :
+    {n : Nat} (hn : LeanMN.Eval p n) :
     ∃ (E' : Env p.ζ) (t' : Metalean.Expr p.ζ p.lps.length 0), FrontHyp (stepProg p F s.view s.e E' t') ∧
       ∀ m, LeanMN.Eval (stepProg p F s.view s.e E' t') m → m = n ∧
         ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q n := by
@@ -252,15 +285,16 @@ theorem step_text {p : FrontProg} (hF : FrontHyp p) (hM : Checked p) (hOp : OpTy
   refine ⟨E', t', hF', fun m hm => ?_⟩
   obtain ⟨he, hq⟩ := H m hm
   obtain rfl := eqNum_unique hF hM (eqNum_of_eval hF hM hn) he
-  exact ⟨rfl, hq r ds txt ht hcost⟩
+  exact ⟨rfl, hq r ds txt ht⟩
 
 /-! ## The check and the end theorem -/
 
-/-- What the check gives: the front of the user's program and the step. -/
+/-- What the check gives: the front of the user's program, the step, and the premise on the operations of `Nat` (`MachineSrc`), from any of the
+checks of `Middle.Word.machAny`. -/
 abbrev Prepared (u : FrontSrc) (new : Name → Option Lean.Expr) (e' : Lean.Expr) : Type _ :=
-  {r : FrontOK u // (StepOK r.1 (valOf new) e' ∧ PreDefsOK r.1.E r.1.B (prepView u.view new) r.1.cfg r.1.P ∧
+  {r : FrontOK u // (StepOK r.1 (valOf new) e' ∧ PreDefsB r.1.E r.1.B (prepView u.view new) r.1.cfg r.1.P ∧
       SlotsOK r.1.E r.1.B r.1.view (prepView u.view new) r.1.cfg r.1.P) ∧
-    (∃ k, k1EnvB k r = true) ∧ (∃ k, Iface2.opTypesR k r = true) ∧ Iface2.boolIndB u.P Middle.Typed.lenvS = true ∧
+    MachineSrc r.1.E r.1.B r.1.lps r.1.σ ∧ (∃ k, Iface2.opTypesR k r = true) ∧ Iface2.boolIndB u.P Middle.Typed.lenvS = true ∧
       keptB (evalEnvOf u.view u.cfg u.P) (evalEnvOf (prepView u.view new) u.cfg (prepSrc u new e').P) = true}
 
 /-- **The check of the preparation**, or what is rejected. `fs` are the fuels of the generator and `ks` the parameters of the checks of the
@@ -271,11 +305,11 @@ def prepD (fs ks : List Nat) (u : FrontSrc) (new : Name → Option Lean.Expr) (e
     match frontGenC fs u new (prepView u.view new) e' with
     | .error e => .error e
     | .ok ⟨r, hr⟩ =>
-      if h : ks.any (k1EnvB · r) = true then
+      if h : Middle.Word.machAny ks r = true then
         if ho : ks.any (Iface2.opTypesR · r) = true then
-          .ok ⟨r, hr, (List.any_eq_true.1 h).imp fun _ h => h.2, (List.any_eq_true.1 ho).imp fun _ h => h.2, hb, hk⟩
+          .ok ⟨r, hr, Middle.Word.machineSrc_of_any r h, (List.any_eq_true.1 ho).imp fun _ h => h.2, hb, hk⟩
         else .error "the types of Nat.beq and Nat.sub (opTypesR)"
-      else .error "the checks of the kernel operations (k1EnvB)"
+      else .error "the checks of the kernel operations (machAny)"
   else .error "the step changes a `casesOn` or a declaration of the comparisons (keptB)"
   else .error "the declaration of `Bool` (boolIndB)"
 
@@ -284,6 +318,38 @@ def prepCheckD (fs ks : List Nat) (u : FrontSrc) (new : Name → Option Lean.Exp
   match prepD fs ks u new e' with
   | .ok _ => true
   | .error _ => false
+
+/-- **The value at a result `r₀` of the check**: the user's program is that of `r₀`. -/
+theorem prep_pure_at {u : FrontSrc} {new : Name → Option Lean.Expr} {e' : Lean.Expr}
+    (hcfg : u.cfg = Middle.FrontProg.Inst.cfgK) (r₀ : Prepared u new e') :
+    ∃ p' : FrontProg,
+      (p'.P = (prepSrc u new e').P ∧ p'.view = (prepSrc u new e').view ∧ p'.cfg = u.cfg ∧ p'.e = e' ∧ FrontHyp p') ∧
+        SlotsOK r₀.1.1.E r₀.1.1.B r₀.1.1.view p'.view r₀.1.1.cfg r₀.1.1.P ∧ (∀ n, LeanMN.Eval r₀.1.1 n → EqNum r₀.1.1 n) ∧
+          ∀ m, LeanMN.Eval p' m → (EqNum r₀.1.1 m ∧ ∀ n, EqNum r₀.1.1 n → n = m) ∧ PureVal (prepSrc u new e') m := by
+  obtain ⟨r₀, ⟨hS, hpre, hslot⟩, hsrc, ⟨k', hk'⟩, hb, hK⟩ := r₀
+  have hOp := Iface2.opTypes_of_B hk'
+  obtain ⟨⟨P, ζ, E, B, view, cfg, lps, e, t⟩, hP, hv, hc, hl, he, hF⟩ := r₀
+  dsimp only at hP hv hc hl he
+  subst hP hv hc hl he
+  obtain ⟨E', t', hF', H⟩ := step_pure (s := prepSrc u new e') hF ⟨hsrc, hb⟩ hOp hS (prepSrc_P u new e') hcfg rfl
+    (by rw [prepSrc_P]; exact viewAgrees_prep hF.hview new) rfl hpre hK
+  exact ⟨_, ⟨(prepSrc_P u new e').symm, rfl, rfl, rfl, hF'⟩, hslot,
+    fun n hn => eqNum_of_eval hF ⟨hsrc, hb⟩ hn,
+    fun m hm => ⟨⟨(H m hm).1, fun n hn => eqNum_unique hF ⟨hsrc, hb⟩ (H m hm).1 hn⟩, (H m hm).2⟩⟩
+
+/-- **`prep_value` without the module**: the number `m` is the value of the λpure program (`PureVal`). -/
+theorem prep_pure_all {u : FrontSrc} {new : Name → Option Lean.Expr} {e' : Lean.Expr} {fs ks : List Nat}
+    (hcfg : u.cfg = Middle.FrontProg.Inst.cfgK) (h : prepCheckD fs ks u new e' = true) :
+    ∃ p p' : FrontProg, (p.P = u.P ∧ p.view = u.view ∧ p.cfg = u.cfg ∧ p.lps = List.nil ∧ p.e = u.e ∧ FrontHyp p) ∧
+      (p'.P = (prepSrc u new e').P ∧ p'.view = (prepSrc u new e').view ∧ p'.cfg = u.cfg ∧ p'.e = e' ∧ FrontHyp p') ∧
+        SlotsOK p.E p.B p.view p'.view p.cfg p.P ∧ (∀ n, LeanMN.Eval p n → EqNum p n) ∧
+          ∀ m, LeanMN.Eval p' m → (EqNum p m ∧ ∀ n, EqNum p n → n = m) ∧ PureVal (prepSrc u new e') m := by
+  unfold prepCheckD at h
+  split at h
+  · rename_i r₀ _
+    obtain ⟨p', hp'⟩ := prep_pure_at hcfg r₀
+    exact ⟨r₀.1.1, p', r₀.1.2, hp'⟩
+  · cases h
 
 /-- **`prep_value` for all texts together**: the user's program `p` and the prepared program `p'` are the same for every text that the command
 writes. -/
@@ -294,23 +360,9 @@ theorem prep_value_all {u : FrontSrc} {new : Name → Option Lean.Expr} {e' : Le
         SlotsOK p.E p.B p.view p'.view p.cfg p.P ∧ (∀ n, LeanMN.Eval p n → EqNum p n) ∧
           ∀ m, LeanMN.Eval p' m → (EqNum p m ∧ ∀ n, EqNum p n → n = m) ∧
             ∀ (r : Route) (ds : Array (Decl .impure)) (txt : String), r.frontText (prepSrc u new e') = .ok (ds, txt) →
-              Middle.RouteRR.RcR.BudgetR (r.ds ds) →
-                ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q m := by
-  unfold prepCheckD at h
-  split at h
-  · rename_i r₀ _
-    obtain ⟨r₀, ⟨hS, hpre, hslot⟩, ⟨k, hk⟩, ⟨k', hk'⟩, hb, hK⟩ := r₀
-    have hsrc := machineSrc_of_checks r₀ hk
-    have hOp := Iface2.opTypes_of_B hk'
-    obtain ⟨⟨P, ζ, E, B, view, cfg, lps, e, t⟩, hP, hv, hc, hl, he, hF⟩ := r₀
-    dsimp only at hP hv hc hl he
-    subst hP hv hc hl he
-    obtain ⟨E', t', hF', H⟩ := step_value (s := prepSrc u new e') hF ⟨hsrc, hb⟩ hOp hS (prepSrc_P u new e') hcfg rfl
-      (by rw [prepSrc_P]; exact viewAgrees_prep hF.hview new) rfl hpre hK
-    exact ⟨_, _, ⟨rfl, rfl, rfl, rfl, rfl, hF⟩, ⟨(prepSrc_P u new e').symm, rfl, rfl, rfl, hF'⟩, hslot,
-      fun n hn => eqNum_of_eval hF ⟨hsrc, hb⟩ hn,
-      fun m hm => ⟨⟨(H m hm).1, fun n hn => eqNum_unique hF ⟨hsrc, hb⟩ (H m hm).1 hn⟩, (H m hm).2⟩⟩
-  · cases h
+              ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q m := by
+  obtain ⟨p, p', hp, hp', hS, hE, H⟩ := prep_pure_all hcfg h
+  exact ⟨p, p', hp, hp', hS, hE, fun m hm => ⟨(H m hm).1, (H m hm).2.text⟩⟩
 
 /-- **The theorem for the preparation of the source, by definitional equality.** `u` is the source of the user's program, `new` the new values
 of its definitions and `e'` the new main term. If the check holds, `p` is the user's program: it has the declarations, the view and the main
@@ -321,31 +373,31 @@ for `m`.
 `SlotsOK`: the compiler reads the bodies of recursive functions from the slots `f._unsafe_rec`, which are no part of the typed environment. Each
 of them in the prepared program is equal by definition to the one in the user's program, where a recursive call is the function itself.
 
-Not computed: that the prepared program evaluates to a number, and `BudgetR`, the bound on the reference counts of the run. -/
+Not computed: that the prepared program evaluates to a number. -/
 theorem prep_value {u : FrontSrc} {new : Name → Option Lean.Expr} {e' : Lean.Expr} {fs ks : List Nat}
     (hcfg : u.cfg = Middle.FrontProg.Inst.cfgK) (h : prepCheckD fs ks u new e' = true) {r : Route} {ds : Array (Decl .impure)} {txt : String}
-    (ht : r.frontText (prepSrc u new e') = .ok (ds, txt)) (hcost : Middle.RouteRR.RcR.BudgetR (r.ds ds)) :
+    (ht : r.frontText (prepSrc u new e') = .ok (ds, txt)) :
     ∃ p p' : FrontProg, (p.P = u.P ∧ p.view = u.view ∧ p.cfg = u.cfg ∧ p.lps = List.nil ∧ p.e = u.e ∧ FrontHyp p) ∧
       (p'.P = (prepSrc u new e').P ∧ p'.view = (prepSrc u new e').view ∧ p'.cfg = u.cfg ∧ p'.e = e' ∧ FrontHyp p') ∧
         SlotsOK p.E p.B p.view p'.view p.cfg p.P ∧ (∀ n, LeanMN.Eval p n → EqNum p n) ∧
           ∀ m, LeanMN.Eval p' m → (EqNum p m ∧ ∀ n, EqNum p n → n = m) ∧
             ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q m := by
   obtain ⟨p, p', hp, hp', hS, hE, H⟩ := prep_value_all hcfg h
-  exact ⟨p, p', hp, hp', hS, hE, fun m hm => ⟨(H m hm).1, (H m hm).2 r ds txt ht hcost⟩⟩
+  exact ⟨p, p', hp, hp', hS, hE, fun m hm => ⟨(H m hm).1, (H m hm).2 r ds txt ht⟩⟩
 
 /-- **The theorem for the preparation of the source, by evaluation** (`prep_value` where the user's program has a value). If the check
 holds, `p` is the user's program. If `p` has the value `n` and the command writes the text `txt` for the prepared source, the prepared
 program evaluates to no other number than `n`, and if it evaluates to a number, `txt` is the text of a module that is correct for `n`.
 
-Not computed: the values of the two programs, and `BudgetR`, the bound on the reference counts of the run. -/
+Not computed: the values of the two programs. -/
 theorem prep_text {u : FrontSrc} {new : Name → Option Lean.Expr} {e' : Lean.Expr} {fs ks : List Nat}
     (hcfg : u.cfg = Middle.FrontProg.Inst.cfgK) (h : prepCheckD fs ks u new e' = true) {r : Route} {ds : Array (Decl .impure)} {txt : String}
-    (ht : r.frontText (prepSrc u new e') = .ok (ds, txt)) (hcost : Middle.RouteRR.RcR.BudgetR (r.ds ds)) :
+    (ht : r.frontText (prepSrc u new e') = .ok (ds, txt)) :
     ∃ p : FrontProg, p.P = u.P ∧ p.view = u.view ∧ p.cfg = u.cfg ∧ p.lps = List.nil ∧ p.e = u.e ∧ FrontHyp p ∧
       ∀ n, LeanMN.Eval p n →
         ∃ p' : FrontProg, p'.P = (prepSrc u new e').P ∧ p'.view = (prepSrc u new e').view ∧ p'.cfg = u.cfg ∧ p'.e = e' ∧ FrontHyp p' ∧
           ∀ m, LeanMN.Eval p' m → m = n ∧ ∃ q : Middle.RouteRR.RcM.VBuilt, txt = q.C.module.print ∧ r.Correct ds q n := by
-  obtain ⟨p, p', ⟨hP, hv, hc, hl, he, hF⟩, ⟨hP', hv', hc', he', hF'⟩, -, hE, H⟩ := prep_value hcfg h ht hcost
+  obtain ⟨p, p', ⟨hP, hv, hc, hl, he, hF⟩, ⟨hP', hv', hc', he', hF'⟩, -, hE, H⟩ := prep_value hcfg h ht
   refine ⟨p, hP, hv, hc, hl, he, hF, fun n hn => ⟨p', hP', hv', hc', he', hF', fun m hm => ?_⟩⟩
   obtain ⟨⟨_, hu⟩, hq⟩ := H m hm
   obtain rfl := hu n (hE n hn)

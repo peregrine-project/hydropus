@@ -1,3 +1,5 @@
+import EraseProof.MachineEnv.AddBeq
+import EraseProof.MachineEnv.Ops
 import Middle.ComposeK.Iface19.EnvCB.Gen5
 
 /-! # The environment of the benchmark `const_fold`: three operations

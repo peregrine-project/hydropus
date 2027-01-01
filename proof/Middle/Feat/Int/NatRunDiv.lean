@@ -106,7 +106,7 @@ theorem ofNat_ev (H : NatCtors L) {ofK instK : Kername} {oInd : InductiveId} {a1
 /-- **An operation through its instance chain**: `HAdd.hAdd □ □ □ (instHAdd □ instAddNat) a b`
 (or `HSub` alike) evaluates to `g n m` when `a`, `b` evaluate to the numerals `n`, `m` and the value
 `F` of the instance's constant computes `g` on numerals. -/
-theorem hop_ev (H : NatCtors L) {hK ihK opK instNK fK : Kername} {hInd aInd : InductiveId}
+theorem hop_ev (H : NatCtors L) {hK ihK opK instNK : Kername} {T : LBTerm} {hInd aInd : InductiveId}
     {b1 b2 b3 s1 c1 s2 i1 i2 na nb : BinderName}
     (hH : lookupConst L hK = some ⟨some (projFn (List.cons b1 (List.cons b2 (List.cons b3 List.nil))) s1
       ⟨hInd, 3, 0⟩)⟩)
@@ -115,9 +115,9 @@ theorem hop_ev (H : NatCtors L) {hK ihK opK instNK fK : Kername} {hInd aInd : In
         (.lambda na (.lambda nb (.app (.app (.app (.app (.const opK) .box) (.bvar 2)) (.bvar 1))
           (.bvar 0)))))))⟩)
     (hA : lookupConst L opK = some ⟨some (projFn (List.cons c1 List.nil) s2 ⟨aInd, 1, 0⟩)⟩)
-    (hN : lookupConst L instNK = some ⟨some (.app (.app (.construct aInd 0 List.nil) .box) (.const fK))⟩)
+    (hN : lookupConst L instNK = some ⟨some (.app (.app (.construct aInd 0 List.nil) .box) T)⟩)
     (hch : ctorIs L hInd 0 3 1 = true) (hca : ctorIs L aInd 0 1 1 = true)
-    {F : LBTerm} (hF : ev (.const fK) F) (hFc : closedn 0 F = true) {g : Nat → Nat → Nat}
+    {F : LBTerm} (hF : ev T F) (hFc : closedn 0 F = true) {g : Nat → Nat → Nat}
     (hg : ∀ Y n m, ev Y F → ev (.app (.app Y (numP n)) (numP m)) (numP (g n m)))
     {a b : LBTerm} {n m : Nat} (ha : ev a (numP n)) (hb : ev b (numP m)) :
     ev (.app (.app (.app (.app (.app (.app (.const hK) .box) .box) .box)
@@ -538,10 +538,14 @@ def SubDecl (L : GlobalDeclarations) (sk : Kername) : Prop :=
     lookupConst L pm = some ⟨some (match1B qm qa q1 q2 qn unit)⟩ ∧ closedn 0 z = true ∧
     LBEval defaultFlags L (.app (.lambda pu z) (.const unit)) (numP 0)
 
+/-- `λ a b. fK a b`. -/
+def etaT (p q : BinderName) (fK : Kername) : LBTerm := .lambda p (.lambda q (.app (.app (.const fK) (.bvar 1)) (.bvar 0)))
+
 /-- `L` declares the instance chain of a binary operation: `hK` (`HAdd.hAdd`), `ihK` (`instHAdd`),
-`instNK` (`instAddNat := Add.mk □ fK`) and the projection `opK` (`Add.add`). -/
+`instNK` (`instAddNat := Add.mk □ fK`, or `Add.mk □ (λ a b. fK a b)`) and the projection `opK` (`Add.add`). -/
 def ChainDecl (L : GlobalDeclarations) (hK ihK instNK fK : Kername) : Prop :=
-  ∃ (opK : Kername) (hInd aInd : InductiveId) (b1 b2 b3 s1 c1 s2 i1 i2 na nb : BinderName),
+  ∃ (opK : Kername) (hInd aInd : InductiveId) (b1 b2 b3 s1 c1 s2 i1 i2 na nb : BinderName) (T : LBTerm),
+    (T = .const fK ∨ ∃ p q, T = etaT p q fK) ∧
     lookupConst L hK = some ⟨some (projFn (List.cons b1 (List.cons b2 (List.cons b3 List.nil))) s1
       ⟨hInd, 3, 0⟩)⟩ ∧
     lookupConst L ihK = some ⟨some (.lambda i1 (.lambda i2
@@ -549,7 +553,7 @@ def ChainDecl (L : GlobalDeclarations) (hK ihK instNK fK : Kername) : Prop :=
         (.lambda na (.lambda nb (.app (.app (.app (.app (.const opK) .box) (.bvar 2)) (.bvar 1))
           (.bvar 0)))))))⟩ ∧
     lookupConst L opK = some ⟨some (projFn (List.cons c1 List.nil) s2 ⟨aInd, 1, 0⟩)⟩ ∧
-    lookupConst L instNK = some ⟨some (.app (.app (.construct aInd 0 List.nil) .box) (.const fK))⟩ ∧
+    lookupConst L instNK = some ⟨some (.app (.app (.construct aInd 0 List.nil) .box) T)⟩ ∧
     ctorIs L hInd 0 3 1 = true ∧ ctorIs L aInd 0 1 1 = true
 
 /-- `L` declares the literals: `ofK` (`OfNat.ofNat`) and `instK` (`instOfNatNat`). -/
@@ -594,10 +598,14 @@ theorem ChainDecl.run (H : NatCtors L) {hK ihK instNK fK : Kername} (h : ChainDe
     ∀ a b n m, ev a (numP n) → ev b (numP m) →
       ev (.app (.app (.app (.app (.app (.app (.const hK) .box) .box) .box)
         (.app (.app (.const ihK) .box) (.const instNK))) a) b) (numP (g n m)) := by
-  obtain ⟨opK, hInd, aInd, b1, b2, b3, s1, c1, s2, i1, i2, na, nb, hH, hIH, hA, hN, hch, hca⟩ := h
+  obtain ⟨opK, hInd, aInd, b1, b2, b3, s1, c1, s2, i1, i2, na, nb, T, hT, hH, hIH, hA, hN, hch, hca⟩ := h
   obtain ⟨F, hF, hFc, hg⟩ := hF
   intro a b n m ha hb
-  exact hop_ev H hH hIH hA hN hch hca hF hFc hg ha hb
+  rcases hT with rfl | ⟨p, q, rfl⟩
+  · exact hop_ev H hH hIH hA hN hch hca hF hFc hg ha hb
+  · refine hop_ev H hH hIH hA hN hch hca (F := etaT p q fK) (.atom rfl) rfl (fun Y n m hY => ?_) ha hb
+    refine .beta (.beta hY (numP_ev H n) (.atom rfl)) (numP_ev H m) ?_
+    simpa [csubst, csubst_numP] using hg _ n m hF
 
 theorem LitDecl.run (H : NatCtors L) {ofK instK : Kername} (h : LitDecl L ofK instK) (n : Nat) :
     ev (.app (.app (.app (.const ofK) .box) (numP n)) (.app (.const instK) (numP n))) (numP n) := by

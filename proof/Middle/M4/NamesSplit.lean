@@ -85,7 +85,7 @@ theorem wfPure_iff_D (ds : Array (Decl .impure)) :
 /-- The symbols of the builtins of `specPrims` (`mangle (nameStr g)`), printed by `repr`. -/
 def specSyms : List String :=
   ["Nat.decEq", "Nat.beq", "Nat.decLt", "Nat.blt", "Nat.decLe", "Nat.ble", "Nat.add", "Nat.sub", "Nat.mul", "Nat.div",
-   "Nat.mod", "Nat.shiftRight", "Nat.pow", "Nat.shiftLeft", "Nat.gcd", "Nat.log2", "Nat.land", "Nat.lor", "Nat.xor", "UInt8.add", "UInt8.sub", "UInt8.mul", "UInt8.xor",
+   "Nat.mod", "Nat.shiftRight", "Nat.land", "Nat.lor", "Nat.xor", "UInt8.add", "UInt8.sub", "UInt8.mul", "UInt8.xor",
    "UInt8.div", "UInt8.ofNat", "UInt8.toNat", "UInt16.add", "UInt16.ofNat", "UInt16.toNat", "UInt32.add", "UInt32.ofNat",
    "UInt32.toNat", "UInt32.decLt", "UInt64.add", "UInt64.mul", "UInt64.mod", "UInt64.shiftLeft", "UInt64.decEq",
    "UInt64.ofNat", "UInt64.toNat", "getObjTagNat", "USize.mul", "USize.sub", "USize.ofNat", "USize.toNat", "UInt64.sub",
@@ -97,7 +97,9 @@ def specSyms : List String :=
    "UInt16.land", "UInt16.lor", "UInt16.shiftLeft", "UInt16.shiftRight", "UInt16.complement", "UInt16.neg",
    "UInt16.decEq", "UInt16.decLt", "UInt16.decLe", "UInt32.sub", "UInt32.mul", "UInt32.div", "UInt32.xor", "UInt32.mod",
    "UInt32.land", "UInt32.lor", "UInt32.shiftLeft", "UInt32.shiftRight", "UInt32.complement", "UInt32.neg",
-   "UInt32.decEq", "UInt32.decLe"]
+   "UInt32.decEq", "UInt32.decLe",
+   "Nat.pow", "Nat.shiftLeft", "Nat.gcd", "Nat.log2", "Prim.subShift", "Prim.subMulAddShift",
+   "Prim.sha256Absorb"]
 
 /-- **`specSyms` is the list of the builtins' symbols** (one kernel run). -/
 theorem specSyms_eq : specPrims.map (fun g => mangle (nameStr g)) = specSyms := by decide +kernel

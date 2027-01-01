@@ -1,10 +1,12 @@
 import Middle.Inline.Hyd.FlowC
 
 /-!
-# The check that the sizes agree, with contexts: the proof
+# The table of the flow analysis with contexts: the proof
+
+**The gate does not use this**: it needs no analysis of the sizes. The table tells the kind of the result (`Hydropus/Result.lean`).
 
 **`sizes_of_flowC`**: if `flowCB pk m` holds, for any choice `pk` of the contexts and any table `m`, then every result of
-the evaluator is a result of the evaluator with sizes. This is `sizes_of_flow` of pure-veir (`RcRlink/Flow.lean`) with a
+the evaluator is a result of the evaluator with a budget, and its value is in the table (`flowN`). This is `sizes_of_flow` of pure-veir (`RcRlink/Flow.lean`) with a
 context for each function. The proof follows the one there. The new part is the demand `Tc.fn q`: the body of a function
 is checked only in the contexts in which the table says that it is called (`RCH`).
 -/
@@ -12,7 +14,7 @@ is checked only in the contexts in which the table says that it is called (`RCH`
 namespace Middle.Inline.Hyd.FlowC
 
 open Lean Lean.Compiler.LCNF PureVeir PureVeir.Impure PureVeir.Compiler PureVeir.Proof PureVeir.Proof.RcMain
-open PureVeir.Proof.RcRlink (altSz isTag Tags tagIn tagsA argV prms KOK altOf altOf_code szOK evalCodeS evalLetS callDeclS
+open PureVeir.Proof.RcRlink (altSz isTag Tags tagIn tagsA argV prms KOK altOf altOf_code evalCodeS evalLetS callDeclS
   applyValS listRel_drop listRel_len mapM_get)
 
 variable {C : Type}
@@ -148,6 +150,14 @@ theorem PsOK.take {g : Name × C} {ps : List FVarId} {vs : List IVal} (h : PsOK 
   · exact h1
   · cases h1
 
+/-- The values that a closure holds are also those of its function in the context of the application. -/
+theorem PsOK.copy {g q : Name × C} {ps : List FVarId} {vs : List IVal} (h : PsOK P pk A g ps vs)
+    (hc : Holds A (copyG A g q (ps.take vs.length))) : PsOK P pk A q ps vs := by
+  intro i o z h1 h2
+  have hi : i < vs.length := (List.getElem?_eq_some_iff.1 h1).1
+  refine (h i o z h1 h2).mono (Holds.flat hc (List.mem_of_getElem? (i := i) ?_)).sub
+  rw [List.getElem?_take_of_lt hi]; exact h2
+
 theorem PsOK.bind {g : Name × C} : ∀ {ps : List FVarId} {vs : List IVal} {ρ : IEnv}, PsOK P pk A g ps vs →
     EOK P pk A g ρ → EOK P pk A g (bindParams ρ ps vs)
   | [], vs, ρ, _, h => by simpa [bindParams] using h
@@ -165,7 +175,7 @@ structure FlowN (P : IProg) (pk : Pick C) (A : Tab C) (n : Nat) : Prop where
     VOK P pk A (A (.res f)) v ∧ ∃ b, evalCodeS P n ρ c = .ok (v, b)
   call : ∀ (g : Name × C) vs v, PsOK P pk A g (prms P g.1) vs → Holds A (fnG g) → Holds A (primG P g) →
     callDecl P n g.1 vs = .ok v → VOK P pk A (A (.res g)) v ∧ ∃ b, callDeclS P n g.1 vs = .ok (v, b)
-  app : ∀ k S v Ss vs t w, VOK P pk A S v → ListRel (VOK P pk A) Ss vs → Holds A (genA P A k S Ss t) →
+  app : ∀ f y k S v Ss vs t w, VOK P pk A S v → ListRel (VOK P pk A) Ss vs → Holds A (genA P pk A f y k S Ss t) →
     applyVal P n v vs = .ok w → VOK P pk A (A t) w ∧ ∃ b, applyValS P n v vs = .ok (w, b)
 
 /-- The value of a `let`. -/
@@ -235,7 +245,7 @@ theorem flow_let {n : Nat} (hA : A .bad = []) (ih : ∀ m, m < n → FlowN P pk 
     simp only [evalLet] at hv
     obtain ⟨vs, hvs, hv⟩ := bind_ok_inv hv
     simp only [genL] at hg
-    obtain ⟨h1, b, h2⟩ := ihm.call (g, pk f.2 f.1 y g) vs v (flow_ok (he.args hvs) hg.left) hg.right.left
+    obtain ⟨h1, b, h2⟩ := ihm.call (g, pk.call f.2 f.1 y g) vs v (flow_ok (he.args hvs) hg.left) hg.right.left
       hg.right.right.left hv
     exact ⟨h1.mono hg.right.right.right.sub, _, by simp only [evalLetS, hvs, bind, Res.bind, h2]; rfl⟩
   | pap g as =>
@@ -248,7 +258,7 @@ theorem flow_let {n : Nat} (hA : A .bad = []) (ih : ∀ m, m < n → FlowN P pk 
       · rename_i hl
         cases hv
         have hlen : vs.length = as.size := by rw [(mapM_get hvs).1, Array.length_toList]
-        exact ⟨.pap _ (g, pk f.2 f.1 y g) vs ar (by rw [hlen]; exact hg.right _ List.mem_cons_self) har hl
+        exact ⟨.pap _ (g, pk.call f.2 f.1 y g) vs ar (by rw [hlen]; exact hg.right _ List.mem_cons_self) har hl
           (flow_ok (he.args hvs) hg.left), _,
           by simp only [evalLetS, hvs, bind, Res.bind, har, hl, ite_true]; rfl⟩
       · cases hv
@@ -258,42 +268,12 @@ theorem flow_let {n : Nat} (hA : A .bad = []) (ih : ∀ m, m < n → FlowN P pk 
     obtain ⟨vs, hvs, hv⟩ := bind_ok_inv hv
     split at hv
     · rename_i u hu
-      obtain ⟨h1, b, h2⟩ := ihm.app 16 _ u _ vs _ v (he.look hu) (he.args hvs) hg hv
+      obtain ⟨h1, b, h2⟩ := ihm.app f y 16 _ u _ vs _ v (he.look hu) (he.args hvs) hg hv
       exact ⟨h1, _, by simp only [evalLetS, hvs, bind, Res.bind, hu, h2]; rfl⟩
     · cases hv
   | _ => exact (Holds.bad hA hg).elim
 
-/-- An alternative of the right size. -/
-theorem szOK_of {S : List (Ic C)} {v : IVal} {t : Nat} {l : List (Alt .impure)} {a : Alt .impure}
-    (hA : A .bad = []) (hv : VOK P pk A S v) (ht : tagOf v = some t) (ha : altOf l t = some a)
-    (hg : Holds A (szG S a)) : szOK v a = true := by
-  unfold szG at hg
-  unfold szOK
-  by_cases hz : altSz a = 0
-  · simp [hz]
-  · rw [ite_eq_right hz] at hg
-    have htag : isTag t a = true := by
-      unfold altOf at ha
-      rcases Option.or_eq_some_iff.1 ha with h1 | ⟨-, h2⟩
-      · exact List.find?_some h1
-      · have := List.find?_some h2
-        cases a with
-        | default => exact absurd rfl hz
-        | ctorAlt => cases this
-        | alt => cases this
-    cases hv with
-    | num _ m h => exact (Holds.bad hA (Holds.flat hg h)).elim
-    | ctor _ ci os g as h =>
-      have h1 := Holds.flat hg h
-      cases ht
-      by_cases hs : ci.size = altSz a
-      · simp [hs]
-      · have : (isTag ci.cidx a && ci.size != altSz a) = true := by simp [htag, hs]
-        simp only [this, ite_true] at h1
-        exact (Holds.bad hA h1).elim
-    | _ => cases ht
-
-/-- **Every result of the evaluator is one of the evaluator with sizes.** `hG`: a function is checked in each context in
+/-- **Every result of the evaluator is in the table**, and is one of the evaluator with a budget. `hG`: a function is checked in each context in
 which the table says that it is called. -/
 theorem flowN (hA : A .bad = []) (hpr : PrimNum P)
     (hG : ∀ (g : Name × C) d b, Ic.num ∈ A (.fn g) → P.decl? g.1 = some d → d.value = .code b → COK P pk A g [] b) :
@@ -306,7 +286,7 @@ theorem flowN (hA : A .bad = []) (hpr : PrimNum P)
     refine ⟨?_, ?_, ?_⟩
     · intro _ _ _ _ _ _ _ _ h; simp [evalCode] at h
     · intro _ _ _ _ _ _ h; simp [callDecl] at h
-    · intro _ _ _ _ _ _ _ _ _ _ h; simp [applyVal] at h
+    · intro _ _ _ _ _ _ _ _ _ _ _ _ h; simp [applyVal] at h
   | succ n =>
     have ihn := ih n (Nat.lt_succ_self n)
     refine ⟨?_, ?_, ?_⟩
@@ -373,10 +353,9 @@ theorem flowN (hA : A .bad = []) (hpr : PrimNum P)
               unfold altOf at ha
               rcases Option.or_eq_some_iff.1 ha with h1 | ⟨-, h1⟩ <;> exact List.mem_of_find?_eq_some h1
             have h1 := Holds.flat hm hmem
-            have h2 := szOK_of hA (he.look hu) ht' ha h1.left
             obtain ⟨h3, b', h4⟩ := ihn.code f _ ρ a.getCode v he (hk.alt hu ht' ha) ⟨m, h1.right⟩ hev
             exact ⟨h3, _, by
-              simp only [evalCodeS, hu, ht', Option.bind_some, ha, h2, ite_true, h4, bind, Res.bind]; rfl⟩
+              simp only [evalCodeS, hu, ht', Option.bind_some, ha, h4, bind, Res.bind]; rfl⟩
         · cases hev
       | «return» x =>
         simp only [genC] at hm
@@ -410,7 +389,7 @@ theorem flowN (hA : A .bad = []) (hpr : PrimNum P)
             simp only [callDeclS, hd, hp, hl, ite_true, hq]
           · cases hev
         · cases hev
-    · intro k S v Ss vs t w hv hrel hg hev
+    · intro f y k S v Ss vs t w hv hrel hg hev
       cases hrel with
       | nil =>
         simp only [applyVal] at hev; cases hev
@@ -424,10 +403,12 @@ theorem flowN (hA : A .bad = []) (hpr : PrimNum P)
         cases hv with
         | pap _ g ps ar hc har hlt hps =>
           simp only [genA] at hg
-          have h2 := Holds.flat hg hc
-          simp only [har] at h2
+          have h0 := Holds.flat hg hc
+          simp only [har] at h0
+          have h2 := h0.right
           have hrel : ListRel (VOK P pk A) (Sa :: Ss) (u :: us) := .cons h1 hr
-          have hall : PsOK P pk A g (prms P g.1) (ps ++ u :: us) := PsOK.app hps (flow_ok hrel h2.left)
+          have hall : PsOK P pk A (pk.at f y g) (prms P g.1) (ps ++ u :: us) :=
+            PsOK.app (PsOK.copy hps h0.left) (flow_ok hrel h2.left)
           have hlen : (ps ++ u :: us).length = ps.length + (Ss.length + 1) := by
             simp [listRel_len hr]
           simp only [applyVal, har] at hev
@@ -437,7 +418,7 @@ theorem flowN (hA : A .bad = []) (hpr : PrimNum P)
             rw [hlen] at hl
             have h3 := h2.right
             rw [ite_eq_left hl] at h3
-            refine ⟨.pap _ g _ ar (by rw [hlen]; exact h3 _ List.mem_cons_self) har (by rw [hlen]; exact hl)
+            refine ⟨.pap _ (pk.at f y g) _ ar (by rw [hlen]; exact h3 _ List.mem_cons_self) har (by rw [hlen]; exact hl)
               hall, _, by simp only [applyValS, har, hlen, hl, ite_true]; rfl⟩
           · rename_i hl
             obtain ⟨r, hr', hev⟩ := bind_ok_inv hev
@@ -445,12 +426,13 @@ theorem flowN (hA : A .bad = []) (hpr : PrimNum P)
             rw [hlen] at hl'
             have h3 := h2.right
             rw [ite_eq_right hl'] at h3
-            obtain ⟨h4, b, h5⟩ := ihn.call g _ r (hall.take ar) h3.left h3.right.left hr'
+            obtain ⟨h4, b, h5⟩ := ihn.call (pk.at f y g) _ r (hall.take ar) h3.left h3.right.left hr'
+            replace h5 : callDeclS P n g.1 ((ps ++ u :: us).take ar) = .ok (r, b) := h5
             have hdrop : (ps ++ u :: us).drop ar = (u :: us).drop (ar - ps.length) := by
               rw [List.drop_append, List.drop_eq_nil_of_le (by omega), List.nil_append]
             have h6 := listRel_drop (ar - ps.length) hrel
             rw [← hdrop] at h6
-            obtain ⟨h7, b', h8⟩ := ihn.app k _ r _ _ t w h4 h6 h3.right.right hev
+            obtain ⟨h7, b', h8⟩ := ihn.app f y k _ r _ _ t w h4 h6 h3.right.right hev
             exact ⟨h7, _, by simp only [applyValS, har, hl, ite_false, bind, Res.bind, h5, h8]; rfl⟩
         | _ => simp [applyVal] at hev
 
@@ -469,8 +451,7 @@ theorem called_mem {m : Map C} {g : Name × C} (h : Ic.num ∈ tabC m (.fn g)) :
   | none => simp [hm] at h
   | some S => exact List.mem_filterMap.2 ⟨(.fn g, S), Std.HashMap.mem_toList_iff_getElem?_eq_some.2 hm, rfl⟩
 
-/-- **The sizes agree in a program that passes the check with contexts**: every result of the evaluator is a result of
-the evaluator with sizes. -/
+/-- **A program that passes the check with contexts**: every result of the evaluator is a result of the evaluator with a budget. -/
 theorem sizes_of_flowC {ds : List (Decl .impure)} {fuel : Nat} {m : Map C} {root : Name × C}
     (h : flowCB pk m fuel (progC ds) root = true) (hroot : root.1 ∈ ds.map (·.name)) {n : Nat} {v : IVal}
     (hev : callDecl (progC ds) n root.1 [] = .ok v) :

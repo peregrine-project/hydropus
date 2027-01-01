@@ -64,7 +64,7 @@ theorem params_same_text :
 /-- **The type of an argument of a branch is dropped**: the `phi` line has the type of the block argument. -/
 theorem edgeType_same_text :
     llvmText (twoBlocks (.br "b" [("x", .i 8)])) = llvmText (twoBlocks (.br "b" [("x", .i 64)])) := by
-  simp [llvmText, llFunc, twoBlocks, edges, MTerm.ll]
+  simp [llvmText, llFunc, twoBlocks, edges, llTerm]
 
 /-- **A predicate above 9 is printed as `uge`**. -/
 theorem icmp_same_text :

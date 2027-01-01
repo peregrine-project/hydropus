@@ -411,8 +411,7 @@ theorem RegInD.visitCasesOnG {cfg : ErasureConfig} {D : Option (Erasure.AssocMap
     (hsucc : ∀ a y, B a →
       B (.app a (mkAppN (.const ``Nat.sub List.nil) #[.fvar y, .lit (.natVal 1)])))
     (hbeq : ∀ y, B (mkAppN (.const ``Nat.beq List.nil) #[.fvar y, .lit (.natVal 0)]))
-    (hint : B (.const ``Int.neg List.nil) ∧ B (.const ``Nat.succ List.nil) ∧
-      ∀ y, B (mkAppN (.const ``Nat.ble List.nil) #[.lit (.natVal 0), .fvar y]))
+    (hint : cfg.intCtors = true)
     (hAlt : ∀ c n am a, B a → RegIn pc (fun tc => tc.config = cfg ∧ D tc.fixvars) S
       (Erasure.visitAlt (m := PureM) k n am (idxVals.getD c List.nil) a))
     (hV1 : ∀ x, B x → RegIn pc (fun tc => tc.config = cfg ∧ D tc.fixvars) S
@@ -447,33 +446,16 @@ theorem RegInD.visitCasesOnG {cfg : ErasureConfig} {D : Option (Erasure.AssocMap
            obtain ⟨_, _, _, _, _, _, hg⟩ := ‹∃ st tc ps st' ps', _ ∧
              (Erasure.getConst (m := PureM) ``Bool).runPure st tc pc ps = _›
            exact hbool _ (EraseProof.Machine.RunsP.getConst ⟨_, _, hg⟩).2)
-    · repeat' with_reducible_and_instances first
+    · refine RegIn.read_bind fun tc' hC' => ?_
+      refine RegIn.ite (fun _ => ?_) (fun h => absurd (by rw [hC'.1]; exact hint) h)
+      repeat' with_reducible_and_instances first
         | exact RegIn.pure _
-        | exact RegIn.liftM
-        | exact RegIn.mkAlt
         | exact RegInD.register_inductive hdecls hirr hext hnd
-        | refine RegIn.read_bind fun _ _ => ?_
-        | refine RegIn.bind_run RegIn.getConst fun _ _ => ?_
         | refine RegIn.bind ?_ fun _ => ?_
-        | refine RegIn.ite (fun _ => ?_) (fun _ => ?_)
-        | refine RegIn.withReader (C' := fun tc => tc.config = cfg ∧ D tc.fixvars) (fun tc h => h) ?_
         | refine RegIn.forIn_list (fun _ _ _ => ?_) _
-        | exact RegIn.mkLetIn
-        | (unfold Erasure.withLocalDecl; dsimp only)
         | split
-      all_goals first
-        | (with_reducible refine hV1 _ ?_
-           first
-             | exact halts _ _ _ ‹_›
-             | exact hint.1
-             | exact hint.2.1
-             | exact hint.2.2 _)
-        | (with_reducible refine hAlt _ _ _ _ ?_
-           exact halts _ _ _ ‹_›)
-        | (with_reducible refine RegInD.register_inductive hdecls hirr hext ?_
-           obtain ⟨_, _, _, _, _, _, hg⟩ := ‹∃ st tc ps st' ps', _ ∧
-             (Erasure.getConst (m := PureM) ``Bool).runPure st tc pc ps = _›
-           exact hbool _ (EraseProof.Machine.RunsP.getConst ⟨_, _, hg⟩).2)
+      with_reducible refine hAlt _ _ _ _ ?_
+      exact halts _ _ _ ‹_›
     · repeat' with_reducible_and_instances first
         | exact RegIn.pure _
         | exact RegInD.register_inductive hdecls hirr hext hnd
@@ -502,7 +484,7 @@ theorem RegInD.visitCasesG {cfg : ErasureConfig} {D : Option (Erasure.AssocMap N
     (hctor : ∀ a ∈ ci.altNumParams, ∃ c k, a = .ctor c k)
     (hnoidx : ∀ iv, findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors,
       ∀ cv, findConst pc.decls c = some (.ctorInfo cv) →
-        (indexFields iv.numParams cv.type).all Option.isNone = true)
+        (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hargs : ∀ a ∈ args, B a)
     (hV : ∀ x, B x → RegIn pc (fun tc => tc.config = cfg ∧ D tc.fixvars) S (visitExpr (m := PureM) k x))
     (hCO : ∀ iv ctorAlts dnt, iv.all.Nodup →
@@ -654,7 +636,7 @@ constant step `visitConst j` on a constant of `B` that it can reach (`ConstVisit
 Counterpart: the induction step of MetaRocq's `erase_global_deps_fresh`
 (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem RegInD.visitExpr_stepB {cfg : ErasureConfig} {D : Option (Erasure.AssocMap Name FVarId) → Prop} {σ : EvalEnv} {B : Lean.Expr → Prop}
-    (hB : TermClosed B) (hnat : cfg.nat = .machine)
+    (hB : TermClosed B) (hnat : cfg.nat = .machine) (hint : cfg.intCtors = true)
     (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       pc.view.isExtern cn = false)
@@ -663,7 +645,7 @@ theorem RegInD.visitExpr_stepB {cfg : ErasureConfig} {D : Option (Erasure.AssocM
     (hnoidx : ∀ n ci, Erasure.casesInfo? pc.decls n = some ci → ∀ iv,
       findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst pc.decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hnr : ∀ r, RegIn pc (fun tc => tc.config = cfg ∧ D tc.fixvars) S (Erasure.ensureNatRecMachine (m := PureM) r))
     {n : Nat}
     (hV : ∀ j ≤ n, ∀ x, B x → RegIn pc (fun tc => tc.config = cfg ∧ D tc.fixvars) S (visitExpr (m := PureM) j x))
@@ -698,7 +680,7 @@ theorem RegInD.visitExpr_stepB {cfg : ErasureConfig} {D : Option (Erasure.AssocM
     | zero => exact RegIn.visitCasesOn_zero
     | succ m =>
       exact RegInD.visitCasesOnG hdecls hirr hext hndi hbool hA (fun _ _ h => by cases h) hB.succ
-        hB.beq hB.int (fun _ k am a ha => hAlt m (by omega) k am a ha) (hV m (by omega))
+        hB.beq hint (fun _ k am a ha => hAlt m (by omega) k am a ha) (hV m (by omega))
   have hCases : ∀ j ≤ n, ∀ d ci (args : Array Lean.Expr), Erasure.casesInfo? pc.decls d = some ci →
       (∀ a ∈ args, B a) →
       RegIn pc (fun tc => tc.config = cfg ∧ D tc.fixvars) S (Erasure.visitCases (m := PureM) j ci args) := by
@@ -778,7 +760,7 @@ premises of `RegInD.visitExpr_stepB`, if the constant step at a fuel registers o
 `visitExpr` at every fuel on a term of `B` registers only constants of `S`. Counterpart: MetaRocq's
 `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem RegInD.visitExpr_allB {cfg : ErasureConfig} {D : Option (Erasure.AssocMap Name FVarId) → Prop} {σ : EvalEnv} {B : Lean.Expr → Prop}
-    (hB : TermClosed B) (hnat : cfg.nat = .machine)
+    (hB : TermClosed B) (hnat : cfg.nat = .machine) (hint : cfg.intCtors = true)
     (hdecls : pc.decls = σ.decls) (hirr : cfg.remove_irrel_constr_args = false)
     (hext : ∀ cn cv, findDecl σ.decls cn = some (.ctorInfo cv) → cfg.1 = .preferAxiom →
       pc.view.isExtern cn = false)
@@ -787,7 +769,7 @@ theorem RegInD.visitExpr_allB {cfg : ErasureConfig} {D : Option (Erasure.AssocMa
     (hnoidx : ∀ n ci, Erasure.casesInfo? pc.decls n = some ci → ∀ iv,
       findConst pc.decls ci.indName = some (.inductInfo iv) → ∀ c ∈ iv.ctors, ∀ cv,
         findConst pc.decls c = some (.ctorInfo cv) →
-          (indexFields iv.numParams cv.type).all Option.isNone = true)
+          (substFields iv.type iv.numParams cv.type).all Option.isNone = true)
     (hnr : ∀ r, RegIn pc (fun tc => tc.config = cfg ∧ D tc.fixvars) S (Erasure.ensureNatRecMachine (m := PureM) r))
     (hCstep : ∀ n, (∀ j < n, ∀ x, B x →
         RegIn pc (fun tc => tc.config = cfg ∧ D tc.fixvars) S (visitExpr (m := PureM) j x)) →
@@ -800,7 +782,7 @@ theorem RegInD.visitExpr_allB {cfg : ErasureConfig} {D : Option (Erasure.AssocMa
     cases n with
     | zero => exact fun _ _ => RegIn.visitExpr_zero
     | succ n =>
-      exact RegInD.visitExpr_stepB hB hnat hdecls hirr hext hnd hbool hnoidx hnr
+      exact RegInD.visitExpr_stepB hB hnat hint hdecls hirr hext hnd hbool hnoidx hnr
         (fun j hj => ih j (by omega))
         (fun j hj => hCstep j fun i hi => ih i (by omega))
 

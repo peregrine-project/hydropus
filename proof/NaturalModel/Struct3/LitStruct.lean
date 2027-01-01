@@ -155,7 +155,7 @@ theorem const_delta {kn : Kername} {decl : ConstantBody} {b : LBTerm}
     Ev ρ (.const kn) v ↔ Ev ρ b v := by
   constructor
   · intro h
-    cases h with
+    cases h.inv with
     | delta hl' hb' hev =>
       rw [hl] at hl'
       cases hl'
@@ -163,6 +163,11 @@ theorem const_delta {kn : Kername} {decl : ConstantBody} {b : LBTerm}
       cases hb'
       exact hev
     | atom ha => simp [lbAtom] at ha
+    | axConst hk =>
+      have h' := ρ.sys.axK_none hk
+      rw [hl] at h'
+      cases h'
+      cases hb
   · intro h
     exact .delta hl hb h
 

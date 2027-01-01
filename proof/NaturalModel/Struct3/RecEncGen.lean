@@ -488,7 +488,7 @@ theorem ev_letsN : ∀ {ms : List (BinderName × LBTerm)} {vl : List LBTerm},
   | _, _, .nil, _, _, _, h => h
   | (n, t) :: ms, v :: vl, .cons hv rest, hcl, b, r, h => by
     obtain ⟨v', hv', h⟩ := NaturalModel.Struct3.NatRecEnc.letIn_inv h
-    obtain rfl := Test.LBEval.deterministic hv' hv
+    obtain rfl := Ev.det hv' hv
     rw [csubst_letsN v' ms 0 b (fun x hx => hcl x (by simp [hx]))] at h
     have := ev_letsN rest (fun x hx => hcl x (by simp [hx])) h
     simp only [substLetsAt]
@@ -526,14 +526,13 @@ theorem recFix_emitted (nm t : Lean.Name) (cn : Fin N → Lean.Name) (fnames : F
   -- the major premise enters through its value
   have h2 : Ev ρ (.app (FFG iid k j (fixDefName (Lean.mkRecName nm)) (binderNameOf t)
       (fun c => (fnames c).map binderNameOf) vs) m) r := by
-    unfold Ev at h1 ⊢
     exact NaturalModel.Struct3.NatRecEnc.ev_app_arg (fun w hw => by
-      obtain rfl := Test.LBEval.deterministic hw hmaj; exact (hm.closed_final).2.1) h1
+      obtain rfl := Ev.det hw hmaj; exact (hm.closed_final).2.1) h1
   have h3 := FFG_tv hnames hvs hvf hg hm r h2
   refine ev_mkApps_congr (forall₂_ofFn _ _ (fun c w hw => by
-      obtain rfl := Test.LBEval.deterministic hw (hvf c); exact hms c))
+      obtain rfl := Ev.det hw (hvf c); exact hms c))
     (fun w hw => NaturalModel.Struct3.NatRecEnc.ev_app_arg (fun w' hw' => by
-      obtain rfl := Test.LBEval.deterministic hw' (hm.closed_final).2.1; exact hmaj) hw) h3
+      obtain rfl := Ev.det hw' (hm.closed_final).2.1; exact hmaj) hw) h3
 
 end emitted
 

@@ -11,7 +11,7 @@ semantics of LCNF are read back by `readback` (`LcnfProof/Sim/Fragment.lean`).
 The two readbacks differ only on natural numbers. The source side has three forms of a number: the
 raw literal `.lit (.natVal n)` (which `FirstOrderValue` excludes and `foErase` maps to `□`),
 `Nat.zero`, and `Nat.succ a`, which `foErase` reads as the λ□ constructors of `Nat`. LCNF has one,
-`Val.nat n`, read back as the 63-bit integer `natTerm n`. `srcErase` is `foErase` with the numbers
+`Val.nat n`, read back as `natTerm n`. `srcErase` is `foErase` with the numbers
 read in LCNF's representation; on first-order values that contain no number it is `foErase`
 (`srcErase_eq_foErase`), and on values related by `VRel` to an LCNF value `w` it is `readback w`
 (`srcErase_readback`).
@@ -28,17 +28,18 @@ open Lean Erasure EraseProof Erasure.FromLCNF
 
 namespace LcnfProof.Keq
 
-/-- The successor of the λ□ integer of a number. `Nat.succ` applied to one argument whose reading
-is not an integer (a term of another type) is read as the integer `0`, so that the reading of
+/-- The successor of the λ□ value of a number (`natTerm`). `Nat.succ` applied to one argument whose reading
+is not a number (a term of another type) is read as the number `0`, so that the reading of
 `Nat.succ a` is never `□`: a kernel value `Nat.succ a` is then related only to a number
 (`VRel`), which `cases` on `Nat` uses. -/
 def natSuccTerm : List LBTerm → LBTerm
-  | [.prim ⟨.primInt, b⟩] => .prim ⟨.primInt, b + 1⟩
-  | [_] => .prim ⟨.primInt, 0⟩
+  | [.prim ⟨.primInt, b⟩] => natTerm (b.toNat + 1)
+  | [.fix [] n] => natTerm (n + 1)
+  | [_] => natTerm 0
   | _ => .box
 
 /-- `foErase` with numbers in LCNF's representation: a raw literal `n`, `Nat.zero` and `Nat.succ a`
-are the λ□ integers `natTerm n`, `natTerm 0` and the successor of the reading of `a`. Every other
+are the λ□ values `natTerm n`, `natTerm 0` and the successor of the reading of `a`. Every other
 node is read as `foErase` reads it. -/
 def srcErase (σ : EvalEnv) : Expr → List LBTerm → LBTerm
   | .lit (.natVal n), [] => natTerm n
@@ -58,8 +59,11 @@ theorem srcErase_foldl (σ : EvalEnv) :
     rfl
 
 theorem natTerm_succ (n : Nat) : natSuccTerm [natTerm n] = natTerm (n + 1) := by
-  simp only [natTerm, natSuccTerm, BitVec.ofNat_add]
-  rfl
+  by_cases h : n < natBound
+  · rw [natTerm_lt h]
+    simp only [natSuccTerm, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show n < 2 ^ 63 from h)]
+  · rw [natTerm_ge h]
+    rfl
 
 /-! ## `srcErase` is `foErase` on terms without numbers -/
 

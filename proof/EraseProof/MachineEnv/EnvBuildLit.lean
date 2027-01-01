@@ -57,7 +57,7 @@ def stepDeclL (k tk : Nat) (g : GEnv P) (ci : ConstantInfo) : Except String (GEn
       if hn : v.levelParams.Nodup then
       if hs : safeB v.safety = true then
       if ha : v.all = [v.name] then
-        .ok ⟨_, _, _, .defn g.henv (Option.isNone_iff_eq_none.mp hf) hn (safe_of_B hs) ha ht he,
+        .ok ⟨_, _, _, .defn1 g.henv (Option.isNone_iff_eq_none.mp hf) hn (safe_of_B hs) ha ht he,
           .snoc g.hwf (.def hty hvt)⟩
       else .error s!"definition {v.name}: recursive (all)"
       else .error s!"definition {v.name}: not safe"
@@ -174,6 +174,7 @@ def frontGenL (k tk : Nat) (s : FrontSrc) : Except String (FrontOK s) :=
   | .error e => .error e
   | .ok g =>
     if hv : viewNamesB s.view s.names = true then
+    if hs : singleBlocksC s.P = true then
       match preDefsCheckL g.henv g.hwf k tk s.view s.cfg s.P with
       | .error e => .error e
       | .ok ⟨hpre⟩ =>
@@ -181,8 +182,9 @@ def frontGenL (k tk : Nat) (s : FrontSrc) : Except String (FrontOK s) :=
         | none => .error "main term: not translated or not typed"
         | some ⟨t, ht, hty⟩ =>
           .ok ⟨⟨s.P, g.ζ, g.E, g.B, s.view, s.cfg, [], s.e, t⟩, rfl, rfl, rfl, rfl, rfl,
-            ⟨g.henv, g.hwf, viewAgrees_of_B hv, fun P₁ ci P₀ pre h hp => hpre P₁ ci P₀ pre h hp,
-              ht, hty⟩⟩
+            ⟨g.henv, g.hwf, viewAgrees_of_B hv,
+              PreDefsOK.toB ⟨singleBlocks_of_C hs, fun P₁ ci P₀ pre h hp => hpre P₁ ci P₀ pre h hp⟩ g.henv, ht, hty⟩⟩
+    else .error "a block of several functions"
     else .error "view: names"
 
 /-- `frontGenL` and a check on its result (`k1EnvRun` for `frontGen`). -/

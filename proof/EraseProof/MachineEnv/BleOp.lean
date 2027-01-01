@@ -1,5 +1,5 @@
 import EraseProof.MachineEnv.Defeq
-import LcnfProof.ProgModel.SlowLit
+import EraseProof.MachineEnv.SlowC
 
 /-!
 # `BoolOpEq` for `Nat.ble` from three open equations
@@ -175,13 +175,13 @@ theorem ctxN_ok (ηNat : Head ζ (.inductive Metalean.Nat.sig)) : E[ctxN ηNat] 
 theorem ctxNN_ok (ηNat : Head ζ (.inductive Metalean.Nat.sig)) : E[ctxNN ηNat] ⊢ ok :=
   Tele.Forall.snoc (ctxN_ok ηNat) ⟨_, Metalean.Expr.nat_typed⟩
 
-/-- A definitional equality at `T`, decided by `SlowF` at fuel `k` (`recSel k`): `a` is checked
+/-- A definitional equality at `T`, decided by the checker at the parameter `k` (`SlowC.recSelC k`): `a` is checked
 at `T`, `b` is inferred, and the two are compared. -/
 def defeqCheck (k : Nat) (hE : EnvWF E) {n : Nat} {Γ : Ctx ζ 0 0 n} (hΓ : E[Γ] ⊢ ok)
     (T a b : Metalean.Expr ζ 0 n) : Except Metalean.Frontend.Failure (PLift (E[Γ] ⊢ a ≡ b : T)) := do
-  let ⟨ha⟩ ← checkTypedP (EraseProof.ProgModel.SlowW.recSel k) hE hΓ a T
-  let ⟨T', hb⟩ ← (EraseProof.ProgModel.SlowW.recSel k).infer hE hΓ b
-  (EraseProof.ProgModel.SlowW.recSel k).isDefEqTyped hE hΓ T a b ha ⟨T', hb⟩
+  let ⟨ha⟩ ← checkTypedP (EraseProof.ProgModel.SlowC.recSelC k) hE hΓ a T
+  let ⟨T', hb⟩ ← (EraseProof.ProgModel.SlowC.recSelC k).infer hE hΓ b
+  (EraseProof.ProgModel.SlowC.recSelC k).isDefEqTyped hE hΓ T a b ha ⟨T', hb⟩
 
 /-! ## The check without casts
 

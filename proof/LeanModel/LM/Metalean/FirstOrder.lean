@@ -243,7 +243,7 @@ theorem berase_fo_agree {P P' decls : List ConstantInfo} {E E' : Env ζ} {B : Bi
     {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : EnvWF E) (hview : ViewAgrees view P)
     (henv' : ProgEnv P' ζ E' B) (hwf' : EnvWF E') (hview' : ViewAgrees view' P')
-    (hpre' : PreDefsOK E' B view' cfg P')
+    (hpre' : PreDefsB E' B view' cfg P')
     (hbodies : BodiesAgree E E')
     (he : TrM0 E B e t) (hty : E[.nil] ⊢ t : T)
     (he' : TrM0 E' B e t) (hty' : E'[.nil] ⊢ t : T)

@@ -1,12 +1,15 @@
 import EraseProof.Core.Route6.Card6V
 import EraseProof.Machine.Iface12.HookT
+import EraseProof.Machine.Iface11.FragW
 
 /-!
 # The typing premise at the recursors of a closure, checked on the declarations
 
-`HookT` asks, at every recursor in `RecSimpleT1` outside `RecSimple`, that the arguments of its typed
-spines are typed. It asks nothing at a recursor outside `RecSimpleT1`. `hookSB` is a sufficient check
-for it on the declarations of the program. A recursor passes in one of three cases:
+`HookT` asks, at every recursor in `RecSimpleT1` outside `RecSimple` that heads a term of the fragment,
+that the arguments of its typed spines are typed. The fragment test at `RecFlag.typed` admits such a
+recursor only if it passes `route6SB`, and then `HookT` holds (`hookT_of_typed`): a recursor that is in
+the closure only because its inductive type is there is not asked for anything. `hookSB` asks the
+condition of every recursor of the closure. A recursor passes it in one of three cases:
 
 * it is in the simple shape (`recSimpleB`);
 * it is not in `RecSimpleT1`. This includes the recursor of an inductive proposition that eliminates
@@ -38,17 +41,9 @@ namespace EraseProof.Machine.Iface17
 open EraseProof.Machine EraseProof.Machine.Trav EraseProof.Machine.Trav.M EraseProof.Machine.Iface10
   EraseProof.Machine.Iface11 EraseProof.Machine.Iface12 Middle.Feat.BrecOn
 
-/-- **The conditions of route 6 at a recursor, on the declarations**: the shape of the block, a
-constructor without recursive fields, and the field types, which are read on the closure with the
-recursors of its inductive types (`viewRecsE`). Counterpart: none. -/
-def route6SB (view : EnvView) (decls : List ConstantInfo) (rv : RecursorVal) : Bool :=
-  match recBlockE decls rv with
-  | some (ivs, cvs) => recShapeGenE rv ivs cvs && noRecCtorE rv ivs cvs &&
-      ctorSortFieldsE (decls ++ viewRecsE view decls) rv ivs cvs
-  | none => false
-
-/-- **The check of `HookT` on the declarations of a closure**: every recursor is in the simple shape,
-or outside `RecSimpleT1`, or passes `route6SB`. Counterpart: none. -/
+/-- **A check of `HookT` on all recursors of a closure**: every recursor is in the simple shape,
+or outside `RecSimpleT1`, or passes `route6SB`. It implies the condition at the recursors that terms
+name (`constQWB_typed`), which the front asks. Counterpart: none. -/
 def hookSB (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) : Bool :=
   decls.all fun ci => match ci with
     | .recInfo rv => recSimpleB view cfg decls rv.name rv || !recSimpleT1B view cfg decls rv.name rv ||
@@ -74,6 +69,29 @@ theorem not_recSimpleT1_of_small {c : Name} {rv : RecursorVal}
       rv.levelParams.length = iv.levelParams.length) : ¬ RecSimpleT1 view cfg decls c rv := by
   rintro ⟨T, iv, cvs, motives, minors, hall, -, -, hblk, -, -, -, hlp⟩
   exact hlp (h T iv hall (RecWhred.recBlock?_single hall hblk).1)
+
+/-- A constant that passes the test at any parameter passes it at `recFlagTyped`, if the recursors of
+the closure pass `hookSB`. Counterpart: none. -/
+theorem constQWB_typed {fl : RecFlag} (hS : hookSB view cfg decls = true) {c : Name}
+    (h : @constQWB fl view cfg decls c = true) : @constQWB recFlagTyped view cfg decls c = true := by
+  unfold constQWB at h ⊢
+  split at h
+  · rename_i rv hrv
+    obtain ⟨hmem, hname⟩ := findDecl_eq_some hrv
+    have hc := List.all_eq_true.1 hS _ hmem
+    simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at h hc ⊢
+    rw [show rv.name = c from hname] at hc
+    rcases h with h | h | h
+    · exact .inl h
+    · exact .inr (.inl h)
+    · rcases hc with (hc | hc) | hc
+      · exact .inl hc
+      · rw [h.1.2] at hc
+        cases hc
+      · exact .inr (.inr ⟨⟨rfl, h.1.2⟩, .inr hc⟩)
+  · exact h
+  · exact h
+  · exact h
 
 /-- The check `hookTB` implies `hookSB`. Counterpart: none. -/
 theorem hookSB_of_hookTB (h : hookTB view cfg decls = true) : hookSB view cfg decls = true := by
@@ -270,20 +288,19 @@ theorem rec_args_typedS (hG : CoreEnvM E B P decls view cfg) (hview : ViewAgrees
     ⟨_, List.getElem?_eq_getElem (by rw [← hlen]; exact (List.getElem?_eq_some_iff.1 hi).1)⟩
   exact ⟨a', hargs i a a' hi ha', htyped a' (List.mem_of_getElem? ha')⟩
 
-/-- **`hookSB` is sound**: `HookT` in the environment of a program whose view agrees with its
-declarations. Counterpart: none. -/
-theorem hookT_of_SB (hG : CoreEnvM E B P decls view cfg) (hview : ViewAgrees view P)
-    (h : hookSB view cfg decls = true) : HookT view cfg E B decls := by
-  intro c rv hrv hT1 hRS
-  obtain ⟨hmem, hname⟩ := findDecl_eq_some hrv
-  have hc := List.all_eq_true.1 h _ hmem
-  simp only [Bool.or_eq_true, Bool.not_eq_true'] at hc
-  rw [show rv.name = c from hname] at hc
-  rcases hc with (hc | hc) | hc
+/-- **`HookT` holds of a fragment whose terms pass the test at `RecFlag.typed`**, in the environment of
+a program whose view agrees with its declarations. Counterpart: none. -/
+theorem hookT_of_typed [RecFlag] (hty : RecFlag.typed = true) {Q : Lean.Expr → Prop}
+    (hQ : ∀ e, Q e → QW view cfg decls e) (hG : CoreEnvM E B P decls view cfg)
+    (hview : ViewAgrees view P) : HookT view cfg E B decls Q := by
+  intro e c us rv hq he hrv hT1 hRS
+  have hc := constQWB_of_getAppFn (hQ e hq) he
+  simp only [constQWB, hrv, hty, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, Bool.not_true,
+    Bool.false_eq_true, false_or] at hc
+  rcases hc with hc | ⟨rfl, -⟩ | hc
   · exact (hRS (recSimpleB_sound hc)).elim
-  · rw [recSimpleT1B_iff.2 hT1] at hc
-    cases hc
-  · exact .inr (rec_args_typedS hG hview hrv hT1 hc)
+  · exact (not_recSimpleT1_natRec hT1).elim
+  · exact .inr (rec_args_typedS hG hview hrv hT1 hc.2)
 
 end
 

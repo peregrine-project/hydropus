@@ -54,7 +54,8 @@ theorem knI_visitMutual_value (hG : CoreEnvM E B P decls view cfg) (hinj : Kerna
   have hciP := SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hci
   obtain ⟨hmP, hname⟩ := findDecl_eq_some hciP
   have hall : ci.all.length = 1 := by
-    rw [(NonRec.ProgEnv.scoped hG.prog hmP hv0).1]; rfl
+    rw [(NonRec.ProgEnv.scoped hG.prog hmP
+      (NonRec.single_of_phase (hG.phase _ (findDecl_eq_some hci).1) hpd) hv0).1]; rfl
   -- an axiom: `addAxiom` registers it
   have haxiom : ∀ {sd : ErasureState}, sd.constants = st.constants →
       sd.inductives = st.inductives → sd.gdecls = st.gdecls →
@@ -62,7 +63,8 @@ theorem knI_visitMutual_value (hG : CoreEnvM E B P decls view cfg) (hinj : Kerna
       (addAxiom (m := PureM) c).runPure sd tc ⟨decls, view⟩ ps = .ok (((), st'), ps') →
       KnI (evalEnvOf view cfg decls) st' := by
     intro sd hcd hid hgd _ hrun
-    exact InvIn.addAxiom (C := fun tc => tc.config = cfg) hinj (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb sd tc ps ()
+    exact InvIn.addAxiom (C := fun tc => tc.config = cfg) hinj (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb
+      (.of_eq hci hall) sd tc ps ()
       st' ps' hcfg (knI_reads _ st sd hcd hid hgd hK) hrun
   rw [visitMutual, runPure_read_bind, runPure_bind, show (liftM (Backend.declInfo? (m := PureM) tc.config c) :
       EraseT PureM _).runPure st tc ⟨decls, view⟩ ps = .ok ((some ci, st), ps) by
@@ -140,7 +142,8 @@ theorem knI_visitMutual_value (hG : CoreEnvM E B P decls view cfg) (hinj : Kerna
        clear cd id gd h1)
   -- a definition or an opaque: its value is erased in the empty context, then registered
   all_goals
-    have hnr := isRecursiveDecl_false hG.prog hciP hv
+    have hnr := isRecursiveDecl_false hG.prog hciP
+      (NonRec.single_of_phase (hG.phase _ (findDecl_eq_some hci).1) hpd) hv
     have hval : ci.value! (allowOpaque := true) = v := by cases ci <;> cases hv <;> rfl
     have hno : name_occurs (m := PureM) c v = false := by
       rw [name_occurs_eq]
@@ -176,7 +179,8 @@ theorem knI_visitMutual_value (hG : CoreEnvM E B P decls view cfg) (hinj : Kerna
     have hKb : KnI (evalEnvOf view cfg decls) sb := knI_reads _ st sb hcb hib hgb hK
     have hK₂ := ih _ sb _ ps t st₂ ps₂ (by exact hcfg) hKb hW
     have hnew₂ : st₂.constants[c]? = none := hstay (by exact hcfg) (by rw [hcb]; exact hnew) hW
-    exact knI_reads _ _ st' hc' hi' hg' (hK₂.pushReg hinj (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb hnew₂ _)
+    exact knI_reads _ _ st' hc' hi' hg' (hK₂.pushReg hinj (by show (findDecl decls c).isSome = true; rw [hci]; rfl) hnb
+      (.of_eq hci hall) hnew₂ _)
 
 
 /-- **The value run does not register the constant**, from the program's order, at every start
@@ -190,7 +194,7 @@ theorem stay_value_regIn (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr →
     (hrax : EraseProof.Machine.Iface4.RealisedAxV view cfg decls)
     (hall : ∀ d, EraseProof.Machine.Iface6.NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : EraseProof.Machine.Iface6.AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none) {fuel : Nat} :
     ∀ v, ci.value? (allowOpaque := true) = some v →
       ∀ {sb st₂ : ErasureState} {tc' : TravCtx} {p₀ p₂ : PureState} {t : LBTerm},
@@ -199,13 +203,14 @@ theorem stay_value_regIn (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr →
       st₂.constants[c]? = none := by
   intro v hv sb st₂ tc' p₀ p₂ t hc hnew hrun
   obtain ⟨hext, hnd, hbool⟩ := EraseProof.Machine.Iface6.frame_sides hG
-  have hN := EraseProof.Machine.Iface6.axBranch_natIntX hrax hall hint
+  have hN := EraseProof.Machine.Iface6.axBranch_natIntX hrax hall
     (EraseProof.Machine.Iface6.axBranch_of_none hdum0)
   have hX := EraseProof.Machine.Iface6.not_reaches_natIntX hcX hN
   obtain ⟨T, hXT, hTc, hvT, hcT⟩ := EraseProof.Machine.Iface6.hT_of_noReach hX
-    (EraseProof.Machine.Iface6.hv_of_ordered hG hM.pre (hN _ (.inl rfl)) hdum0 hci hthm hv)
+    (EraseProof.Machine.Iface6.hv_of_ordered hG (hM.pre.toB hG.prog) (hN _ (.inl rfl)) hdum0 hci
+      (hM.pre.single_of (findDecl_eq_some (hG.sub _ (findDecl_eq_some hci).1)).1) hthm hv)
   have hR := EraseProof.Machine.Iface6.regIn_scopeTA (pc := ⟨decls, view⟩)
-    (σ := evalEnvOf view cfg decls) hXT hTc hnat rfl hirr hext hnd hbool
+    (σ := evalEnvOf view cfg decls) hXT hTc hnat hint rfl hirr hext hnd hbool
     (fun n ci hci iv hiv => hG.idx n ci iv hci hiv) fuel v hvT
   cases h2 : st₂.constants[c]? with
   | none => rfl
@@ -228,7 +233,7 @@ theorem knI_visitMutual_value_of_ordered (hG : CoreEnvM E B P decls view cfg) {Q
     (hrax : EraseProof.Machine.Iface4.RealisedAxV view cfg decls)
     (hall : ∀ d, EraseProof.Machine.Iface6.NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : EraseProof.Machine.Iface6.AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (ih : ∀ x, InvIn ⟨decls, view⟩ (fun tc => tc.config = cfg) (KnI (evalEnvOf view cfg decls))
       (visitExpr (m := PureM) fuel x))

@@ -238,7 +238,7 @@ theorem eraseEntry_inputCheck {P decls : List ConstantInfo} {ζ : Metalean.Sigs}
     {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView} {cfg : ErasureConfig} {lps : List Name}
     {e : Expr} {t : Metalean.Expr ζ lps.length 0} {p : Program} {inl : List Kername}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hfrag : collectDeps view cfg e = .ok decls) (hrun : eraseEntry view cfg e = pure (p, inl)) :
     ∃ lenv tb, p = .untyped lenv (some tb) ∧ closedn 0 tb = true ∧ BodiesClosedL lenv ∧
       inputCheck lenv tb = true := by

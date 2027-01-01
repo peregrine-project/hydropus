@@ -1,3 +1,6 @@
+import EraseProof.MachineEnv.Binds
+import EraseProof.MachineEnv.Sigma
+import Middle.ComposeK.Iface18.CkptRun
 import Middle.ComposeK.PrimP1.Log2.Gen
 
 /-! # `log2Main 6`: the names, the main term, the hook and the value

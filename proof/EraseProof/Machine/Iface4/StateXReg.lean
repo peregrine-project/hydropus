@@ -26,7 +26,7 @@ section
 variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {σ : EvalEnv}
   {lenv lenv' : GlobalDeclarations}
 
-theorem StateOKMX.fresh {st : ErasureState} {c : Name} {ci : ConstantInfo} (hok : StateOKMX E B σ st)
+theorem StateOKMXOpen.fresh {st : ErasureState} {c : Name} {ci : ConstantInfo} (hok : StateOKMXOpen E B σ st)
     (hinj : KernameInj σ.decls) (hc : findDecl σ.decls c = some ci)
     (hnb : KnNotBlock σ c) (hnew : st.constants[c]? = none) :
     st.gdecls.find? (·.1 == toKername c) = none := by
@@ -46,13 +46,20 @@ theorem StateOKMX.fresh {st : ErasureState} {c : Name} {ci : ConstantInfo} (hok 
     have hb : r.1.mutualBlockName = blockKername iv := by rw [← hj]
     exact hnb iv ⟨_, (findDecl_eq_some hiv).1, rfl⟩ (by rw [← hdk', ← hname, hb])
 
-theorem StateOKMX.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {cb : ConstantBody}
-    (hok : StateOKMX E B σ st) (hinj : KernameInj σ.decls)
+theorem StateOKMX.fresh {st : ErasureState} {c : Name} {ci : ConstantInfo} (hok : StateOKMX E B σ st)
+    (hinj : KernameInj σ.decls) (hc : findDecl σ.decls c = some ci)
+    (hnb : KnNotBlock σ c) (hnew : st.constants[c]? = none) :
+    st.gdecls.find? (·.1 == toKername c) = none :=
+  StateOKMXOpen.fresh hok.toStateOKMXOpen hinj hc hnb hnew
+
+/-- The registration of a constant, without the clause on blocks: a step of the registration of a block. -/
+theorem StateOKMXOpen.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {cb : ConstantBody}
+    (hok : StateOKMXOpen E B σ st) (hinj : KernameInj σ.decls)
     (hc : findDecl σ.decls c = some ci) (hnb : KnNotBlock σ c)
     (hnew : st.constants[c]? = none) (hcr : c ≠ ``Nat.rec) (hd : ErasesDeclMR E B σ ci cb)
     (hb : ∀ b, cb.cst_body = some b →
       ErasesDepsMR E B σ st.gdecls b ∧ closedn 0 b = true ∧ ∀ x, hasFVar x b = false) :
-    StateOKMX E B σ
+    StateOKMXOpen E B σ
       { st with
         constants := st.constants.insert c (toKername c)
         gdecls := (toKername c, .constantDecl cb) :: st.gdecls } ∧
@@ -61,7 +68,7 @@ theorem StateOKMX.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {c
     refine ⟨[(toKername c, .constantDecl cb)], rfl, fun kn hkn => ?_⟩
     rw [List.map_cons, List.map_nil, List.mem_singleton] at hkn
     rw [hkn]
-    exact StateOKMX.fresh hok hinj hc hnb hnew
+    exact StateOKMXOpen.fresh hok hinj hc hnb hnew
   have hins : ∀ c' kn, (st.constants.insert c (toKername c))[c']? = some kn →
       (c = c' ∧ kn = toKername c) ∨ st.constants[c']? = some kn := by
     intro c' kn h
@@ -99,6 +106,20 @@ theorem StateOKMX.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {c
       exact (hb b hb').2
     · exact hok.closed kn cb' b hl' hb'
 
+/-- The registration of a constant that can be registered alone (`RegAlone`). -/
+theorem StateOKMX.register {st : ErasureState} {c : Name} {ci : ConstantInfo} {cb : ConstantBody}
+    (hok : StateOKMX E B σ st) (hinj : KernameInj σ.decls)
+    (hc : findDecl σ.decls c = some ci) (hnb : KnNotBlock σ c)
+    (hnew : st.constants[c]? = none) (hcr : c ≠ ``Nat.rec) (hal : RegAlone σ c) (hd : ErasesDeclMR E B σ ci cb)
+    (hb : ∀ b, cb.cst_body = some b →
+      ErasesDepsMR E B σ st.gdecls b ∧ closedn 0 b = true ∧ ∀ x, hasFVar x b = false) :
+    StateOKMX E B σ
+      { st with
+        constants := st.constants.insert c (toKername c)
+        gdecls := (toKername c, .constantDecl cb) :: st.gdecls } ∧
+    LenvExt st.gdecls ((toKername c, .constantDecl cb) :: st.gdecls) := by
+  obtain ⟨h1, h2⟩ := StateOKMXOpen.register hok.toStateOKMXOpen hinj hc hnb hnew hcr hd hb
+  exact ⟨⟨h1, hok.blocks.insert hal⟩, h2⟩
 
 end
 
@@ -225,8 +246,8 @@ theorem register_inductive_okX {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : B
     rw [hs₀] at hr
     cases hr
     have hx' : LenvExt st.gdecls ((bk, .inductiveDecl mib) :: s₁.gdecls) := by rw [hg₁]; exact hx
-    refine ⟨⟨fun c kn hc => ?_, fun T r' hT => ?_, fun d hd => ?_, fun T r' hT ivT hfT n hn => ?_,
-      fun kn cb b hl hb => ?_⟩, hx', hc₁, ?_, hk₀⟩
+    refine ⟨⟨⟨fun c kn hc => ?_, fun T r' hT => ?_, fun d hd => ?_, fun T r' hT ivT hfT n hn => ?_,
+      fun kn cb b hl hb => ?_⟩, hok.blocks.congr hc₁⟩, hx', hc₁, ?_, hk₀⟩
     · rw [show s₁.constants = st.constants from hc₁] at hc
       obtain ⟨hk, ci, cb, hf, hem, hl, hd, hb⟩ := hok.registered c kn hc
       exact ⟨hk, ci, cb, hf, hem, lookupConst_ext hx' hl,
@@ -285,7 +306,7 @@ variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {σ : EvalEnv
   {pc : PureCtx}
 
 theorem ensureAxiom_okX {n : Name} {s u s'} (hok : StateOKMX E B σ s) (hinj : KernameInj σ.decls)
-    (hnr : n ≠ ``Nat.rec)
+    (hnr : n ≠ ``Nat.rec) (hal : RegAlone σ n)
     (hn : ∃ ci, findDecl σ.decls n = some ci ∧ ErasesDeclM E B σ ci ⟨none⟩ ∧ KnNotBlock σ n)
     (h : RunsP tc pc (ensureAxiom (m := PureM) n) s u s') :
     StateOKMX E B σ s' ∧ LenvExt s.gdecls s'.gdecls := by
@@ -304,7 +325,7 @@ theorem ensureAxiom_okX {n : Name} {s u s'} (hok : StateOKMX E B σ s) (hinj : K
     have hnew : s2.constants[n]? = none := by
       rw [AssocMap.contains_eq_isSome_getElem?] at hcn
       exact Option.not_isSome_iff_eq_none.1 (by rw [hcn]; decide)
-    exact StateOKMX.register hok hinj hc hnb hnew hnr (erasesDeclMR_none_of_M hd)
+    exact StateOKMX.register hok hinj hc hnb hnew hnr hal (erasesDeclMR_none_of_M hd)
       (fun b hb => by cases hb)
   · simp only [hcn, ↓reduceIte] at k1
     obtain ⟨-, rfl⟩ := k1.pure

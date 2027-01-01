@@ -121,6 +121,11 @@ theorem preDefsOK_passed {ζ : Metalean.Sigs} {E E' : Metalean.Env ζ} {B : Bind
     (hu : ∀ ci ∈ P, (view.find? (Compiler.mkUnsafeRecName ci.name)).all etaIdCIB = true)
     (h : PreDefsOK E B view cfg P) :
     PreDefsOK E' B (etaSuccView view) cfg (P.map etaSuccCI) := by
+  refine ⟨fun d hd => ?_, ?_⟩
+  · obtain ⟨ci, hci, he⟩ := List.mem_map.1 hd
+    cases ci with
+    | defnInfo v => cases he; exact h.single v hci
+    | _ => cases he
   intro P₁ ci' P₀ pre hP hpre
   obtain ⟨Q₁, rest, rfl, hQ₁, hrest⟩ := List.map_eq_append_iff.1 hP
   obtain ⟨ci, Q₀, rfl, hci, hQ₀⟩ := List.map_eq_cons_iff.1 hrest

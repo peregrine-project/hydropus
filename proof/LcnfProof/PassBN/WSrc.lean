@@ -586,58 +586,49 @@ theorem InvS.appGenK {Γ : List FVarId} {cf ca : M (Ctx × Atom)} (hf : InvS len
       subst hy
       exact .inr (.inr ⟨m3, rfl, by omega, by omega⟩)⟩
 
-theorem InvS.appConst {Γ : List FVarId} (kn : Kername) {ca cf : M (Ctx × Atom)}
-    (ha : InvS lenv (QT Γ) ca) (hf : InvS lenv (QT Γ) cf) : InvS lenv (QT Γ) (N.appConst kn ca cf) := by
-  unfold N.appConst
+/-- What the compilation of the arguments of a spine in `Γ` establishes. -/
+def QArgs (Γ : List FVarId) (n0 n1 : Nat) (p : Ctx × List FVarId) : Prop :=
+  VarsIn n0 Γ → CtxS n0 Γ p.1 ∧ ∀ y ∈ p.2, Avail2 n0 n1 Γ y
+
+/-- One more argument of a spine. -/
+theorem InvS.argSnoc {Γ : List FVarId} {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)}
+    (hs : InvS lenv (QArgs Γ) cs) (ha : InvS lenv (QT Γ) ca) :
+    InvS lenv (QArgs Γ) (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  refine InvS.bind hs fun n0 n1 q0 h01 h0 => ?_
+  obtain ⟨c0, xs⟩ := q0
+  refine InvS.bind ha fun m1 n2 q h12 hq => ?_
+  obtain ⟨d1, a1⟩ := q
+  refine InvS.bind (InvS.mat d1 a1) fun m2 n3 r h23 hr => ?_
+  obtain ⟨c2, xa⟩ := r
+  refine InvS.pure fun n e3 e2 e1 hv => ?_
+  subst e1 e2 e3
+  obtain ⟨hc0, hxs⟩ := h0 hv
+  obtain ⟨hc2, hxa⟩ := mat_after h01 h12 h23 hv hq hr
+  refine ⟨(CtxS.comp hc0 hc2 : CtxS n0 Γ (c0 ∘ c2)), fun y hy => ?_⟩
+  simp only [List.mem_append, List.mem_singleton] at hy
+  rcases hy with hy | rfl
+  · exact (hxs y hy).mono (Nat.le_refl _) (by omega)
+  · exact hxa
+
+theorem InvS.appNat {Γ : List FVarId} (f : LBTerm) {cs : M (Ctx × List FVarId)}
+    {ca cf : M (Ctx × Atom)} (hs : InvS lenv (QArgs Γ) cs) (ha : InvS lenv (QT Γ) ca)
+    (hf : InvS lenv (QT Γ) cf) : InvS lenv (QT Γ) (N.appNat f cs ca cf) := by
+  unfold N.appNat
   refine InvS.bind InvS.read fun n0 n1 l h01 ⟨hn, hl⟩ => ?_
   subst hl
   rw [hn]
   split
   · rename_i op _
-    refine InvS.bind ha fun m1 n2 q h12 hq => ?_
-    obtain ⟨c0, a0⟩ := q
-    refine InvS.bind (InvS.mat c0 a0) fun m2 n3 r h23 hr => ?_
-    obtain ⟨c2, xa⟩ := r
-    refine InvS.bind (InvS.natCall op (List.cons xa List.nil)) fun m3 n4 u h34 ⟨hcu, hru⟩ => ?_
+    refine InvS.bind (InvS.argSnoc hs ha) fun m1 n2 r h12 hr => ?_
+    obtain ⟨c2, xs⟩ := r
+    refine InvS.bind (InvS.natCall op xs) fun m2 n3 u h23 ⟨hcu, hru⟩ => ?_
     obtain ⟨cr, rv⟩ := u
-    refine InvS.pure fun n e4 e3 e2 e1 hv => ?_
-    subst e1 e2 e3 e4
-    obtain ⟨hc2, hxa⟩ := mat_after (Nat.le_refl _) h12 h23 hv hq hr
-    refine ⟨(CtxS.comp hc2 (hcu m1 Γ (by omega) (by simpa using hxa.avail)) : CtxS m1 Γ (c2 ∘ cr)),
-      fun y hy => ?_⟩
-    simp only [atomVars, List.mem_singleton] at hy
-    subst hy
-    exact .inr (.inr (hru.mono (by omega) (Nat.le_refl _)))
-  · exact InvS.mono (InvS.appGenK hf ha) fun m n2 p _ h e => by subst e; exact h
-
-theorem InvS.appConst2 {Γ : List FVarId} (kn : Kername) {c0 ca cf : M (Ctx × Atom)}
-    (h0 : InvS lenv (QT Γ) c0) (ha : InvS lenv (QT Γ) ca) (hf : InvS lenv (QT Γ) cf) :
-    InvS lenv (QT Γ) (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
-  refine InvS.bind InvS.read fun m1 n1 l h01 ⟨hn, hl⟩ => ?_
-  subst hl
-  rw [hn]
-  split
-  · rename_i op _
-    refine InvS.bind h0 fun m1 n2 q h12 hq => ?_
-    obtain ⟨d0, a0⟩ := q
-    refine InvS.bind (InvS.mat d0 a0) fun m2 n3 r h23 hr => ?_
-    obtain ⟨c2, x0⟩ := r
-    refine InvS.bind ha fun m3 n4 q' h34 hq' => ?_
-    obtain ⟨d1, a1⟩ := q'
-    refine InvS.bind (InvS.mat d1 a1) fun m4 n5 r' h45 hr' => ?_
-    obtain ⟨c3, xa⟩ := r'
-    refine InvS.bind (InvS.natCall op (List.cons x0 (List.cons xa List.nil))) fun m5 n6 u h56 ⟨hcu, hru⟩ => ?_
-    obtain ⟨cr, rv⟩ := u
-    refine InvS.pure fun n e6 e5 e4 e3 e2 e1 hv => ?_
-    subst e1 e2 e3 e4 e5 e6
-    obtain ⟨hc2, hx0⟩ := mat_after (Nat.le_refl _) h12 h23 hv hq hr
-    obtain ⟨hc3, hxa⟩ := mat_after (by omega) h34 h45 hv hq' hr'
-    refine ⟨(CtxS.comp hc2 (CtxS.comp hc3 (hcu m1 Γ (by omega) (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      rintro y (rfl | rfl)
-      · exact hx0.avail
-      · exact hxa.avail))) : CtxS m1 Γ (c2 ∘ c3 ∘ cr)), fun y hy => ?_⟩
+    refine InvS.pure fun n e3 e2 e1 hv => ?_
+    subst e1 e2 e3
+    obtain ⟨hc2, hxs⟩ := hr hv
+    refine ⟨(CtxS.comp hc2 (hcu m1 Γ (by omega) fun y hy => (hxs y hy).avail) :
+      CtxS m1 Γ (c2 ∘ cr)), fun y hy => ?_⟩
     simp only [atomVars, List.mem_singleton] at hy
     subst hy
     exact .inr (.inr (hru.mono (by omega) (Nat.le_refl _)))
@@ -945,10 +936,7 @@ theorem compileTerm_src (Γ : List FVarId) : ∀ t, InvS lenv (QT Γ) (compileTe
   | .app f a => by
     have ihf := compileTerm_src Γ f
     have iha := compileTerm_src Γ a
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]; exact InvS.appConst kn iha ihf
-    · rw [compileTerm_app_app_const]; exact InvS.appConst2 kn (compileTerm_src Γ a0) iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact InvS.appGenK ihf iha
+    rw [compileTerm_app]; exact InvS.appNat f (compileArgs_src Γ f) iha ihf
   | .const kn => by
     refine InvS.of_at fun n0 => ?_
     simp only [compileTerm]
@@ -1174,6 +1162,15 @@ theorem compileTerm_src (Γ : List FVarId) : ∀ t, InvS lenv (QT Γ) (compileTe
         simp only [atomVars, List.mem_singleton] at hz; subst hz
         exact .inr (.inr ⟨n4, rfl, by omega, by omega⟩)⟩
     · exact InvSAt.throw' _
+termination_by t => sizeOf t
+
+theorem compileArgs_src (Γ : List FVarId) : ∀ t, InvS lenv (QArgs Γ) (compileArgs Γ t)
+  | .app f a => by
+    rw [compileArgs_app]; exact InvS.argSnoc (compileArgs_src Γ f) (compileTerm_src Γ a)
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => by
+    rw [compileArgs_nil Γ (by simp)]
+    exact InvS.pure fun _ _ => ⟨fun _ _ _ hk => hk, fun _ hy => by cases hy⟩
 termination_by t => sizeOf t
 
 theorem compileAlts_src (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId) (c : Nat) :

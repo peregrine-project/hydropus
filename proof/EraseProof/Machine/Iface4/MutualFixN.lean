@@ -61,7 +61,7 @@ theorem visitMutualN_fix (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr →
   have hci' : ConstantInfo.defnInfo d ∈ decls := (findDecl_eq_some hci).1
   have hnb : KnNotBlock (evalEnvOf view cfg decls) c := knNotBlock_of_emits hG.bn hci rfl
   have hall : d.all = [c] := by
-    rw [← hname]; exact (NonRec.ProgEnv.scoped hG.prog hmP (v := d.value) rfl).1
+    rw [← hname]; exact hM.pre.single _ hmP
   have hocclam : nameOccurs d.name p = true ∧ p.isLambda = true := by
     simp only [preDef?] at hp
     split at hp
@@ -96,7 +96,7 @@ theorem visitMutualN_fix (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr →
         ps.next ≤ ps'.next ∧ ∃ kn, st'.constants[c]? = some kn := by
     intro sd hcd hid hgd hax hrun
     obtain ⟨st'', hrun'', hc'', hok'', hext''⟩ :=
-      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hM.inj hci hnb (by rw [hcd]; exact hnew) hcr
+      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hM.inj hci hnb (by rw [hcd]; exact hnew) hcr hlen
         (.inr hax)
     rw [hrun''] at hrun
     cases hrun
@@ -290,9 +290,8 @@ theorem visitMutualN_fix (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr →
         ⟨some (.fix [⟨fixDefName c, toBvar (pureFVar ps.next) 0 t, 0⟩] 0)⟩ := by
       unfold ErasesDeclMR
       rw [show (ConstantInfo.defnInfo d).value? (allowOpaque := true) = some d.value from rfl]
-      exact .inr (.inr ⟨hax, p, pureFVar ps.next, t, tf, hp, by rw [hname], hcat, ⟨pM, hptr⟩, htf,
-        her, hcl1, hfv1⟩)
-    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hM.inj hci hnb hnew₂ hcr hd
+      exact .inr (.inr ⟨hax, erasesDeclMR_fix1 (by rw [hname]; exact hci) hp (by rw [hname]) hcat ⟨pM, hptr⟩ htf her hcl1 hfv1⟩)
+    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hM.inj hci hnb hnew₂ hcr (.of_eq hci hlen) hd
       fun b hb => by
       cases hb
       refine ⟨.fix fun d' hd' => ?_, ?_, fun y => ?_⟩

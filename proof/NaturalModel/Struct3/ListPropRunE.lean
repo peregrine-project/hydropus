@@ -101,7 +101,7 @@ def npF (kn : Kername) : Nat :=
   if kn == iidG.mutualBlockName || kn == iidG3.mutualBlockName then 1 else 0
 
 /-- The λ□ environment with the parameters of `Dec` and `List`. -/
-def ρFE : RParams := { ρF with lenv := ParBox.mapLenv npF ρF.lenv }
+def ρFE : RParams := { ρF with lenv := ParBox.mapLenv npF ρF.lenv, sys := .lb _ _ }
 
 /-- The program of `erS` with the parameters as boxes (`case` over one parameter for `Dec` and
 `List`, their constructors applied to one box). -/

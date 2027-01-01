@@ -67,7 +67,8 @@ theorem visitMutualNR_value (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
     | _ => rfl
   have hall : ci.all.length = 1 := by
     cases hv : ci.value? (allowOpaque := true) with
-    | some v => rw [(NonRec.ProgEnv.scoped hG.prog hmP hv).1]; rfl
+    | some v =>
+      rw [(NonRec.ProgEnv.scoped hG.prog hmP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv).1]; rfl
     | none =>
       rcases hem with hem | ⟨q, rfl, -⟩
       · cases ci <;> simp_all [ConstantInfo.value?, EmitsConst, ConstantInfo.all]
@@ -81,7 +82,7 @@ theorem visitMutualNR_value (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
         ps.next ≤ ps'.next ∧ ∃ kn, st'.constants[c]? = some kn := by
     intro sd hcd hid hgd hax hrun
     obtain ⟨st'', hrun'', hc'', hok'', hext''⟩ :=
-      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hax
+      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hinj hci hnb (by rw [hcd]; exact hnew) hcr hall hax
     rw [hrun''] at hrun
     cases hrun
     exact ⟨hok'', by rw [← hgd]; exact hext'', Nat.le_refl _,
@@ -166,7 +167,7 @@ theorem visitMutualNR_value (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
       first
         | (simp [axiomatized, hall, hname, hie, hext]; done)
         | (simp [axiomatized, hall, hname, hie, hext]; rfl)
-    have hnr := isRecursiveDecl_false hG.prog hciP hv
+    have hnr := isRecursiveDecl_false hG.prog hciP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv
     have hval : ci.value! (allowOpaque := true) = v := by cases ci <;> cases hv <;> rfl
     have hno : name_occurs (m := PureM) c v = false := by
       rw [name_occurs_eq]
@@ -222,7 +223,7 @@ theorem visitMutualNR_value (hG : CoreEnvM E B P decls view cfg) (hinj : Kername
       unfold ErasesDeclMR
       rw [hv]
       exact .inr (.inl ⟨hax, hpd, t, rfl, her⟩)
-    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hinj hci hnb hnew₂ hcr hd fun b hb => by
+    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hinj hci hnb hnew₂ hcr (.of_eq hci hall) hd fun b hb => by
       cases hb
       refine ⟨hdeps, by simpa using ErasesM.closed htr her.toM, fun x => ?_⟩
       cases hx : hasFVar x t
@@ -274,7 +275,7 @@ theorem visitMutualNR_fix (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
   have hci' : ConstantInfo.defnInfo d ∈ decls := (findDecl_eq_some hci).1
   have hnb : KnNotBlock (evalEnvOf view cfg decls) c := knNotBlock_of_emits hG.bn hci rfl
   have hall : d.all = [c] := by
-    rw [← hname]; exact (NonRec.ProgEnv.scoped hG.prog hmP (v := d.value) rfl).1
+    rw [← hname]; exact hM.pre.single _ hmP
   have hocclam : nameOccurs d.name p = true ∧ p.isLambda = true := by
     simp only [preDef?] at hp
     split at hp
@@ -309,7 +310,7 @@ theorem visitMutualNR_fix (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
         ps.next ≤ ps'.next ∧ ∃ kn, st'.constants[c]? = some kn := by
     intro sd hcd hid hgd hax hrun
     obtain ⟨st'', hrun'', hc'', hok'', hext''⟩ :=
-      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hM.inj hci hnb (by rw [hcd]; exact hnew) hcr
+      addAxiom_okX (StateOKMX.congr hok hcd hid hgd) hM.inj hci hnb (by rw [hcd]; exact hnew) hcr hlen
         (.inr hax)
     rw [hrun''] at hrun
     cases hrun
@@ -514,9 +515,8 @@ theorem visitMutualNR_fix (hG : CoreEnvM E B P decls view cfg) {Q : Lean.Expr �
         ⟨some (.fix [⟨fixDefName c, toBvar (pureFVar ps.next) 0 t, 0⟩] 0)⟩ := by
       unfold ErasesDeclMR
       rw [show (ConstantInfo.defnInfo d).value? (allowOpaque := true) = some d.value from rfl]
-      exact .inr (.inr ⟨hax, p, pureFVar ps.next, t, tf, hp, by rw [hname], hcat, ⟨pM, hptr⟩, htf,
-        her, hcl1, hfv1⟩)
-    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hM.inj hci hnb hnew₂ hcr hd
+      exact .inr (.inr ⟨hax, erasesDeclMR_fix1 (by rw [hname]; exact hci) hp (by rw [hname]) hcat ⟨pM, hptr⟩ htf her hcl1 hfv1⟩)
+    obtain ⟨hok₃, hext₃⟩ := Trav.M.StateOKMX.register hok₂ hM.inj hci hnb hnew₂ hcr (.of_eq hci hlen) hd
       fun b hb => by
       cases hb
       refine ⟨.fix fun d' hd' => ?_, ?_, fun y => ?_⟩

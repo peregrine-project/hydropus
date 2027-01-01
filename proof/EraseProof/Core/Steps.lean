@@ -1,9 +1,12 @@
 import EraseProof.Core.LocalsOK
 import EraseProof.Core.RegisterInd
+import EraseProof.Core.CollectSpec
 import EraseProof.Core.NonRec
 import EraseProof.Relation.Abstract
 import EraseProof.Relation.Basic
 import EraseProof.Oracle.Atom
+import EraseProof.ToBvar
+import EraseProof.FixBlock
 import Batteries.Tactic.OpenPrivate
 
 /-!
@@ -14,8 +17,6 @@ run at the pure backend `Erasure.PureM`. This file proves lemmas for an inductio
 
 * Application spines: the arguments of a spine (`spineArgs`, `mkAppN_spine`), and the typing of the
   head and the arguments of a typed spine (`spine_typed`).
-* λ□ terms: binding a free variable raises the closedness level by one (`closedn_toBvar`) and leaves
-  the other free variables (`hasFVar_toBvar`).
 * `CtxOK`: the traversal's locals are the Lean form of the Metalean context. Opening a λ or a `let`
   with the next fresh variable keeps this (`CtxOK.pushFVar`, `CtxOK.pushLet`).
 * The results of single calls: the oracle (`oracle_run`), `mkLambda` and `mkLetIn` (`mkLambda_run`,
@@ -236,7 +237,7 @@ theorem Erases.hasFVar_of {n : Nat} {Γ : Metalean.Ctx ζ lps.length 0 n}
     rw [(fvarId_beq_iff x y).mp hx]; exact hΔ y _ hF
   case constFix =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hfv _ p _ _ x hx
-    simp only [hasFVar, hasFVarD, Bool.or_false, hfv x] at hx
+    rw [hfv x] at hx
     cases hx
   case lam => intro _ _ _ _ _ _ _ _ _ _ _ _ ih p hΔ hk x hx; exact ih p (push hΔ) hk x hx
   case letE =>
@@ -522,133 +523,6 @@ theorem ErasesDeps.toBvar {t : LBTerm} {x : FVarId} (h : ErasesDeps E B σ lenv 
 
 end
 
-/-! ## Closed λ□ terms under the traversal's abstraction -/
-
-theorem length_toBvarDefs (x : FVarId) (k : Nat) :
-    ∀ ds : List (@FixDef LBTerm), (toBvarDefs x k ds).length = ds.length
-  | [] => rfl
-  | _ :: ds => by simp only [toBvarDefs, List.length_cons, length_toBvarDefs x k ds]
-
-mutual
-/-- Turning a free variable into the bound variable `k` keeps a term closed one level up. -/
-theorem closedn_toBvar (x : FVarId) : ∀ (t : LBTerm) (k : Nat), closedn k t = true →
-    closedn (k + 1) (toBvar x k t) = true
-  | .box, _, _ => rfl
-  | .bvar i, k, h => by simp only [toBvar, closedn, decide_eq_true_eq] at h ⊢; omega
-  | .fvar y, k, _ => by
-    simp only [toBvar]
-    split
-    · simp [closedn]
-    · rfl
-  | .lambda _ b, k, h => closedn_toBvar x b (k + 1) h
-  | .letIn _ v b, k, h => by
-    simp only [toBvar, closedn, Bool.and_eq_true] at h ⊢
-    exact ⟨closedn_toBvar x v k h.1, closedn_toBvar x b (k + 1) h.2⟩
-  | .app a b, k, h => by
-    simp only [toBvar, closedn, Bool.and_eq_true] at h ⊢
-    exact ⟨closedn_toBvar x a k h.1, closedn_toBvar x b k h.2⟩
-  | .const _, _, _ => rfl
-  | .construct _ _ args, k, h => closednL_toBvarList x args k h
-  | .case (_, _) d alts, k, h => by
-    simp only [toBvar, closedn, Bool.and_eq_true] at h ⊢
-    exact ⟨closedn_toBvar x d k h.1, closednB_toBvarAlts x alts k h.2⟩
-  | .proj _ e, k, h => closedn_toBvar x e k h
-  | .fix defs _, k, h => by
-    simp only [toBvar, closedn] at h ⊢
-    rw [length_toBvarDefs, show k + 1 + defs.length = k + defs.length + 1 by omega]
-    exact closednD_toBvarDefs x defs (k + defs.length) h
-  | .prim _, _, _ => rfl
-
-theorem closednL_toBvarList (x : FVarId) : ∀ (as : List LBTerm) (k : Nat),
-    closednL k as = true → closednL (k + 1) (toBvarList x k as) = true
-  | [], _, _ => rfl
-  | a :: as, k, h => by
-    simp only [toBvarList, closednL, Bool.and_eq_true] at h ⊢
-    exact ⟨closedn_toBvar x a k h.1, closednL_toBvarList x as k h.2⟩
-
-theorem closednB_toBvarAlts (x : FVarId) : ∀ (bs : List (List BinderName × LBTerm)) (k : Nat),
-    closednB k bs = true → closednB (k + 1) (toBvarAlts x k bs) = true
-  | [], _, _ => rfl
-  | (ns, b) :: bs, k, h => by
-    simp only [toBvarAlts, closednB, Bool.and_eq_true] at h ⊢
-    refine ⟨?_, closednB_toBvarAlts x bs k h.2⟩
-    rw [show k + 1 + ns.length = k + ns.length + 1 by omega]
-    exact closedn_toBvar x b (k + ns.length) h.1
-
-theorem closednD_toBvarDefs (x : FVarId) : ∀ (ds : List (@FixDef LBTerm)) (k : Nat),
-    closednD k ds = true → closednD (k + 1) (toBvarDefs x k ds) = true
-  | [], _, _ => rfl
-  | ⟨_, b, _⟩ :: ds, k, h => by
-    simp only [toBvarDefs, closednD, Bool.and_eq_true] at h ⊢
-    exact ⟨closedn_toBvar x b k h.1, closednD_toBvarDefs x ds k h.2⟩
-end
-
-mutual
-/-- A free variable of a term in which `x` is turned into a bound variable is a free variable of
-the term other than `x`. -/
-theorem hasFVar_toBvar (x y : FVarId) : ∀ (t : LBTerm) (k : Nat),
-    hasFVar y (toBvar x k t) = true → hasFVar y t = true ∧ y ≠ x
-  | .box, _, h | .bvar _, _, h | .const _, _, h | .prim _, _, h => by
-    simp [toBvar, hasFVar] at h
-  | .fvar z, k, h => by
-    simp only [toBvar] at h
-    split at h
-    · simp [hasFVar] at h
-    · rename_i hz
-      refine ⟨h, fun hyx => hz ?_⟩
-      have hyz := (fvarId_beq_iff y z).mp (by simpa [hasFVar] using h)
-      subst hyz hyx
-      exact (fvarId_beq_iff _ _).mpr rfl
-  | .lambda _ b, k, h => hasFVar_toBvar x y b (k + 1) h
-  | .letIn _ v b, k, h => by
-    simp only [toBvar, hasFVar, Bool.or_eq_true] at h ⊢
-    rcases h with h | h
-    · exact ⟨.inl (hasFVar_toBvar x y v k h).1, (hasFVar_toBvar x y v k h).2⟩
-    · exact ⟨.inr (hasFVar_toBvar x y b (k + 1) h).1, (hasFVar_toBvar x y b (k + 1) h).2⟩
-  | .app a b, k, h => by
-    simp only [toBvar, hasFVar, Bool.or_eq_true] at h ⊢
-    rcases h with h | h
-    · exact ⟨.inl (hasFVar_toBvar x y a k h).1, (hasFVar_toBvar x y a k h).2⟩
-    · exact ⟨.inr (hasFVar_toBvar x y b k h).1, (hasFVar_toBvar x y b k h).2⟩
-  | .construct _ _ args, k, h => hasFVarL_toBvarList x y args k h
-  | .case (_, _) d alts, k, h => by
-    simp only [toBvar, hasFVar, Bool.or_eq_true] at h ⊢
-    rcases h with h | h
-    · exact ⟨.inl (hasFVar_toBvar x y d k h).1, (hasFVar_toBvar x y d k h).2⟩
-    · exact ⟨.inr (hasFVarB_toBvarAlts x y alts k h).1, (hasFVarB_toBvarAlts x y alts k h).2⟩
-  | .proj _ e, k, h => hasFVar_toBvar x y e k h
-  | .fix defs _, k, h => by
-    simp only [toBvar, hasFVar] at h ⊢
-    exact hasFVarD_toBvarDefs x y defs _ h
-
-theorem hasFVarL_toBvarList (x y : FVarId) : ∀ (as : List LBTerm) (k : Nat),
-    hasFVarL y (toBvarList x k as) = true → hasFVarL y as = true ∧ y ≠ x
-  | [], _, h => by simp [toBvarList, hasFVarL] at h
-  | a :: as, k, h => by
-    simp only [toBvarList, hasFVarL, Bool.or_eq_true] at h ⊢
-    rcases h with h | h
-    · exact ⟨.inl (hasFVar_toBvar x y a k h).1, (hasFVar_toBvar x y a k h).2⟩
-    · exact ⟨.inr (hasFVarL_toBvarList x y as k h).1, (hasFVarL_toBvarList x y as k h).2⟩
-
-theorem hasFVarB_toBvarAlts (x y : FVarId) : ∀ (bs : List (List BinderName × LBTerm)) (k : Nat),
-    hasFVarB y (toBvarAlts x k bs) = true → hasFVarB y bs = true ∧ y ≠ x
-  | [], _, h => by simp [toBvarAlts, hasFVarB] at h
-  | (ns, b) :: bs, k, h => by
-    simp only [toBvarAlts, hasFVarB, Bool.or_eq_true] at h ⊢
-    rcases h with h | h
-    · exact ⟨.inl (hasFVar_toBvar x y b _ h).1, (hasFVar_toBvar x y b _ h).2⟩
-    · exact ⟨.inr (hasFVarB_toBvarAlts x y bs k h).1, (hasFVarB_toBvarAlts x y bs k h).2⟩
-
-theorem hasFVarD_toBvarDefs (x y : FVarId) : ∀ (ds : List (@FixDef LBTerm)) (k : Nat),
-    hasFVarD y (toBvarDefs x k ds) = true → hasFVarD y ds = true ∧ y ≠ x
-  | [], _, h => by simp [toBvarDefs, hasFVarD] at h
-  | ⟨_, b, _⟩ :: ds, k, h => by
-    simp only [toBvarDefs, hasFVarD, Bool.or_eq_true] at h ⊢
-    rcases h with h | h
-    · exact ⟨.inl (hasFVar_toBvar x y b k h).1, (hasFVar_toBvar x y b k h).2⟩
-    · exact ⟨.inr (hasFVarD_toBvarDefs x y ds k h).1, (hasFVarD_toBvarDefs x y ds k h).2⟩
-end
-
 section
 variable {ζ : Metalean.Sigs}
 
@@ -778,13 +652,23 @@ theorem np_inst {cfg : ErasureConfig} {a : Expr} (ha : NatPlain cfg a) :
     · trivial
   | _ => intro d h; simp_all [Expr.instantiate1', NatPlain]
 
+/-- The term that `visitMutual` erases for a declaration: the compiled pre-definition if there is one, else the value. -/
+def readValue? (σ : EvalEnv) (ci : ConstantInfo) : Option Expr :=
+  match σ.recPre? ci with
+  | some p => some p
+  | none => ci.value? (allowOpaque := true)
+
+/-- If the constant `d` is a recursor of `decls`, route 6's field condition holds at it (`Erasure.route6RecE`). -/
+def Route6Ok (view : EnvView) (decls : List ConstantInfo) (d : Name) : Prop :=
+  ∀ rv, findDecl decls d = some (.recInfo rv) → route6RecE oldShapesE view decls rv = true
+
 /-- The facts about the program and its closure `decls` that the steps use: the program is the
 Lean form of a well-formed Metalean environment, `decls` is a sub-environment closed under what
-the traversal reads, with distinct kernames and block names, closed read expressions, in the
+the traversal reads (not under the kernel values of definitions with a compiled body, `Erasure.compiledLeaf`), with distinct kernames and block names, closed read expressions, in the
 fragment (`PhaseIDecl`, `MachineFree`, `NatPlain`, no recursor read, syntactic arities) and with
-the shapes that the frame lemma needs (`OwnBlockValues`, `NoIndexFields`); constructor fields are
+the shapes that the frame lemma needs (`MemberValues`, `NoIndexFields`); constructor fields are
 kept whenever the closure has an inductive type; the compiled pre-definitions are well formed
-(`PreDefsOK`), and those of declarations that are not recognized `casesOn` constants are read as
+(`PreDefsB`), and those of declarations that are not recognized `casesOn` constants are read as
 values.
 Reference: the hypotheses of `erases_erase` (`MR E/ErasureFunction.v:1228`): `wf_ext Σ` and the
 abstract environment's relation to `Σ`. -/
@@ -796,22 +680,24 @@ structure CoreEnv {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (P d
   inj : KernameInj decls
   bn : BlockNamesInj decls
   closed : ClosedDecls decls
-  deps : DepClosed decls
-  mfd : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → MachineFree cfg x
-  npd : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → NatPlain cfg x
-  blk : OwnBlockValues decls
+  deps : Machine.DepClosedA decls (compiledLeaf view cfg)
+  mfd : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (compiledLeaf view cfg ci = false ∨ x = ci.type) → MachineFree cfg x
+  npd : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (compiledLeaf view cfg ci = false ∨ x = ci.type) → NatPlain cfg x
+  blk : TravFrame.MemberValues decls
   idx : NoIndexFields decls
   phase : ∀ ci ∈ decls, PhaseIDecl view cfg decls ci
-  recShaped : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → RecShaped cfg decls x
+  recShaped : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → (compiledLeaf view cfg ci = false ∨ x = ci.type) → RecShaped cfg decls x
   arity : ArityTypes decls
   irr : ∀ iv, (∃ ci ∈ decls, ci = .inductInfo iv) → cfg.remove_irrel_constr_args = false
-  pre : PreDefsOK E B view cfg P
+  pre : PreDefsB E B view cfg P
   preRead : ∀ ci ∈ decls, ∀ p, preDef? view cfg ci = some p →
     (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone →
     ConstsIn (fun c => (findDecl decls c).isSome) p ∧ FVarsIn (fun _ => False) p ∧
       MachineFree cfg p ∧ NatPlain cfg p ∧ RecShaped cfg decls p
-  /-- Route 6's field condition on the closure and the view (`collectDeps`'s check; A27). -/
-  r6 : route6ViewE oldShapesE view decls = true
+  /-- Route 6's field condition at the recursors that occur in the terms the traversal erases for the closure's declarations
+  (`collectDeps`'s check, `route6ReadE`). -/
+  r6 : ∀ ci ∈ decls, ∀ v, readValue? (evalEnvOf view cfg decls) ci = some v → IsThm ci = false →
+    casesInfo? decls ci.name = none → ∀ d, nameOccurs d v = true → Route6Ok view decls d
   /-- The view agrees with the program (route 6's check reads it; A27). -/
   hview : ViewAgrees view P
 
@@ -845,9 +731,25 @@ theorem CoreEnv.declsPre {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds �
   have h := hG.preRead ci hci p hp (by simp [EvalEnv.casesOn?, hcs])
   ⟨h.2.1, h.2.2.1⟩
 
+/-- The read expressions of a declaration without a compiled pre-definition are `MachineFree` (the premise of `visit_agree`). -/
+theorem CoreEnv.mfdV {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ}
+    {P decls : List ConstantInfo} {view : EnvView} {cfg : ErasureConfig}
+    (hG : CoreEnv E B P decls view cfg) :
+    ∀ ci ∈ decls, preDef? view cfg ci = none → ∀ x, ReadExpr decls ci x → MachineFree cfg x := fun ci hci hp x hx =>
+  hG.mfd ci hci x hx (.inl (CollectSpec.compiled_false_of_none hp))
+
+/-- A set of declared constants closed under the constants that occur in the terms that `visitMutual` erases for them (of declarations
+that are neither theorems nor recognized `casesOn` constants), and closed under the blocks of definitions, which `visitMutual`
+registers together. Reference: the dependencies `term_global_deps` (`MR E/EAstUtils.v:406`) that `erase_global_deps`
+(`MR E/ErasureFunction.v:1602`) follows, transitively. -/
+def ClosedScope (σ : EvalEnv) (S : Name → Prop) : Prop :=
+  ∀ c, S c → ∃ ci, findDecl σ.decls c = some ci ∧
+    (∀ v, readValue? σ ci = some v → IsThm ci = false → casesInfo? σ.decls c = none → ∀ d, nameOccurs d v = true → S d) ∧
+    ∀ d, ci = .defnInfo d → ∀ g ∈ d.all, S g
+
 /-- What a run of the traversal from the states `st`, `ps` to `st'`, `ps'` guarantees: the state
 invariant holds after it (`StateOK`), the λ□ environment grows by fresh kernames (`LenvExt`), the
-counter does not decrease, and every constant it registers is in the scope `S`. Reference:
+counter does not decrease, and every constant it registers is in every closed scope that contains `S`. Reference:
 `includes_deps` (`MR E/ErasureFunctionProperties.v:41`), the invariant of `erase_global_deps`
 (`MR E/ErasureFunction.v:1602`), and `erase_global_deps_fresh`
 (`MR E/ErasureFunctionProperties.v:1206`). -/
@@ -856,20 +758,28 @@ structure Grows {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : 
   inv : StateOK E B σ st'
   ext : LenvExt st.gdecls st'.gdecls
   next : ps.next ≤ ps'.next
-  scope : ∀ c kn, st.constants[c]? = none → st'.constants[c]? = some kn → S c
+  scope : ∀ c kn, st.constants[c]? = none → st'.constants[c]? = some kn →
+    ∀ S' : Name → Prop, ClosedScope σ S' → (∀ d, S d → S' d) → S' c
 
 /-- A scope of the traversal: a set of constants declared in `decls`, closed under the constants
 that occur (`nameOccurs`, the positions the traversal erases) in the values that `visitMutual`
 erases (those of the declarations `PureM.declInfo?` returns, `TravFrame.declView`: the compiled
 pre-definition of a definition that has one, else the value; of declarations that are neither
 theorems, which the oracle boxes, nor recognized `casesOn` constants, which `visitCases` erases).
+A recursor of the scope satisfies route 6's condition (`Route6Ok`).
 Reference: the dependencies `term_global_deps` (`MR E/EAstUtils.v:406`) that `erase_global_deps`
 (`MR E/ErasureFunction.v:1602`) follows, transitively. -/
 def ScopeOK (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) (S : Name → Prop) :
     Prop :=
   ∀ c, S c → ∃ ci, findDecl decls c = some ci ∧
-    ∀ v, (TravFrame.declView view cfg ci).value? (allowOpaque := true) = some v →
-      IsThm ci = false → casesInfo? decls c = none → ∀ d, nameOccurs d v = true → S d
+    (∀ v, (TravFrame.declView view cfg ci).value? (allowOpaque := true) = some v →
+      IsThm ci = false → casesInfo? decls c = none → ∀ d, nameOccurs d v = true → S d) ∧ Route6Ok view decls c
+
+theorem ClosedScope.scopeOK {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo} {S : Name → Prop}
+    (h : ClosedScope (evalEnvOf view cfg decls) S) (h6 : ∀ c, S c → Route6Ok view decls c) : ScopeOK view cfg decls S := by
+  intro c hc
+  obtain ⟨ci, h1, h2, -⟩ := h c hc
+  exact ⟨ci, h1, fun v hv => h2 v (by rw [← hv, TravFrame.declView_value]; rfl), h6 c hc⟩
 
 /-- The correctness of `visitExpr fuel e` at the pure backend over the closure `decls`: from a
 state with `StateOK`, under locals that are the Lean form of the context (`CtxOK`), on a term
@@ -1284,7 +1194,7 @@ theorem visitExpr_letE_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
       (by rw [show ({ tc with lctx := tc.lctx.mkLetDecl (pureFVar ps.next) x T v nd } :
           TravCtx).config = cfg from hctx.config]; exact hmf.2.1)
       (by rw [show ({ tc with lctx := tc.lctx.mkLetDecl (pureFVar ps.next) x T v nd } :
-          TravCtx).config = cfg from hctx.config]; exact hG.mfd)
+          TravCtx).config = cfg from hctx.config]; exact hG.mfdV)
       hG.blk hG.idx (by rw [show ({ tc with lctx := tc.lctx.mkLetDecl (pureFVar ps.next) x T v nd } :
           TravCtx).config = cfg from hctx.config]; exact hG.declsPre) ?_ ?_ (hfx hfv.2.1)).symm
     · intro y hy l hl
@@ -1799,10 +1709,10 @@ theorem ProgEnv.value_suffix (h : ProgEnv P ζ E B) {ci : ConstantInfo} {v : Exp
         cases hv
 
 /-- A value that `visitMutual` erases (of a declaration of `decls` that is neither a theorem nor a
-recognized `casesOn` constant) mentions only constants of `decls`. -/
+recognized `casesOn` constant, and has no compiled pre-definition) mentions only constants of `decls`. -/
 theorem CoreEnv.value_consts (hG : CoreEnv E B P decls view cfg) {d : Name} {cd : ConstantInfo}
     {w : Expr} (hcd : findDecl decls d = some cd) (hw : cd.value? (allowOpaque := true) = some w)
-    (hthm : IsThm cd = false) (hcs : casesInfo? decls d = none) :
+    (hthm : IsThm cd = false) (hcs : casesInfo? decls d = none) (hpd : preDef? view cfg cd = none) :
     ConstsIn (fun x => (findDecl decls x).isSome) w ∧ ReadExpr decls cd w := by
   obtain ⟨hm, hn⟩ := findDecl_eq_some hcd
   have hr : ReadExpr decls cd w := by
@@ -1815,49 +1725,136 @@ theorem CoreEnv.value_consts (hG : CoreEnv E B P decls view cfg) {d : Name} {cd 
     | opaqueInfo o => cases hw; exact .inr (.inr ⟨o, rfl, rfl⟩)
     | thmInfo _ => cases hthm
     | _ => cases hw
-  exact ⟨(hG.deps _ hm).1 w hr, hr⟩
+  exact ⟨(hG.deps _ hm).1 w hr (.inl (CollectSpec.compiled_false_of_none hpd)), hr⟩
 
-/-- The declarations of `decls` after a declaration of the program form a scope: what
-`visitMutual` erases for one of them mentions only declarations after it (`ProgEnv.value_suffix`),
-or, for a compiled pre-definition, itself and declarations after it (`PreDefsOK`). Reference:
+/-- A member of the block of a definition of `decls` is a definition of `decls` with the same block. -/
+theorem CoreEnv.block_decl (hG : CoreEnv E B P decls view cfg) {d : Name} {dd : DefinitionVal}
+    (hd : findDecl decls d = some (.defnInfo dd)) {g : Name} (hg : g ∈ dd.all) :
+    ∃ dg, findDecl decls g = some (.defnInfo dg) ∧ dg.all = dd.all := by
+  obtain ⟨hm, hn⟩ := findDecl_eq_some hd
+  have hP := (findDecl_eq_some (hG.sub _ hm)).1
+  rcases hG.pre.single dd hP with h | h
+  · rw [h, List.mem_singleton] at hg
+    have hn' : dd.name = d := hn
+    exact ⟨dd, by rw [hg, hn']; exact hd, rfl⟩
+  · obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 h
+    obtain ⟨-, -, P₁, P₀, hP', hmem, -⟩ := hG.pre.pre _ hP p hp
+    obtain ⟨dg, h1, h2, -⟩ := hmem g hg
+    obtain ⟨cg, hcg⟩ := Option.isSome_iff_exists.1 ((hG.deps _ hm).2.1 g hg)
+    have hPg : findDecl P g = some (.defnInfo dg) := by
+      unfold findDecl at h1 ⊢
+      rw [hP', List.find?_append, h1]
+      rfl
+    have := SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hcg
+    rw [hPg] at this
+    cases this
+    exact ⟨dg, hcg, h2⟩
+
+/-- Of two splits of a list with distinct names, if a name is in the first part of the second and in the last part of the first, the
+last part of the second is in the last part of the first. -/
+theorem names_suffix {P A Q C D : List ConstantInfo} (hnd : (P.map (·.name)).Nodup) (h1 : P = A ++ Q) (h2 : P = C ++ D) {x : Name}
+    (hx : x ∈ C.map (·.name)) (hx' : x ∈ Q.map (·.name)) : ∀ y ∈ D.map (·.name), y ∈ Q.map (·.name) := by
+  intro y hy
+  rcases List.append_eq_append_iff.1 (h1.symm.trans h2) with ⟨a, -, rfl⟩ | ⟨a, rfl, -⟩
+  · rw [List.map_append]
+    exact List.mem_append_right _ hy
+  · rw [h1, List.map_append, List.nodup_append] at hnd
+    exact absurd rfl (hnd.2.2 x (by rw [List.map_append]; exact List.mem_append_left _ hx) x hx')
+
+/-- The names of `decls` that are in the end part `P₀` of the program, or are members of a block of definitions with a member in
+`P₀`. -/
+def InSuffix (decls P₀ : List ConstantInfo) (d : Name) : Prop :=
+  (findDecl decls d).isSome ∧ (d ∈ P₀.map (·.name) ∨
+    ∃ dd, findDecl decls d = some (.defnInfo dd) ∧ ∃ g ∈ dd.all, g ∈ P₀.map (·.name))
+
+/-- The names of an end part of the program, with the blocks of definitions that have a member there, form a closed scope: what
+`visitMutual` erases for a declaration mentions only declarations after it (`ProgEnv.value_suffix`),
+or, for a compiled pre-definition, the members of its block and declarations after the oldest of them (`PreDefsB`). Reference:
 `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`), where the declarations are
 erased in the order of the environment. -/
-theorem CoreEnv.suffixScope (hG : CoreEnv E B P decls view cfg) {pre post : List ConstantInfo}
-    {ci : ConstantInfo} (hsplit : P = pre ++ ci :: post) :
-    ScopeOK view cfg decls (fun d => (findDecl decls d).isSome ∧ d ∈ post.map (·.name)) := by
+theorem CoreEnv.suffixScope (hG : CoreEnv E B P decls view cfg) {P₁ P₀ : List ConstantInfo} (hsplit : P = P₁ ++ P₀) :
+    ClosedScope (evalEnvOf view cfg decls) (InSuffix decls P₀) := by
   have hnd := ProgEnv.fresh hG.prog
   rintro d ⟨hds, hdp⟩
   obtain ⟨cd, hcd⟩ := Option.isSome_iff_exists.1 hds
-  refine ⟨cd, hcd, fun w hw hthm' hcs' d' hd' => ?_⟩
-  obtain ⟨cd', hcd', hn'⟩ := List.mem_map.1 hdp
   obtain ⟨hmP, hnP⟩ := findDecl_eq_some (SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hcd)
-  have heq : cd' = cd := List.inj_on_of_nodup_map hnd
-    (by rw [hsplit]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hcd')) hmP
-    (hn'.trans hnP.symm)
-  subst heq
-  obtain ⟨post₁, post₂, hpost⟩ := List.append_of_mem hcd'
-  have hsplit' : P = (pre ++ ci :: post₁) ++ cd' :: post₂ := by rw [hsplit, hpost]; simp
-  have hin : d' ∈ post₂.map (·.name) → d' ∈ post.map (·.name) := fun h => by
-    rw [hpost]
-    simp only [List.map_append, List.map_cons, List.mem_append, List.mem_cons]
-    exact .inr (.inr h)
-  rw [TravFrame.declView_value] at hw
-  rcases hp : preDef? view cfg cd' with _ | p
-  · rw [hp] at hw
-    exact ⟨ConstsIn.nameOccurs (hG.value_consts hcd hw hthm' hcs').1 hd',
-      hin (ConstsIn.nameOccurs (ProgEnv.value_suffix hG.prog hw hthm' _ post₂ hsplit') hd')⟩
-  · rw [hp] at hw
-    cases hw
-    have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ cd'.name).isNone := by
-      simp [EvalEnv.casesOn?, hnP, hcs']
-    have hpd := (hG.preRead cd' (findDecl_eq_some hcd).1 _ hp hcsn).1
-    obtain ⟨hcons, -⟩ := hG.pre _ _ _ _ hsplit' hp
-    refine ⟨ConstsIn.nameOccurs hpd hd', ?_⟩
-    rcases ConstsIn.nameOccurs hcons hd' with h | h
-    · rw [h, hnP]; exact hdp
-    · obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1 h
-      obtain ⟨hz1, hz2⟩ := findDecl_eq_some hz
-      exact hin (hz2 ▸ List.mem_map_of_mem hz1)
+  refine ⟨cd, hcd, fun w hw hthm' hcs' d' hd' => ?_, ?_⟩
+  · unfold readValue? at hw
+    change casesInfo? decls d = none at hcs'
+    rcases hp : preDef? view cfg cd with _ | p
+    · rw [show (evalEnvOf view cfg decls).recPre? cd = none from hp] at hw
+      have hdP₀ : d ∈ P₀.map (·.name) := by
+        rcases hdp with h | ⟨dd, h, g, hg, hgP⟩
+        · exact h
+        · rw [hcd] at h
+          cases h
+          rw [NonRec.single_of_phase (hG.phase _ (findDecl_eq_some hcd).1) hp dd rfl, List.mem_singleton] at hg
+          exact (show dd.name = d from hnP) ▸ hg ▸ hgP
+      obtain ⟨pre, post, hs⟩ := List.append_of_mem hmP
+      refine ⟨ConstsIn.nameOccurs (hG.value_consts hcd hw hthm' hcs' hp).1 hd', .inl ?_⟩
+      exact names_suffix hnd hsplit (C := pre ++ [cd]) (D := post) (by simpa using hs) (x := d)
+        (by rw [← hnP]; exact List.mem_map_of_mem (by simp)) hdP₀ _
+        (ConstsIn.nameOccurs (ProgEnv.value_suffix hG.prog hw hthm' _ post hs) hd')
+    · rw [show (evalEnvOf view cfg decls).recPre? cd = some p from hp] at hw
+      cases hw
+      obtain ⟨dd, rfl⟩ : ∃ dd, cd = .defnInfo dd := by
+        cases cd with
+        | defnInfo dd => exact ⟨dd, rfl⟩
+        | _ => simp [preDef?] at hp
+      have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ (ConstantInfo.defnInfo dd).name).isNone := by
+        simp [EvalEnv.casesOn?, hnP, hcs']
+      have hpd := (hG.preRead _ (findDecl_eq_some hcd).1 _ hp hcsn).1
+      obtain ⟨hself, -, Q₁, Q₀, hQ, hmem, hcons, -⟩ := hG.pre.pre _ hmP _ hp
+      obtain ⟨g, hg, hgP⟩ : ∃ g ∈ dd.all, g ∈ P₀.map (·.name) := by
+        rcases hdp with h | ⟨dd', h, g, hg, hgP⟩
+        · exact ⟨_, hself, hnP ▸ h⟩
+        · rw [hcd] at h
+          cases h
+          exact ⟨g, hg, hgP⟩
+      refine ⟨ConstsIn.nameOccurs hpd hd', ?_⟩
+      rcases ConstsIn.nameOccurs hcons hd' with h | h
+      · obtain ⟨dg, hdg, hall⟩ := hG.block_decl hcd h
+        exact .inr ⟨dg, hdg, g, hall ▸ hg, hgP⟩
+      · obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1 h
+        obtain ⟨hz1, hz2⟩ := findDecl_eq_some hz
+        obtain ⟨d₁, hd₁, -⟩ := hmem g hg
+        obtain ⟨h1, h2⟩ := findDecl_eq_some hd₁
+        exact .inl (names_suffix hnd hsplit hQ (h2 ▸ List.mem_map_of_mem h1) hgP _ (hz2 ▸ List.mem_map_of_mem hz1))
+  · rintro dd rfl g hg
+    obtain ⟨dg, hdg, hall⟩ := hG.block_decl hcd hg
+    refine ⟨by rw [hdg]; rfl, .inr ⟨dg, hdg, ?_⟩⟩
+    rcases hdp with h | ⟨dd', h, g', hg', hgP⟩
+    · refine ⟨d, ?_, h⟩
+      rw [hall, ← show dd.name = d from hnP]
+      exact NonRec.ProgEnv.mem_all hG.prog hmP
+    · rw [hcd] at h
+      cases h
+      exact ⟨g', hall ▸ hg', hgP⟩
+
+/-- The constants of a closed scope at which route 6's condition holds form a closed scope: it holds at every constant that occurs in
+a term that `visitMutual` erases (`CoreEnv.r6`), and a member of a block of definitions is no recursor. -/
+theorem CoreEnv.route6Scope (hG : CoreEnv E B P decls view cfg) {S : Name → Prop} (h : ClosedScope (evalEnvOf view cfg decls) S) :
+    ClosedScope (evalEnvOf view cfg decls) (fun d => S d ∧ Route6Ok view decls d) := by
+  rintro c ⟨hc, -⟩
+  obtain ⟨ci, h1, h2, h3⟩ := h c hc
+  have h1' : findDecl decls c = some ci := h1
+  obtain ⟨hm, hn⟩ := findDecl_eq_some h1'
+  refine ⟨ci, h1, fun v hv ht hcs d hd => ⟨h2 v hv ht hcs d hd, hG.r6 ci hm v hv ht (hn ▸ hcs) d hd⟩, fun d hd g hg =>
+    ⟨h3 d hd g hg, fun rv hrv => ?_⟩⟩
+  subst hd
+  obtain ⟨dg, hdg, -⟩ := hG.block_decl h1' hg
+  rw [hdg] at hrv
+  cases hrv
+
+/-- All constants of `decls` at which route 6's condition holds form a closed scope. -/
+theorem CoreEnv.declScope (hG : CoreEnv E B P decls view cfg) :
+    ClosedScope (evalEnvOf view cfg decls) (fun d => (findDecl decls d).isSome ∧ Route6Ok view decls d) := by
+  refine hG.route6Scope fun c hc => ?_
+  obtain ⟨S, h1, h2, h3⟩ := hG.suffixScope (P₁ := []) rfl c ⟨hc, .inl (by
+    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.1 hc
+    obtain ⟨h1, h2⟩ := findDecl_eq_some (SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hci)
+    exact h2 ▸ List.mem_map_of_mem h1)⟩
+  exact ⟨S, h1, fun v hv ht hcs d hd => (h2 v hv ht hcs d hd).1, fun d hd g hg => (h3 d hd g hg).1⟩
 
 /-- A declaration of the program is not after itself. -/
 theorem not_mem_post (hG : CoreEnv E B P decls view cfg) {pre post : List ConstantInfo}
@@ -1875,35 +1872,74 @@ Reference: `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`), 
 declarations are erased in the order of the environment. -/
 theorem CoreEnv.valueScope (hG : CoreEnv E B P decls view cfg) {c : Name} {ci : ConstantInfo}
     (hci : findDecl decls c = some ci) {v : Expr} (hv : ci.value? (allowOpaque := true) = some v)
-    (hthm : IsThm ci = false) (hcs : casesInfo? decls c = none) :
-    ∃ S', ScopeOK view cfg decls S' ∧ (∀ d, nameOccurs d v = true → S' d) ∧ ¬ S' c := by
+    (hthm : IsThm ci = false) (hcs : casesInfo? decls c = none) (hpd : preDef? view cfg ci = none) :
+    ∃ S', ClosedScope (evalEnvOf view cfg decls) S' ∧ (∀ d, S' d → Route6Ok view decls d) ∧ (∀ d, nameOccurs d v = true → S' d) ∧
+      ¬ S' c := by
   obtain ⟨hm, hn⟩ := findDecl_eq_some (SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hci)
   obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hm
-  refine ⟨_, hG.suffixScope hsplit, fun d hd => ?_, fun h => not_mem_post hG hsplit (hn ▸ h.2)⟩
-  exact ⟨ConstsIn.nameOccurs (hG.value_consts hci hv hthm hcs).1 hd,
-    ConstsIn.nameOccurs (ProgEnv.value_suffix hG.prog hv hthm pre post hsplit) hd⟩
+  have hnc := not_mem_post hG hsplit
+  obtain ⟨hmd, hnd⟩ := findDecl_eq_some hci
+  refine ⟨_, hG.route6Scope (hG.suffixScope (P₁ := pre ++ [ci]) (P₀ := post) (by simpa using hsplit)), fun _ h => h.2,
+    fun d hd => ⟨?_, ?_⟩, ?_⟩
+  · exact ⟨ConstsIn.nameOccurs (hG.value_consts hci hv hthm hcs hpd).1 hd,
+      .inl (ConstsIn.nameOccurs (ProgEnv.value_suffix hG.prog hv hthm pre post hsplit) hd)⟩
+  · refine hG.r6 ci hmd v ?_ hthm (hnd ▸ hcs) d hd
+    unfold readValue?
+    rw [show (evalEnvOf view cfg decls).recPre? ci = none from hpd]
+    exact hv
+  · rintro ⟨⟨-, h | ⟨dd, h, g, hg, hgP⟩⟩, -⟩
+    · exact hnc (hn ▸ h)
+    · rw [hci] at h
+      cases h
+      rw [NonRec.single_of_phase (hG.phase _ (findDecl_eq_some hci).1) hpd dd rfl, List.mem_singleton] at hg
+      rw [hg] at hgP
+      exact hnc hgP
 
-/-- The compiled pre-definition of a declaration of `decls` has a scope that does not hold the
-declaration, apart from the declaration itself, which the fixpoint's variable erases: its other
-constants are declarations of `decls` after it in the program (`PreDefsOK`). This is what keeps
-the traversal from registering the declaration while it erases its fixpoint's body. Reference:
+/-- The compiled pre-definition of a declaration of `decls` has a closed scope that holds no member of
+the declaration's block, apart from the members themselves, which the fixpoint's variables erase: its other
+constants are declarations of `decls` after the oldest member (`PreDefsB`). This is what keeps
+the traversal from registering a member while it erases the fixpoint's bodies. The scope is the same for all members. Reference:
 `erase_global_deps_fresh` (`MR E/ErasureFunctionProperties.v:1206`). -/
 theorem CoreEnv.preScope (hG : CoreEnv E B P decls view cfg) {c : Name} {ci : ConstantInfo}
     (hci : findDecl decls c = some ci) {p : Expr} (hp : preDef? view cfg ci = some p)
     (hcs : casesInfo? decls c = none) :
-    ∃ S', ScopeOK view cfg decls S' ∧ (∀ d, nameOccurs d p = true → d = c ∨ S' d) ∧ ¬ S' c := by
+    ∃ S', ClosedScope (evalEnvOf view cfg decls) S' ∧ (∀ d, S' d → Route6Ok view decls d) ∧
+      (∀ d, nameOccurs d p = true → d ∈ ci.all ∨ S' d) ∧ ∀ g ∈ ci.all, ¬ S' g := by
   obtain ⟨hm, hn⟩ := findDecl_eq_some (SrcDefeq.findDecl_sub (σ := evalEnvOf view cfg decls) hG.sub hci)
-  obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hm
   have hcsn : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ ci.name).isNone := by
     simp [EvalEnv.casesOn?, hn, hcs]
   have hpd := (hG.preRead ci (findDecl_eq_some hci).1 p hp hcsn).1
-  obtain ⟨hcons, -⟩ := hG.pre _ _ _ _ hsplit hp
-  refine ⟨_, hG.suffixScope hsplit, fun d hd => ?_, fun h => not_mem_post hG hsplit (hn ▸ h.2)⟩
-  rcases ConstsIn.nameOccurs hcons hd with h | h
-  · exact .inl (h.trans hn)
-  · obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1 h
-    obtain ⟨hz1, hz2⟩ := findDecl_eq_some hz
-    exact .inr ⟨ConstsIn.nameOccurs hpd hd, hz2 ▸ List.mem_map_of_mem hz1⟩
+  obtain ⟨-, -, Q₁, Q₀, hQ, hmem, hcons, -⟩ := hG.pre.pre _ hm _ hp
+  have hnd := ProgEnv.fresh hG.prog
+  rw [hQ, List.map_append, List.nodup_append] at hnd
+  have hout : ∀ g ∈ ci.all, g ∉ Q₀.map (·.name) := fun g hg hg' => by
+    obtain ⟨d₁, hd₁, -⟩ := hmem g hg
+    obtain ⟨h1, h2⟩ := findDecl_eq_some hd₁
+    exact hnd.2.2 g (h2 ▸ List.mem_map_of_mem h1) g hg' rfl
+  have hthm : IsThm ci = false := by
+    cases ci with
+    | thmInfo _ => simp [preDef?] at hp
+    | _ => rfl
+  obtain ⟨hmd, hnm⟩ := findDecl_eq_some hci
+  have h6 : ∀ d, nameOccurs d p = true → Route6Ok view decls d := fun d hd =>
+    hG.r6 ci hmd p (by unfold readValue?; rw [show (evalEnvOf view cfg decls).recPre? ci = some p from hp]) hthm (hnm ▸ hcs) d hd
+  refine ⟨_, hG.route6Scope (hG.suffixScope hQ), fun _ h => h.2, fun d hd => ?_, ?_⟩
+  · rcases ConstsIn.nameOccurs hcons hd with h | h
+    · exact .inl h
+    · obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1 h
+      obtain ⟨hz1, hz2⟩ := findDecl_eq_some hz
+      exact .inr ⟨⟨ConstsIn.nameOccurs hpd hd, .inl (hz2 ▸ List.mem_map_of_mem hz1)⟩, h6 d hd⟩
+  · rintro g hg ⟨⟨-, h | ⟨dd, h, g', hg', hgP⟩⟩, -⟩
+    · exact hout g hg h
+    · obtain ⟨d, rfl⟩ : ∃ d, ci = .defnInfo d := by
+        cases ci with
+        | defnInfo d => exact ⟨d, rfl⟩
+        | _ => simp [preDef?] at hp
+      obtain ⟨dg, hdg, hall⟩ := hG.block_decl hci hg
+      rw [hdg] at h
+      cases h
+      rw [hall] at hg'
+      exact hout g' hg' hgP
 
 end
 
@@ -2040,9 +2076,9 @@ variable {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {σ : EvalEnv
 theorem StateOK.congr {st st' : ErasureState} (h : StateOK E B σ st)
     (hc : st'.constants = st.constants) (hi : st'.inductives = st.inductives)
     (hg : st'.gdecls = st.gdecls) : StateOK E B σ st' := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h
-  exact ⟨by rw [hc, hg]; exact h1, by rw [hi, hg]; exact h2, by rw [hc, hi, hg]; exact h3,
-    by rw [hi]; exact h4, by rw [hg]; exact h5⟩
+  obtain ⟨⟨h1, h2, h3, h4, h5⟩, h6⟩ := h
+  exact ⟨⟨by rw [hc, hg]; exact h1, by rw [hi, hg]; exact h2, by rw [hc, hi, hg]; exact h3,
+    by rw [hi]; exact h4, by rw [hg]; exact h5⟩, by unfold BlocksWhole; rw [hc]; exact h6⟩
 
 end
 
@@ -2111,7 +2147,7 @@ theorem visitMutual_fix_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
     {S : Name → Prop} {st st' : ErasureState} {tc : TravCtx} {ps ps' : PureState}
     (hsc : ScopeOK view cfg decls S) (hS : S c) (hcfg : tc.config = cfg)
     (hcs : casesInfo? decls c = none) (hci : findDecl decls c = some ci)
-    (hp : preDef? view cfg ci = some p) (hok : StateOK E B (evalEnvOf view cfg decls) st)
+    (hp : preDef? view cfg ci = some p) (hlen : ci.all.length = 1) (hok : StateOK E B (evalEnvOf view cfg decls) st)
     (hnew : st.constants[c]? = none)
     (hrun : (visitMutual (m := PureM) (fuel + 1) c).runPure st tc ⟨decls, view⟩ ps =
       .ok (((), st'), ps')) :
@@ -2124,8 +2160,13 @@ theorem visitMutual_fix_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
   obtain ⟨hmP, hname⟩ := findDecl_eq_some hciP
   have hci' : ConstantInfo.defnInfo d ∈ decls := (findDecl_eq_some hci).1
   have hnb : KnNotBlock (evalEnvOf view cfg decls) c := knNotBlock_of_emits hG.bn hci rfl
+  obtain ⟨hself, -, -, -, -, -, -, hcat', pM, TM, hptr, -, hpty⟩ := hG.pre.pre _ hmP p hp
+  have hcat := hcat' _ hself
   have hall : d.all = [c] := by
-    rw [← hname]; exact (NonRec.ProgEnv.scoped hG.prog hmP (v := d.value) rfl).1
+    obtain ⟨x, hx⟩ := List.length_eq_one_iff.1 hlen
+    have hx' : d.all = [x] := hx
+    rw [hx, List.mem_singleton] at hself
+    rw [hx', ← hself, hname]
   have hocclam : nameOccurs d.name p = true ∧ p.isLambda = true := by
     simp only [preDef?] at hp
     split at hp
@@ -2139,13 +2180,9 @@ theorem visitMutual_fix_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
       · cases hp
     · cases hp
   obtain ⟨hocc, hlam⟩ := hocclam
-  have hlen : (ConstantInfo.defnInfo d).all.length = 1 := by
-    rw [show (ConstantInfo.defnInfo d).all = d.all from rfl, hall]; rfl
   have hcsN : (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩
       (ConstantInfo.defnInfo d).name).isNone := by simp [EvalEnv.casesOn?, hname, hcs]
   obtain ⟨-, hpcl, hpmf, hpnp, hprf⟩ := hG.preRead _ hci' p hp hcsN
-  obtain ⟨P₁, P₀, hsplit⟩ := List.append_of_mem hmP
-  obtain ⟨-, hcat, pM, TM, hptr, -, hpty⟩ := hG.pre P₁ _ P₀ p hsplit hp
   obtain ⟨η, hBc, -⟩ := ProgEnv.lookup_def hG.prog hciP
   obtain ⟨-, -, -, tf, -, htf, -⟩ := ProgEnv.lookup hG.prog hG.wf hciP
   have hdv : TravFrame.declView view cfg (.defnInfo d) = .defnInfo { d with value := p } := by
@@ -2163,13 +2200,13 @@ theorem visitMutual_fix_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
       addAxiom_ok (StateOK.congr hok hcd hid hgd) hG.inj hci hnb (by rw [hcd]; exact hnew) (.inr hax)
     rw [hrun''] at hrun
     cases hrun
-    refine ⟨⟨hok'', by rw [← hgd]; exact hext'', Nat.le_refl _, fun c' kn h0 h1 => ?_⟩,
+    refine ⟨⟨hok'', by rw [← hgd]; exact hext'', Nat.le_refl _, fun c' kn h0 h1 S' _ hle => ?_⟩,
       toKername c, by rw [hc'']; exact Erasure.AssocMap.getElem?_insert_self⟩
     rw [hc'', Erasure.AssocMap.getElem?_insert] at h1
     split at h1
     · rename_i hcc
       rw [← beq_iff_eq.1 hcc]
-      exact hS
+      exact hle _ hS
     · rw [hcd, h0] at h1
       cases h1
   rw [visitMutual, runPure_read_bind, runPure_bind, show (liftM (Backend.declInfo? (m := PureM)
@@ -2332,8 +2369,8 @@ theorem visitMutual_fix_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
           config := tc.config, decl := c } ⟨decls, view⟩ ⟨ps.next + 1⟩ = .ok ((t, st₂), ps₂) := by
       rw [← hW]
       have hmf' : MachineFree tc.config p := hcfg ▸ hpmf
-      have hmfd' : ∀ ci ∈ decls, ∀ x, ReadExpr decls ci x → MachineFree tc.config x :=
-        hcfg ▸ hG.mfd
+      have hmfd' : ∀ ci ∈ decls, preDef? view tc.config ci = none → ∀ x, ReadExpr decls ci x → MachineFree tc.config x :=
+        hcfg ▸ hG.mfdV
       have hpre' : ∀ ci ∈ decls, ∀ q, preDef? view tc.config ci = some q →
           casesInfo? decls ci.name = none → FVarsIn (fun _ => False) q ∧ MachineFree tc.config q :=
         hcfg ▸ hG.declsPre
@@ -2346,7 +2383,7 @@ theorem visitMutual_fix_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
         [(some (pureFVar ps.next), .vfix tf)] p pM :=
       hptr.mono ⟨fun _ _ h => (nomatch h), fun _ _ h => (nomatch h)⟩
     have hpS : ∀ d', nameOccurs d' p = true → S d' := by
-      obtain ⟨ci₀, hci₀, hval₀⟩ := hsc c hS
+      obtain ⟨ci₀, hci₀, hval₀, -⟩ := hsc c hS
       rw [hci] at hci₀
       cases hci₀
       exact hval₀ p (by rw [hdv]; rfl) rfl hcs
@@ -2365,13 +2402,16 @@ theorem visitMutual_fix_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
         exact ConstAt.occursAt hcat ho
     have ⟨her, hdeps, hgr⟩ := ih.expr fuel (Nat.le_refl _) p hctx0 hsc
       (hinS fun d' h => .inr (hpS d' h)) hpmf hpnp hprf hokb htrp ⟨TM, hpty⟩ hW'
-    obtain ⟨S', hsc', hpS', hcS'⟩ := hG.preScope hci hp hcs
-    obtain ⟨-, -, hgr'⟩ := ih.expr fuel (Nat.le_refl _) p hctx0 hsc' (hinS hpS') hpmf hpnp hprf
+    obtain ⟨S', hsc', h6', hpS', hcS'⟩ := hG.preScope hci hp hcs
+    obtain ⟨-, -, hgr'⟩ := ih.expr fuel (Nat.le_refl _) p hctx0 (hsc'.scopeOK h6')
+      (hinS fun d' h => (hpS' d' h).imp_left fun h' => List.mem_singleton.1 (hall ▸ h')) hpmf hpnp hprf
       hokb htrp ⟨TM, hpty⟩ hW'
     have hnew₂ : st₂.constants[c]? = none := by
       cases h : st₂.constants[c]? with
       | none => rfl
-      | some kn => exact (hcS' (hgr'.scope c kn (by rw [hcb]; exact hnew) h)).elim
+      | some kn =>
+        exact (hcS' c (by show c ∈ d.all; rw [hall]; exact List.mem_singleton.2 rfl)
+          (hgr'.scope c kn (by rw [hcb]; exact hnew) h S' hsc' fun _ h => h)).elim
     have hcl0 : closedn 0 t = true := by
       have := Erases.closed htrp her
       rwa [countP_none hctx0.nobv] at this
@@ -2389,35 +2429,34 @@ theorem visitMutual_fix_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
         · cases h
     have hd : ErasesDecl E B (evalEnvOf view cfg decls) (.defnInfo d)
         ⟨some (.fix [⟨fixDefName c, toBvar (pureFVar ps.next) 0 t, 0⟩] 0)⟩ := by
-      unfold ErasesDecl
-      rw [show (ConstantInfo.defnInfo d).value? (allowOpaque := true) = some d.value from rfl]
-      exact .inr (.inr ⟨hax, p, pureFVar ps.next, t, tf, hp, by rw [hname], hcat, ⟨pM, hptr⟩, htf,
-        her, hcl1, hfv1⟩)
-    obtain ⟨hok₃, hext₃⟩ := hgr.inv.register hG.inj hci hnb hnew₂ hd fun b hb => by
+      rw [← hname]
+      exact ErasesDecl.single rfl (by rw [hname]; exact hci) hax hp hcat ⟨pM, hptr⟩ htf her hcl1 hfv1
+    obtain ⟨hok₃, hext₃⟩ := hgr.inv.register hG.inj hci hnb hnew₂ hd (fun b hb => by
       cases hb
       refine ⟨.fix fun d' hd' => ?_, ?_, fun y => ?_⟩
       · simp only [List.mem_singleton] at hd'
         subst hd'
         exact ErasesDeps.toBvar hdeps 0
       · simpa [closedn, closednD] using hcl1
-      · simpa [hasFVar, hasFVarD] using hfv1 y
+      · simpa [hasFVar, hasFVarD] using hfv1 y) fun d' h _ => by cases h; exact hlen
     refine ⟨⟨StateOK.congr hok₃ hc' hi' hg', ?_, hps ▸ Nat.le_trans (Nat.le_succ _) hgr.next, ?_⟩,
       toKername c, ?_⟩
     · rw [hg', ← hgb]
       exact LenvExt.trans hgr.ext hext₃
-    · intro c' kn h0 h1
+    · intro c' kn h0 h1 S'' hcl'' hle
       rw [hc'] at h1
       change (st₂.constants.insert c (toKername c))[c']? = some kn at h1
       rw [Erasure.AssocMap.getElem?_insert] at h1
       split at h1
       · rename_i hcc
         rw [← beq_iff_eq.1 hcc]
-        exact hS
-      · exact hgr.scope c' kn (by rw [hcb]; exact h0) h1
+        exact hle _ hS
+      · exact hgr.scope c' kn (by rw [hcb]; exact h0) h1 S'' hcl'' hle
     · rw [hc']
       exact Erasure.AssocMap.getElem?_insert_self
 
-/-- The `visitMutual` step, from `visitExpr` at `fuel`: an axiom, or a remapped declaration, is
+/-- The `visitMutual` step for a constant that has no compiled pre-definition or is alone in its block (`visitMutual_step`, in
+`Core/MutualBlock.lean`, has the other case), from `visitExpr` at `fuel`: an axiom, or a remapped declaration, is
 registered by `addAxiom` (`addAxiom_ok`); a definition's or an opaque's value, which is not
 recursive (`isRecursiveDecl_false`), is erased in the empty context (it is closed, so as under the
 caller's locals, `visit_agree`), and registered with its erasure (`StateOK.register`); the
@@ -2427,14 +2466,15 @@ definition with a compiled pre-definition is erased as a fixpoint (`visitMutual_
 Reference: `erase_constant_body` (`MR E/ErasureFunction.v:1309`) in the `ConstantDecl` step of
 `erase_global_deps` (`MR E/ErasureFunction.v:1602`); `erase_global_deps_fresh`
 (`MR E/ErasureFunctionProperties.v:1206`). -/
-theorem visitMutual_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
-    (ih : StepIH E B view cfg decls fuel) {c : Name} :
+theorem visitMutual_step_single (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
+    (ih : StepIH E B view cfg decls fuel) {c : Name}
+    (h1 : ∀ ci p, findDecl decls c = some ci → preDef? view cfg ci = some p → ci.all.length = 1) :
     MutualSpec E B view cfg decls (fuel + 1) c := by
   intro S st tc ps st' ps' hsc hS hcfg hnt hcs hemc hok hnew hrun
   obtain ⟨ci, hci, hem⟩ := hemc
   rcases hpd : preDef? view cfg ci with _ | p
   swap
-  · exact visitMutual_fix_step hG ih hsc hS hcfg hcs hci hpd hok hnew hrun
+  · exact visitMutual_fix_step hG ih hsc hS hcfg hcs hci hpd (h1 ci p hci hpd) hok hnew hrun
   have hdv : TravFrame.declView view cfg ci = ci := by
     unfold TravFrame.declView
     rw [hpd]
@@ -2452,7 +2492,8 @@ theorem visitMutual_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
     | _ => rfl
   have hall : ci.all.length = 1 := by
     cases hv : ci.value? (allowOpaque := true) with
-    | some v => rw [(NonRec.ProgEnv.scoped hG.prog hmP hv).1]; rfl
+    | some v =>
+      rw [(NonRec.ProgEnv.scoped hG.prog hmP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv).1]; rfl
     | none =>
       rcases hem with hem | ⟨q, rfl, -⟩
       · cases ci <;> simp_all [ConstantInfo.value?, EmitsConst, ConstantInfo.all]
@@ -2469,13 +2510,13 @@ theorem visitMutual_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
       addAxiom_ok (StateOK.congr hok hcd hid hgd) hG.inj hci hnb (by rw [hcd]; exact hnew) hax
     rw [hrun''] at hrun
     cases hrun
-    refine ⟨⟨hok'', by rw [← hgd]; exact hext'', Nat.le_refl _, fun c' kn h0 h1 => ?_⟩,
+    refine ⟨⟨hok'', by rw [← hgd]; exact hext'', Nat.le_refl _, fun c' kn h0 h1 S' _ hle => ?_⟩,
       toKername c, by rw [hc'']; exact Erasure.AssocMap.getElem?_insert_self⟩
     rw [hc'', Erasure.AssocMap.getElem?_insert] at h1
     split at h1
     · rename_i hcc
       rw [← beq_iff_eq.1 hcc]
-      exact hS
+      exact hle _ hS
     · rw [hcd, h0] at h1
       cases h1
   rw [visitMutual, runPure_read_bind, runPure_bind, show (liftM (Backend.declInfo? (m := PureM) tc.config c) :
@@ -2557,7 +2598,7 @@ theorem visitMutual_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
   all_goals
     have hax : axiomatized view cfg ci = false := by
       simp [axiomatized, hall, hname, hie, hext] <;> rfl
-    have hnr := isRecursiveDecl_false hG.prog hciP hv
+    have hnr := isRecursiveDecl_false hG.prog hciP (NonRec.single_of_phase (hG.phase _ hci') hpd) hv
     have hval : ci.value! (allowOpaque := true) = v := by cases ci <;> cases hv <;> rfl
     have hno : name_occurs (m := PureM) c v = false := by
       rw [name_occurs_eq]
@@ -2588,10 +2629,11 @@ theorem visitMutual_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
           | refine KeepsCG.bind ?_ fun _ => ?_
           | refine KeepsCG.ite (fun _ => ?_) (fun _ => ?_) : KeepsCG ⟨decls, view⟩ _) _ _ _ _ _ _ hrun
     dsimp only at hW
-    have hread := (hG.value_consts hci hv hthm hcs).2
+    have hread := (hG.value_consts hci hv hthm hcs hpd).2
+    have hleaf := CollectSpec.compiled_false_of_none hpd
     have hvcl : FVarsIn (fun _ => False) v := hG.closed ci hci' v (.inl hread)
-    have hmfv : MachineFree cfg v := hG.mfd ci hci' v hread
-    have hnpv : NatPlain cfg v := hG.npd ci hci' v hread
+    have hmfv : MachineFree cfg v := hG.mfd ci hci' v hread (.inl hleaf)
+    have hnpv : NatPlain cfg v := hG.npd ci hci' v hread (.inl hleaf)
     have hW' : (visitExpr (m := PureM) fuel v).runPure sb
         { lctx := tc.lctx, locals := [], config := tc.config, decl := c } ⟨decls, view⟩ ps =
           .ok ((t, st₂), ps₂) := by
@@ -2602,7 +2644,7 @@ theorem visitMutual_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
         (by rw [show ({ lctx := tc.lctx, locals := [], config := tc.config, decl := c } :
           TravCtx).config = cfg from hcfg]; exact hmfv)
         (by rw [show ({ lctx := tc.lctx, locals := [], config := tc.config, decl := c } :
-          TravCtx).config = cfg from hcfg]; exact hG.mfd)
+          TravCtx).config = cfg from hcfg]; exact hG.mfdV)
         hG.blk hG.idx
         (by rw [show ({ lctx := tc.lctx, locals := [], config := tc.config, decl := c } :
           TravCtx).config = cfg from hcfg]; exact hG.declsPre)
@@ -2612,7 +2654,7 @@ theorem visitMutual_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
       ⟨.nil, fun _ h => (nomatch h), fun _ => rfl, fun _ _ => rfl, (fun _ _ h => by cases h), hcfg⟩
     obtain ⟨e₀, T₀, htr, hty⟩ := ProgEnv.value_typed hG.prog hG.wf hmP hv hthm
     have hoccS : ∀ d, nameOccurs d v = true → S d := by
-      obtain ⟨ci₀, hci₀, hval₀⟩ := hsc c hS
+      obtain ⟨ci₀, hci₀, hval₀, -⟩ := hsc c hS
       rw [hci] at hci₀
       cases hci₀
       exact hval₀ v (by rw [hdv]; exact hv) hthm hcs
@@ -2622,37 +2664,37 @@ theorem visitMutual_step (hG : CoreEnv E B P decls view cfg) {fuel : Nat}
           S₀ d us :=
       fun h d _ ho => ⟨fun _ => h d ho.nameOccurs, fun h' => absurd h' (by simp)⟩
     have ⟨her, hdeps, hgr⟩ := ih.expr fuel (Nat.le_refl _) v hctx0 hsc (hin hoccS) hmfv hnpv
-      (hG.recShaped ci hci' v hread) hokb htr ⟨T₀, hty⟩ hW'
-    obtain ⟨S', hsc', hvS', hcS'⟩ := hG.valueScope hci hv hthm hcs
-    obtain ⟨-, -, hgr'⟩ := ih.expr fuel (Nat.le_refl _) v hctx0 hsc' (hin hvS') hmfv hnpv
-      (hG.recShaped ci hci' v hread) hokb htr ⟨T₀, hty⟩ hW'
+      (hG.recShaped ci hci' v hread (.inl hleaf)) hokb htr ⟨T₀, hty⟩ hW'
+    obtain ⟨S', hsc', h6', hvS', hcS'⟩ := hG.valueScope hci hv hthm hcs hpd
+    obtain ⟨-, -, hgr'⟩ := ih.expr fuel (Nat.le_refl _) v hctx0 (hsc'.scopeOK h6') (hin hvS') hmfv hnpv
+      (hG.recShaped ci hci' v hread (.inl hleaf)) hokb htr ⟨T₀, hty⟩ hW'
     have hnew₂ : st₂.constants[c]? = none := by
       cases h : st₂.constants[c]? with
       | none => rfl
-      | some kn => exact (hcS' (hgr'.scope c kn (by rw [hcb]; exact hnew) h)).elim
+      | some kn => exact (hcS' (hgr'.scope c kn (by rw [hcb]; exact hnew) h S' hsc' fun _ h => h)).elim
     have hd : ErasesDecl E B (evalEnvOf view cfg decls) ci ⟨some t⟩ := by
       unfold ErasesDecl
       rw [hv]
       exact .inr (.inl ⟨hax, hpd, t, rfl, her⟩)
-    obtain ⟨hok₃, hext₃⟩ := hgr.inv.register hG.inj hci hnb hnew₂ hd fun b hb => by
+    obtain ⟨hok₃, hext₃⟩ := hgr.inv.register hG.inj hci hnb hnew₂ hd (fun b hb => by
       cases hb
       refine ⟨hdeps, by simpa using Erases.closed htr her, fun x => ?_⟩
       cases hx : hasFVar x t
       · rfl
       · exact (Erases.hasFVar_of her (fun _ => False) (fun _ _ h => nomatch h)
-          (KFV.of_fvarsIn hvcl) x hx).elim
+          (KFV.of_fvarsIn hvcl) x hx).elim) fun d' h _ => by cases h; exact hall
     refine ⟨⟨StateOK.congr hok₃ hc' hi' hg', ?_, hps ▸ hgr.next, ?_⟩, toKername c, ?_⟩
     · rw [hg', ← hgb]
       exact LenvExt.trans hgr.ext hext₃
-    · intro c' kn h0 h1
+    · intro c' kn h0 h1 S'' hcl'' hle
       rw [hc'] at h1
       change (st₂.constants.insert c (toKername c))[c']? = some kn at h1
       rw [Erasure.AssocMap.getElem?_insert] at h1
       split at h1
       · rename_i hcc
         rw [← beq_iff_eq.1 hcc]
-        exact hS
-      · exact hgr.scope c' kn (by rw [hcb]; exact h0) h1
+        exact hle _ hS
+      · exact hgr.scope c' kn (by rw [hcb]; exact h0) h1 S'' hcl'' hle
     · rw [hc']
       exact Erasure.AssocMap.getElem?_insert_self
 

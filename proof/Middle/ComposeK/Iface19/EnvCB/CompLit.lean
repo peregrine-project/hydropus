@@ -1,5 +1,8 @@
 import Middle.ComposeK.Iface19.ProgsCF
-import Middle.Feat.TypOnce.RunSplit
+import Middle.Feat.TypOnce.RunFront
+import Middle.Feat.TypOnce.RunBack
+import Middle.Shrink.Unrec.Pass
+import NaturalModel.Norm.Norm2WhnfX
 
 /-! # The benchmark `const_fold`: the literals of the compiler's run
 
@@ -13,9 +16,9 @@ open Middle.Feat.TypOnce
 
 val_lit cbL0 : Pipeline.Spec.LProg := runK1 cbP
 val_lit cbL1 : Pipeline.Spec.LProg := runFront cbP
-val_lit cbL2 : Pipeline.Spec.LProg := (runFront cbP).bind (Middle.M4.m4Prog 3)
-val_lit cbNames : List Lean.Name := ((runFront cbP).bind (Middle.M4.m4Prog 3)).bind runNames
-val_lit cbCodes : List Nat := (((runFront cbP).bind (Middle.M4.m4Prog 3)).bind runNames).map codes
-val_lit cbM : Nat := ((((runFront cbP).bind (Middle.M4.m4Prog 3)).bind runNames).map codes).bind pickM
+val_lit cbL2 : Pipeline.Spec.LProg := (runFront cbP).bind (Middle.Unrec.boxProg 3)
+val_lit cbNames : List Lean.Name := ((runFront cbP).bind (Middle.Unrec.boxProg 3)).bind runNames
+val_lit cbCodes : List Nat := (((runFront cbP).bind (Middle.Unrec.boxProg 3)).bind runNames).map codes
+val_lit cbM : Nat := ((((runFront cbP).bind (Middle.Unrec.boxProg 3)).bind runNames).map codes).bind pickM
 
 end Middle.ComposeK.Iface19

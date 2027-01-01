@@ -64,7 +64,7 @@ theorem ρL_lenv : ρL.lenv = lenvL := rfl
 theorem gNL : GEnvC ρL iidN 2 (fun c => (fun _ => 0) c + c.val) :=
   ⟨⟨rfl, Erasure.nameToString `Nat, ![Erasure.nameToString `Nat.zero, Erasure.nameToString `Nat.succ], rfl⟩⟩
 
-theorem bEnvL : BEnv ρL := ⟨rfl, rfl⟩
+theorem bEnvL : BEnv ρL := ⟨rfl, rfl, rfl⟩
 
 /-! ## The model -/
 

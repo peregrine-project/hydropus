@@ -52,6 +52,8 @@ inductive Fam where
   | uint (w : Nat)
   | int
   | array
+  /-- A linked function on numbers, of any arity. -/
+  | kernel
   deriving DecidableEq, Repr
 
 /-- **A builtin operation**, as every stage reads it. Counterpart: an entry
@@ -107,8 +109,11 @@ def isArrayOp (n : Name) : Bool := n.getPrefix == `Array
 def arrTblPart : List BuiltinOp :=
   (aiOps.filter fun e => isArrayOp e.1).map fun e => ofFO .array e (emitOf e.1)
 
+/-- The kernels, in the order of `natOpsK`. -/
+def kernTblPart : List BuiltinOp := natOpsK.map fun o => ofNatOp .kernel o (emitOf o.name)
+
 /-- **The builtin table.** -/
-def builtinTbl : List BuiltinOp := natTblPart ++ uintTblPart ++ intTblPart ++ arrTblPart
+def builtinTbl : List BuiltinOp := natTblPart ++ uintTblPart ++ intTblPart ++ arrTblPart ++ kernTblPart
 
 
 /-! ## The old tables, derived -/
@@ -117,15 +122,15 @@ def builtinTbl : List BuiltinOp := natTblPart ++ uintTblPart ++ intTblPart ++ ar
 theorem tbl_src : ∀ op ∈ builtinTbl, ∀ o, op.src = some o →
     op.name = o.name ∧ op.ar = o.ar ∧ op.fv = opFV o := by
   intro op h o ho
-  simp only [builtinTbl, natTblPart, uintTblPart, intTblPart, arrTblPart, List.mem_append,
+  simp only [builtinTbl, natTblPart, uintTblPart, intTblPart, arrTblPart, kernTblPart, List.mem_append,
     List.mem_map] at h
-  rcases h with (((⟨x, -, rfl⟩ | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) |
-    ⟨x, -, rfl⟩))) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) <;> simp [ofNatOp, ofFO] at ho <;> subst ho <;>
+  rcases h with ((((⟨x, -, rfl⟩ | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) |
+    ⟨x, -, rfl⟩))) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) <;> simp [ofNatOp, ofFO] at ho <;> subst ho <;>
     exact ⟨rfl, rfl, rfl⟩
 
 /-- **`natOps` is the `NatOp` projection of the table.** -/
 theorem natOps_eq_tbl : natOps = builtinTbl.filterMap (·.src) := by
-  simp [builtinTbl, natTblPart, uintTblPart, intTblPart, arrTblPart, List.filterMap_append,
+  simp [builtinTbl, natTblPart, uintTblPart, intTblPart, arrTblPart, kernTblPart, List.filterMap_append,
     List.filterMap_map, ofNatOp, ofFO, natOps, uintOps, uintOpsS]
 
 /-- The source value of a result (`LcnfProof.Val`). -/
@@ -136,8 +141,8 @@ def resVal : NatRes → LcnfProof.Val
 
 /-- The entry of an operation of `natOpsN` is in the table. -/
 theorem natMem {o : NatOp} (ho : o ∈ natOpsN) : ofNatOp .nat o (emitOf o.name) ∈ builtinTbl :=
-  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-    (List.mem_map_of_mem (f := fun o => ofNatOp .nat o (emitOf o.name)) ho)))
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+    (List.mem_map_of_mem (f := fun o => ofNatOp .nat o (emitOf o.name)) ho))))
 
 /-- The value equation of a `Nat` builtin, by the arity. -/
 macro "nat_val " o:ident : tactic => `(tactic| (
@@ -296,10 +301,10 @@ theorem aiOps_of_tbl : (∀ e ∈ aiOps, e ∈ opTableOf (intTblPart ++ arrTblPa
 /-- The emitter column of every entry is `emitOf` of its name. -/
 theorem tbl_emit : ∀ op ∈ builtinTbl, op.emit = emitOf op.name := by
   intro op h
-  simp only [builtinTbl, natTblPart, uintTblPart, intTblPart, arrTblPart, List.mem_append,
+  simp only [builtinTbl, natTblPart, uintTblPart, intTblPart, arrTblPart, kernTblPart, List.mem_append,
     List.mem_map] at h
-  rcases h with (((⟨x, -, rfl⟩ | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) |
-    ⟨x, -, rfl⟩))) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) <;> rfl
+  rcases h with ((((⟨x, -, rfl⟩ | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) |
+    ⟨x, -, rfl⟩))) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) <;> rfl
 
 /-- In a list of pairs whose first components are distinct, the search by the first component of
 a member finds it. -/
@@ -421,10 +426,10 @@ theorem tbl_src_mem {op : BuiltinOp} (hop : op ∈ builtinTbl) {o : NatOp} (ho :
 /-- An entry of the `Nat` family has an operation of `natOpsN`. -/
 theorem tbl_nat_fam {op : BuiltinOp} (hop : op ∈ builtinTbl) (hf : op.fam = .nat) {o : NatOp}
     (ho : op.src = some o) : o ∈ natOpsN := by
-  simp only [builtinTbl, natTblPart, uintTblPart, intTblPart, arrTblPart, List.mem_append,
+  simp only [builtinTbl, natTblPart, uintTblPart, intTblPart, arrTblPart, kernTblPart, List.mem_append,
     List.mem_map] at hop
-  rcases hop with (((⟨x, hx, rfl⟩ | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) |
-    ⟨x, -, rfl⟩))) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) <;> simp [ofNatOp, ofFO] at hf ho
+  rcases hop with ((((⟨x, hx, rfl⟩ | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) | ((⟨x, -, rfl⟩ | ⟨x, -, rfl⟩) |
+    ⟨x, -, rfl⟩))) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) | ⟨x, -, rfl⟩) <;> simp [ofNatOp, ofFO] at hf ho
   subst ho
   exact hx
 
@@ -433,7 +438,11 @@ theorem tbl_fo {op : BuiltinOp} (hop : op ∈ builtinTbl) (ho : op.src = none) :
     (op.name, op.ar, op.fv) ∈ aiOps := by
   apply aiOps_of_tbl.2
   simp only [builtinTbl, List.mem_append] at hop
-  rcases hop with ((h | h) | h) | h
+  rcases hop with (((h | h) | h) | h) | h
+  rotate_right
+  · simp only [kernTblPart, List.mem_map] at h
+    obtain ⟨x, -, rfl⟩ := h
+    simp [ofNatOp] at ho
   · simp only [natTblPart, List.mem_map] at h
     obtain ⟨x, -, rfl⟩ := h
     simp [ofNatOp] at ho

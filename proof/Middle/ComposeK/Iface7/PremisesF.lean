@@ -38,7 +38,7 @@ structure NRPremisesF {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
     (view : EnvView) (cfg : ErasureConfig) (Q : Lean.Expr → Prop) (e : Lean.Expr) : Prop where
   hM : MutEnvMR E B P decls view cfg (fun _ => False) Q
   hD : FrameM.DeclsOK ⟨decls, view⟩ cfg
-  hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨ c = ``Nat.rec) →
+  hnx : ∀ c, (c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨ c = ``Nat.rec) →
       ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -89,7 +89,7 @@ structure NRPremisesF {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
   hNv : NatEnvM E B
   hO : CasesNatOracleM decls Q
   hirr : cfg.remove_irrel_constr_args = false
-  hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg
+  hint : cfg.intCtors = true
   hdum0 : findConst decls `_inhabitedExprDummy = none
   hax : ∀ n ∈ natAxNames, ∃ ci, findDecl (evalEnvOf view cfg decls).decls n = some ci ∧
     ErasesDeclM E B (evalEnvOf view cfg decls) ci ⟨none⟩
@@ -103,7 +103,7 @@ structure NRPremisesF {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) 
     st.constants[c]? = none →
     (visitMutual (m := PureM) i c).runPure st tc ⟨decls, view⟩ ps = .ok (((), st'), ps') →
     KnI (evalEnvOf view cfg decls) st'
-  hdeps : EraseProof.Machine.DepClosedA decls (axiomatized view cfg)
+  hdeps : EraseProof.Machine.DepClosedA decls (valueUnread view cfg)
   hphase : ∀ ci ∈ decls, PhaseIDecl view cfg decls ci
 
 /-- **The traversal statement from `NRPremisesF`** (`travMRStatementFN_of_premisesE` with `hns`

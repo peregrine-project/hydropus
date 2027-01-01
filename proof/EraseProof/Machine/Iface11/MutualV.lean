@@ -38,7 +38,7 @@ spines satisfy `FragCasesNV`, `CasesNatOracleMW` and `HSuccV`.
 Counterpart: MetaRocq's `erases_erase` (`MR E/ErasureFunction.v:1228`). -/
 theorem erasePureD_travMR_natRZV (hG : CoreEnvM E B P decls view cfg)
     (hM : EraseProof.Machine.Iface8.MutEnvMRA E B P decls view cfg Q) (hD : FrameM.DeclsOK ⟨decls, view⟩ cfg)
-    (hnx : ∀ c, (c = ``Int.neg ∨ c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
+    (hnx : ∀ c, (c = ``Nat.succ ∨ c = ``Nat.ble ∨ c = `_inhabitedExprDummy ∨
       c = ``Nat.rec) → ∀ ci, findDecl decls c = some ci →
       (EmitsConst ci = true ∨ ∃ q, ci = .quotInfo q ∧ q.kind = .ind) →
       c ≠ ``Nat.rec ∧
@@ -83,7 +83,7 @@ theorem erasePureD_travMR_natRZV (hG : CoreEnvM E B P decls view cfg)
     (hrax : RealisedAxV view cfg decls)
     (hall : ∀ d, NatIntX d → d ≠ ``Int.neg → d ≠ `_inhabitedExprDummy →
       ∀ ci, findConst decls d = some ci → ci.all.length = 1)
-    (hint : AxBranch ⟨decls, view⟩ cfg ``Int.neg)
+    (hint : cfg.intCtors = true)
     (hdum0 : findConst decls `_inhabitedExprDummy = none)
     (hinj : KernameInj decls)
     (hax : AxDeclOKM E B (evalEnvOf view cfg decls)) (hm : cfg.nat = .machine)
@@ -119,7 +119,7 @@ theorem erasePureD_travMR_natRZV (hG : CoreEnvM E B P decls view cfg)
         exprSpecNR_quot hG (natRA_keep hinj) hQfv hQapp ih hfn hci hca hqv hqs
       recr := fun ih hfn hci hca hrv => stepsNR_recr_natRecS hG (natRA_keep hinj)
         (fun _ _ h => h.1.2) hinj hax hcl hm hQfv hQapp hnb hNR hrecQ htypR ih hfn hci hca hrv
-      mutDeclStep := fun ih => mutDeclStepNR_axA hG hM hD natRA_none natRA_fix hinj
+      mutDeclStep := fun ih => mutDeclStepNR_axA hG hM hD natRA_none natRA_fixM (natRA_keep hinj) hinj
         (fun st fv c h hc => natR_reg st fv c h.1.1 hc)
         (natR_ax hnx) hm hirr hrax hall hint hdum0 ih }
     hinj hax hm hpa hirr hbd hnpB hdd hq (natRA_declare hG hinj hax hm hpa hirr) he hty hkd hrun

@@ -13,8 +13,10 @@ namespace Middle.Prim.Bits
 
 theorem bitsP_length : bitsA.P.length = 197 := by decide +kernel
 
+theorem bitsP_single : singleBlocksC bitsA.P = true := by decide +kernel
+
 theorem bits_pre : (preDefsCheck 300 300 L0.E L0.B hE0 bitsA.view bitsA.cfg bitsA.P).toBool = true := by
-  refine preDefsCheck_of_parts _ _ _ _ _ _ _ fun i hi => ?_
+  refine preDefsCheck_of_parts _ _ _ _ _ _ _ bitsP_single fun i hi => ?_
   rw [bitsP_length] at hi
   have hr {p : Nat → Bool} {a n : Nat} (h : (List.range' a n).all p = true) (h₁ : a ≤ i) (h₂ : i < a + n) :
       p i = true := List.all_eq_true.1 h i (List.mem_range'_1.2 ⟨h₁, h₂⟩)

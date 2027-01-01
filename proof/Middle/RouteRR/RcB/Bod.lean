@@ -25,15 +25,14 @@ namespace Middle.RouteRR.RcB
 /-- The inline fast path of `pg_dec` keeps a body. -/
 theorem inlineDec_body {f : MFunc} (h : f.blocks.isEmpty = false) :
     (inlineDec f).blocks.isEmpty = false := by
-  by_cases hf : f.name = "pg_dec"
-  · have : inlineDec f = f := by unfold inlineDec; rw [hf]; rfl
-    rw [this]; exact h
-  · cases hb : f.blocks with
-    | nil => rw [hb] at h; cases h
-    | cons b bs =>
-      obtain ⟨rest, e⟩ := inlineDec_head f hf hb
-      obtain ⟨q, rest', e', -, -⟩ := splitDec_head b.term 0 b.label b.args List.nil b.ops.toList
-      rw [e, e']; rfl
+  -- the blocks do not depend on the name, so `inlineDec_head` applies to `pg_dec` too
+  have hn : (inlineDec f).blocks = (inlineDec { f with name := "" }).blocks := rfl
+  cases hb : f.blocks with
+  | nil => rw [hb] at h; cases h
+  | cons b bs =>
+    obtain ⟨rest, e⟩ := inlineDec_head { f with name := "" } (by simp) (b := b) (bs := bs) hb
+    obtain ⟨q, rest', e', -, -⟩ := splitDec_head b.term 0 b.label b.args List.nil b.ops.toList
+    rw [hn, e, e']; rfl
 
 section
 variable {ds : List (Decl .impure)} {S : RCB.Sig} {projB : Bool} {Cs Bs : List Name}

@@ -70,7 +70,8 @@ theorem ev_beta2 {δ : List LBTerm} (hδ : ∀ t ∈ δ, closedn 0 t = true) {b 
     Ev ρ (.app (.app f a) a') r := by
   have hδ' : ∀ t ∈ x :: δ, closedn 0 t = true := List.forall_mem_cons.2 ⟨hx, hδ⟩
   rw [substl_lambda] at hf
-  refine LBEval.beta (na := .anon) (b := substl1 (x :: δ) b) (LBEval.beta hf ex ?_) ey ?_
+  refine NaturalModel.SetModel.Real.Ev.beta (na := .anon) (b := substl1 (x :: δ) b)
+    (NaturalModel.SetModel.Real.Ev.beta hf ex ?_) ey ?_
   · rw [csubst_substl1 hx δ _ hδ, substl_lambda]
     exact .atom rfl
   · rw [csubst_substl1 hy (x :: δ) _ hδ']
@@ -171,7 +172,7 @@ variable {fb : Bool} {ρ : RParams}
 theorem ev_isZero (hL : LamOK fb ρ) (hb : fb = true) {m : LBTerm} {n : Nat} (hm : Ev ρ m (lbNum n)) :
     Ev ρ (isZeroL m) (lbBool (n == 0)) := by
   have hT : Final ρ (lbBool true) :=
-    ⟨hL.bool hb true, fun _ hw => Test.LBEval.deterministic hw (hL.bool hb true)⟩
+    ⟨hL.bool hb true, fun _ hw => NaturalModel.SetModel.Real.Ev.det hw (hL.bool hb true)⟩
   have hs : closedn 0 (.lambda .anon (.lambda .anon (lbBool false))) = true := rfl
   refine hL.fixN_app (zv := lbBool true) rfl hs (hL.head rfl hs hT.1 (.atom rfl)) hm ?_
   have key : ∀ n, Ev ρ (.app (fnN (lbBool true) (.lambda .anon (.lambda .anon (lbBool false)))) (lbNum n))

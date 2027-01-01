@@ -580,9 +580,10 @@ def ConstAt (c : Name) (us : List Level) : Expr → Prop
 
 /-- `ProgEnv P ζ E B`: the newest-first list of Lean declarations `P` is the Lean form of the
 Metalean environment `E` with name table `B`, one entry per declaration (block), after Metalean's
-loader (`ML Checker/Slow/Loader.lean:55-130`): safe axioms, definitions (`all = [name]`: no
-recursion), theorems as `opaque` (`:65-72`, `:126`), opaques, inductive blocks, quotients (with `Eq`,
-as Lean declares them, `QuotShape`).
+loader (`ML Checker/Slow/Loader.lean:55-130`): safe axioms, definitions (whose value mentions only older
+declarations; `all`, the block that the user declared, which Lean's kernel does not read, may have more
+members, see `PreDefsB` and `SingleBlocks`), theorems as `opaque` (`:65-72`, `:126`),
+opaques, inductive blocks, quotients (with `Eq`, as Lean declares them, `QuotShape`).
 Names are fresh, and the universe parameters of each declaration are distinct, as Lean's kernel
 checks (`check_duplicated_univ_params`). The value of a theorem, which Metalean does not load, does
 not mention the declaration itself, as the kernel checks it before adding the declaration. The
@@ -599,7 +600,7 @@ inductive ProgEnv : List ConstantInfo → (ζ : Metalean.Sigs) → Metalean.Env 
         (E.snoc (.«axiom» t)) (B.wk.set v.name (.const .here))
   | defn {v : DefinitionVal} {t e : Metalean.Expr ζ v.levelParams.length 0} :
       ProgEnv P ζ E B → findDecl P v.name = none → v.levelParams.Nodup → v.safety = .safe →
-      v.all = [v.name] →
+      v.name ∈ v.all →
       TrM E B v.levelParams .nil [] v.type t → TrM E B v.levelParams .nil [] v.value e →
       ProgEnv (.defnInfo v :: P) (ζ.snoc (.const .def v.levelParams.length))
         (E.snoc (.def t e)) (B.wk.set v.name (.const .here))
@@ -636,6 +637,16 @@ inductive ProgEnv : List ConstantInfo → (ζ : Metalean.Sigs) → Metalean.Env 
       (∀ q ∈ qs, B' q.name = some (.quot .here (quotKindOf q.kind)) ∧
         ConstTyped (E.snoc (.quot ηEq)) B' (.quotInfo q) ∧ QuotShape q) →
       ProgEnv (qs.reverse.map .quotInfo ++ P) (ζ.snoc .quot) (E.snoc (.quot ηEq)) B'
+
+/-- The entry of a definition that is alone in its block (`ProgEnv.defn`). -/
+theorem ProgEnv.defn1 {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {P : List ConstantInfo}
+    {v : DefinitionVal} {t e : Metalean.Expr ζ v.levelParams.length 0} (h : ProgEnv P ζ E B)
+    (hf : findDecl P v.name = none) (hn : v.levelParams.Nodup) (hs : v.safety = .safe)
+    (ha : v.all = [v.name]) (ht : TrM E B v.levelParams .nil [] v.type t)
+    (he : TrM E B v.levelParams .nil [] v.value e) :
+    ProgEnv (.defnInfo v :: P) (ζ.snoc (.const .def v.levelParams.length)) (E.snoc (.def t e))
+      (B.wk.set v.name (.const .here)) :=
+  .defn h hf hn hs (ha ▸ List.mem_singleton.2 rfl) ht he
 
 /-! ## 7. Source semantics -/
 
@@ -1219,21 +1230,69 @@ compiled pre-definitions through which the configuration erases structural and w
 def evalEnvOf (view : EnvView) (cfg : ErasureConfig) (P : List ConstantInfo) : EvalEnv :=
   ⟨P, axiomatized view cfg, preDef? view cfg⟩
 
+/-- No definition of `P` belongs to a block of several members. -/
+def SingleBlocks (P : List ConstantInfo) : Prop :=
+  ∀ d, ConstantInfo.defnInfo d ∈ P → d.all = [d.name]
+
+/-- `SingleBlocks` as a check. -/
+def singleBlocksC (P : List ConstantInfo) : Bool :=
+  P.all fun
+    | .defnInfo d => d.all == [d.name]
+    | _ => true
+
+theorem singleBlocks_of_C {P : List ConstantInfo} (h : singleBlocksC P = true) : SingleBlocks P :=
+  fun _ hd => beq_iff_eq.1 (List.all_eq_true.1 h _ hd)
+
 /-- The compiled pre-definitions of `P` are well formed: the pre-definition `pre` of a declaration
 `ci` of `P` mentions only `ci` and declarations older than `ci` (after it in the newest-first `P`),
 mentions `ci` only at `ci`'s own level parameters (Lean's structural recursion is
 universe-monomorphic), and it is the Lean form of a closed Metalean term of `ci`'s type. Lean's
 kernel checks the `_unsafe_rec` companion against that type (`add_mutual`), in the environment of
-its elaboration (`addAndCompilePartialRec`, `Lean/Elab/PreDefinition/Basic.lean:280`). Reference:
-none. -/
-def PreDefsOK {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (view : EnvView)
-    (cfg : ErasureConfig) (P : List ConstantInfo) : Prop :=
-  ∀ P₁ ci P₀ pre, P = P₁ ++ ci :: P₀ → preDef? view cfg ci = some pre →
+its elaboration (`addAndCompilePartialRec`, `Lean/Elab/PreDefinition/Basic.lean:280`). No definition of
+`P` belongs to a block of several members (`single`); `PreDefsB` is the condition for programs with such
+blocks. Reference: none. -/
+structure PreDefsOK {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (view : EnvView)
+    (cfg : ErasureConfig) (P : List ConstantInfo) : Prop where
+  single : SingleBlocks P
+  pre : ∀ P₁ ci P₀ pre, P = P₁ ++ ci :: P₀ → preDef? view cfg ci = some pre →
     ConstsIn (fun c => c = ci.name ∨ (findDecl P₀ c).isSome) pre ∧
     ConstAt ci.name (ci.levelParams.map .param) pre ∧
     ∃ p T : Metalean.Expr ζ ci.levelParams.length 0,
       TrM E B ci.levelParams .nil [] pre p ∧ TrM E B ci.levelParams .nil [] ci.type T ∧
       E[.nil] ⊢ p : T
+
+instance {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView} {cfg : ErasureConfig}
+    {P : List ConstantInfo} : CoeFun (PreDefsOK E B view cfg P) fun _ => ∀ P₁ ci P₀ pre, P = P₁ ++ ci :: P₀ →
+      preDef? view cfg ci = some pre →
+      ConstsIn (fun c => c = ci.name ∨ (findDecl P₀ c).isSome) pre ∧
+      ConstAt ci.name (ci.levelParams.map .param) pre ∧
+      ∃ p T : Metalean.Expr ζ ci.levelParams.length 0,
+        TrM E B ci.levelParams .nil [] pre p ∧ TrM E B ci.levelParams .nil [] ci.type T ∧
+        E[.nil] ⊢ p : T := ⟨PreDefsOK.pre⟩
+
+/-- **The condition on compiled pre-definitions for programs with blocks of several functions.** A
+definition of `P` is alone in its block or has a compiled pre-definition. For a declaration with one, the
+members of its block are definitions of `P` with the same block, the same level parameters and a compiled
+pre-definition each. `P` is split after the oldest of them (`P₁ ++ P₀`), and the pre-definition mentions the
+members, at their own level parameters, and declarations of `P₀`; it is the Lean form of a
+closed Metalean term of the declaration's type. A member of a block of several definitions is no recognized
+`casesOn` and no atom (`cases`): evaluation gives such a constant its own rule. `PreDefsOK.toB`: `PreDefsOK` gives it. Reference: none
+(Lean's kernel has no mutual definitions; the block is that of the code generator's companions). -/
+structure PreDefsB {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (view : EnvView)
+    (cfg : ErasureConfig) (P : List ConstantInfo) : Prop where
+  single : ∀ d, ConstantInfo.defnInfo d ∈ P →
+    d.all = [d.name] ∨ (preDef? view cfg (.defnInfo d)).isSome
+  cases : ∀ d, ConstantInfo.defnInfo d ∈ P →
+    d.all.length = 1 ∨ ((evalEnvOf view cfg P).casesOn? d.name = none ∧ (evalEnvOf view cfg P).isAtom d.name = false)
+  pre : ∀ ci ∈ P, ∀ pre, preDef? view cfg ci = some pre → ci.name ∈ ci.all ∧ ci.all.Nodup ∧
+    ∃ P₁ P₀, P = P₁ ++ P₀ ∧
+      (∀ g ∈ ci.all, ∃ d, findDecl P₁ g = some (.defnInfo d) ∧ d.all = ci.all ∧
+        d.levelParams = ci.levelParams ∧ (preDef? view cfg (.defnInfo d)).isSome) ∧
+      ConstsIn (fun c => c ∈ ci.all ∨ (findDecl P₀ c).isSome) pre ∧
+      (∀ g ∈ ci.all, ConstAt g (ci.levelParams.map .param) pre) ∧
+      ∃ p T : Metalean.Expr ζ ci.levelParams.length 0,
+        TrM E B ci.levelParams .nil [] pre p ∧ TrM E B ci.levelParams .nil [] ci.type T ∧
+        E[.nil] ⊢ p : T
 
 /-- The view `#erase` reads agrees with `P` on `P`'s names. Reference: `Σ ∼_ext X`
 (`abstract_env_ext_rel`, hypothesis of `MR E/ErasureFunctionProperties.v:657 erase_correct`). -/
@@ -1289,11 +1348,12 @@ def ReadClosed (decls : List ConstantInfo) (e : Expr) : Prop :=
       inD iv.name ∧ inD (mkRecName iv.name)) ∧
     (∀ iv, ci = .inductInfo iv → iv.ctors.length = 1 → inD (mkRecName iv.name))
 
-/-- An inductive of `decls` that the traversal may eliminate: its `casesOn` is recognized, or it has
-one constructor with a field (so it may be projected). -/
+/-- An inductive of `decls` whose fields the traversal may read: its `casesOn` is recognized or it has
+one constructor (so it may be projected), and some constructor has a field. -/
 def Eliminated (decls : List ConstantInfo) (iv : InductiveVal) : Prop :=
-  (EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ (.str iv.name "casesOn")).isSome ∨
-    ∃ cn cv, iv.ctors = [cn] ∧ findDecl decls cn = some (.ctorInfo cv) ∧ 0 < cv.numFields
+  ((EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ (.str iv.name "casesOn")).isSome ∨
+    ∃ cn, iv.ctors = [cn]) ∧
+    ∃ cn ∈ iv.ctors, ∃ cv, findDecl decls cn = some (.ctorInfo cv) ∧ 0 < cv.numFields
 
 /-- The Lean sort of the inductive `iv` (`arityShape`) is `Prop` or never `Prop`: the fragment
 test's condition on an eliminated inductive (`PhaseIDecl`, `sortZeroOrPos_of_phase`). Under the
@@ -1380,11 +1440,12 @@ the closure with one constructor, or in a shape that `RecInFragment` or `RecRout
 no `_unsafe_rec` companion (definitions and opaques: a `partial def` is an opaque with one), except
 a definition by structural recursion (`Erasure.isStructuralRecursive`) under
 `structural := .kernel` and one with a compiled pre-definition (`Erasure.preDef?`), and no
-`implemented_by` target except that of a generated `T.ctorIdx` (`Erasure.genCtorIdx`);
+`implemented_by` target except that of a generated `T.ctorIdx` (`Erasure.genCtorIdx`); a definition
+of a block of several functions only with a compiled pre-definition (`Erasure.mutualFix`);
 inductives not nested, of a sort that is syntactically `Prop`, never zero, or, when the traversal
 cannot eliminate them (`Eliminated`), not zero under every assignment (`PUnit`); when their
-`casesOn` is recognized, without a constructor field that is an index of the constructor's type
-(`indexFields`); no `@[extern]` constructor under `preferAxiom`. -/
+`casesOn` is recognized, of a sort that is never zero or without a constructor field that is an index of
+the constructor's type (`substFields`); no `@[extern]` constructor under `preferAxiom`. -/
 def PhaseIDecl (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo) :
     ConstantInfo → Prop
   | .quotInfo _ => True
@@ -1397,7 +1458,8 @@ def PhaseIDecl (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo
   | .defnInfo d => d.safety = .safe ∧ (view.find? (Compiler.mkUnsafeRecName d.name) = none ∨
       ((isStructuralRecursive (.defnInfo d) && cfg.structural == .kernel) ||
         (preDef? view cfg (.defnInfo d)).isSome) = true) ∧
-      ((view.implementedBy? d.name).isNone || genCtorIdx view d) = true
+      ((view.implementedBy? d.name).isNone || genCtorIdx view d) = true ∧
+      (d.all = [d.name] ∨ (preDef? view cfg (.defnInfo d)).isSome = true)
   | .opaqueInfo o => o.isUnsafe = false ∧ view.find? (Compiler.mkUnsafeRecName o.name) = none ∧
       view.implementedBy? o.name = none
   | .axiomInfo a => a.isUnsafe = false ∧ view.implementedBy? a.name = none
@@ -1407,7 +1469,7 @@ def PhaseIDecl (view : EnvView) (cfg : ErasureConfig) (decls : List ConstantInfo
         (mayBeNonZero iv.levelParams u = true ∧ ¬ Eliminated decls iv))) ∧
       ((EvalEnv.casesOn? ⟨decls, fun _ => false, fun _ => none⟩ (.str iv.name "casesOn")).isSome →
         ∀ cn ∈ iv.ctors, ∀ cv, findDecl decls cn = some (.ctorInfo cv) →
-          (indexFields cv.numParams cv.type).all (·.isNone) = true)
+          (substFields iv.type cv.numParams cv.type).all (·.isNone) = true)
   | .ctorInfo cv => cv.isUnsafe = false ∧ (cfg.1 = .preferAxiom → view.isExtern cv.name = false)
 
 /-- Declarations that the λ□ environment holds as constants under their kername: definitions,
@@ -1551,6 +1613,57 @@ def recLets : Nat → List (LBTerm × RecMinor) → LBTerm → LBTerm
   | _, [], b => b
   | d, (m, mi) :: ms, b => .letIn (binderNameOf mi.name) (lbLift d 0 m) (recLets (d + 1) ms b)
 
+/-! ### Blocks of functions
+
+The eraser turns a block of definitions by structural recursion into one λ□ fixpoint with a body for each member
+(`Erasure.visitMutual`). A body is the erasure of the member's compiled pre-definition, in which each member of the block is a
+fix variable; the fixpoint abstracts all of them. A definition that is alone in its block is a block of one member. Counterpart:
+MetaRocq's `erases_tFix` (`MR E/Extract.v:122`) for a block; there the members are bound variables of the source. -/
+
+/-- A member of a block of functions: its name, the fix variable that stands for it, its compiled pre-definition, the translation
+of the constant, and the erased pre-definition. -/
+structure FixMember (ζ : Metalean.Sigs) (ℓ : Nat) where
+  name : Name
+  x : FVarId
+  pre : Lean.Expr
+  t : Metalean.Expr ζ ℓ 0
+  b : LBTerm
+
+/-- The locals of the bodies: a fix variable for each member. -/
+def fixCtx {ζ : Metalean.Sigs} {ℓ : Nat} (ms : List (FixMember ζ ℓ)) : MLCtx ζ ℓ 0 :=
+  ms.map fun m => (some m.x, .vfix m.t)
+
+/-- The free variables `xs` become the bound variables `k, k + 1, …`. -/
+def absFixAt : List FVarId → Nat → LBTerm → LBTerm
+  | [], _, b => b
+  | x :: xs, k, b => absFixAt xs (k + 1) (toBvar x k b)
+
+/-- The fix variables `xs` of a block become bound: the last one is the innermost (`Erasure.mkDef`). -/
+def absFix (xs : List FVarId) (b : LBTerm) : LBTerm := absFixAt xs.reverse 0 b
+
+/-- The definitions of the λ□ fixpoint of a block. -/
+def fixDefs {ζ : Metalean.Sigs} {ℓ : Nat} (ms : List (FixMember ζ ℓ)) : List (@FixDef LBTerm) :=
+  ms.map fun m => ⟨fixDefName m.name, absFix (ms.map (·.x)) m.b, 0⟩
+
+/-- A member of a block of several functions is a definition that is not axiomatized, no recognized `casesOn` and no atom. -/
+def FixMemberC {ζ : Metalean.Sigs} {ℓ : Nat} (σ : EvalEnv) (m : FixMember ζ ℓ) : Prop :=
+  (∀ ci, findDecl σ.decls m.name = some ci → ci.isDefinition = true ∧ σ.axiomatized ci = false) ∧ σ.casesOn? m.name = none ∧
+    σ.isAtom m.name = false
+
+/-- The side conditions on a block `ms`, whose members have the level parameters `lvls` and are used at the levels `us` in a
+context with the level parameters `lps`: distinct names and fix variables; each member is a declaration with a compiled
+pre-definition, which mentions the members only at their own level parameters and has a translation. A block has one member or its
+members satisfy `FixMemberC`; for one member, the rule `constFix` has these conditions as premises. -/
+structure FixBlockC {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (lps : List Name) (σ : EvalEnv) (lvls : List Name)
+    (us : List Level) (ms : List (FixMember ζ lps.length)) : Prop where
+  names : (ms.map (·.name)).Nodup
+  vars : (ms.map (·.x)).Nodup
+  decl : ∀ m ∈ ms, ∃ ci, findDecl σ.decls m.name = some ci ∧ σ.recPre? ci = some m.pre ∧ ci.levelParams = lvls
+  at_ : ∀ m ∈ ms, ∀ m' ∈ ms, ConstAt m'.name (lvls.map .param) m.pre
+  tr : ∀ m ∈ ms, ∃ p : Metalean.Expr ζ lvls.length 0, TrM E B lvls .nil [] m.pre p
+  trC : ∀ m ∈ ms, TrM E B lps .nil [] (.const m.name us) m.t
+  multi : ms.length = 1 ∨ ∀ m ∈ ms, FixMemberC σ m
+
 mutual
 /-- The erasure relation. `σ` gives the atoms (erased only to `□`), the constructors and the
 recognized `casesOn` constants. Constructor and `casesOn` spines are erased as a whole (λ□
@@ -1597,20 +1710,18 @@ inductive Erases {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (lps 
       Erases E B lps σ Γ Δ (.const c us) (.fvar x)
   /-- A definition, not a recognized `casesOn`, erased through its compiled pre-definition `pre`,
   as its λ□ fixpoint (the form the unfolding of `tFix` substitutes for the recursive calls): one
-  definition named after `c`, recursive-argument index 0, whose body abstracts the fix variable
-  `x` from an erasure of `pre` at the constant's levels `us`, in which `x` stands for the
-  constant's translation `t`; `pre` mentions the constant only at the definition's own level
-  parameters and translates at them; the body is closed, without free variables. Reference:
-  `erases_tFix` (`MR E/Extract.v:122`). -/
-  | constFix {x : FVarId} {b : LBTerm} {t : Metalean.Expr ζ lps.length 0} :
+  definition for each member of the block `ms` of `c` (`FixBlockC`; one member for a definition that is
+  alone in its block), named after it, recursive-argument index 0, whose body abstracts the fix
+  variables of the block from an erasure of the member's pre-definition at the constant's levels `us`,
+  in which the fix variable of a member stands for the member's translation (`fixCtx`); the fixpoint is
+  closed, without free variables. Reference: `erases_tFix` (`MR E/Extract.v:122`). -/
+  | constFix {ms : List (FixMember ζ lps.length)} {i : Nat} {m : FixMember ζ lps.length} :
       findDecl σ.decls c = some ci → ci.isDefinition = true → σ.casesOn? c = none →
       σ.isAtom c = false → σ.axiomatized ci = false → σ.recPre? ci = some pre →
-      ConstAt c (ci.levelParams.map .param) pre →
-      (∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil [] pre p) →
-      TrM E B lps .nil [] (.const c us) t →
-      Erases E B lps σ .nil [(some x, .vfix t)] (Pure.instLevels ci.levelParams us pre) b →
-      closedn 1 (toBvar x 0 b) = true → (∀ y, hasFVar y (toBvar x 0 b) = false) →
-      Erases E B lps σ Γ Δ (.const c us) (.fix [⟨fixDefName c, toBvar x 0 b, 0⟩] 0)
+      FixBlockC E B lps σ ci.levelParams us ms → ms[i]? = some m → m.name = c →
+      (∀ m' ∈ ms, Erases E B lps σ .nil (fixCtx ms) (Pure.instLevels ci.levelParams us m'.pre) m'.b) →
+      closedn 0 (.fix (fixDefs ms) i) = true → (∀ y, hasFVar y (.fix (fixDefs ms) i) = false) →
+      Erases E B lps σ Γ Δ (.const c us) (.fix (fixDefs ms) i)
   /-- `erases_tConstruct` (`:106`, `~~ isPropositional`) under applications, parameters
   kept. -/
   | ctor {as : List Expr} {as' : List LBTerm} :
@@ -1754,11 +1865,11 @@ def ErasesInd {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : Ev
 
 /-- A constant's λ□ body erases its Lean value: none for declarations without value and for
 remapped externs; for a definition erased through its compiled pre-definition `pre`
-(`EvalEnv.recPre?`), the λ□ fixpoint of one definition named after it, recursive-argument index 0,
-whose body abstracts the fix variable `x` from an erasure of `pre` in which `x` is a fix-variable
-local (`MLDecl.vfix`) standing for the constant's translation at its own level parameters, `pre`
-translating at them, closed and without free variables (`visitMutual`,
-`LeanToLambdaBox/Erasure.lean:1269`); an erasure of the value otherwise. Reference:
+(`EvalEnv.recPre?`), the λ□ fixpoint of its block at the place of the definition: one definition for each
+member (`FixBlockC`), named after it, recursive-argument index 0, whose body abstracts the fix variables of
+the block from an erasure of the member's pre-definition in which the fix variable of a member is a local
+(`MLDecl.vfix`) standing for the member's translation at the block's level parameters, closed and without
+free variables (`visitMutual`, `LeanToLambdaBox/Erasure.lean:1269`); an erasure of the value otherwise. Reference:
 `MR E/Extract.v:264 erases_constant_body`. -/
 def ErasesDecl {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : EvalEnv)
     (ci : ConstantInfo) (cb : ConstantBody) : Prop :=
@@ -1767,14 +1878,13 @@ def ErasesDecl {ζ : Metalean.Sigs} (E : Metalean.Env ζ) (B : Binds ζ) (σ : E
   | some v => (σ.axiomatized ci = true ∧ cb.cst_body = none) ∨
     (σ.axiomatized ci = false ∧ σ.recPre? ci = none ∧ ∃ b', cb.cst_body = some b' ∧
       Erases E B ci.levelParams σ .nil [] v b') ∨
-    (σ.axiomatized ci = false ∧ ∃ (pre : Expr) (x : FVarId) (b : LBTerm)
-      (t : Metalean.Expr ζ ci.levelParams.length 0), σ.recPre? ci = some pre ∧
-      cb.cst_body = some (.fix [⟨fixDefName ci.name, toBvar x 0 b, 0⟩] 0) ∧
-      ConstAt ci.name (ci.levelParams.map .param) pre ∧
-      (∃ p : Metalean.Expr ζ ci.levelParams.length 0, TrM E B ci.levelParams .nil [] pre p) ∧
-      TrM E B ci.levelParams .nil [] (.const ci.name (ci.levelParams.map .param)) t ∧
-      Erases E B ci.levelParams σ .nil [(some x, .vfix t)] pre b ∧
-      closedn 1 (toBvar x 0 b) = true ∧ ∀ y, hasFVar y (toBvar x 0 b) = false)
+    (σ.axiomatized ci = false ∧ ∃ (pre : Expr) (ms : List (FixMember ζ ci.levelParams.length)) (i : Nat)
+      (m : FixMember ζ ci.levelParams.length), σ.recPre? ci = some pre ∧
+      cb.cst_body = some (.fix (fixDefs ms) i) ∧
+      FixBlockC E B ci.levelParams σ ci.levelParams (ci.levelParams.map .param) ms ∧
+      ms[i]? = some m ∧ m.name = ci.name ∧
+      (∀ m' ∈ ms, Erases E B ci.levelParams σ .nil (fixCtx ms) m'.pre m'.b) ∧
+      closedn 0 (.fix (fixDefs ms) i) = true ∧ ∀ y, hasFVar y (.fix (fixDefs ms) i) = false)
 
 /-- The λ□ environment contains erasures of the erased term's dependencies, transitively, incl.
 the inductive blocks of its constructors, cases and projections. Reference:

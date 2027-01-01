@@ -15,8 +15,8 @@ excluded here:
 
 `WfLBE p` adds to `WfLB p` the decidable conditions `opsB` (every reachable constant without body
 that pass B calls is realised by an operation of `goodW`) and `sizeEB` (the main term and the
-reachable bodies below `2 ^ 15` nodes, which bounds the parameters of the lifted globals, and every
-constructor arity of `lenv` below `2 ^ 15`). `WfLBE` does not suffice either
+reachable bodies below `2 ^ 15` nodes or below `2 ^ 16` nested binders, which bounds the parameters
+of the lifted globals, and every constructor arity of `lenv` below `2 ^ 15`). `WfLBE` does not suffice either
 (`B_wf_corrected_counterexample`, `WfCex.lean`); `WfBC2.lean` and `WfBC3.lean` add further conditions.
 
 Counterpart: none in CertiRocq, whose λANF has no partial primitive table.
@@ -47,12 +47,41 @@ def ctorArB (lenv : GlobalDeclarations) : Bool :=
         oib.ctors.all fun cb => decide (mib.npars + cb.nargs < 2 ^ 15)
     | _ => true
 
-/-- The sizes: the main term and the reachable bodies have fewer than `2 ^ 15` nodes
-(`Middle.size`), and `ctorArB`. -/
+mutual
+/-- The number of binders that pass B can have in scope inside `t`: the length of the environment
+of `compileTerm` grows by at most `depth t`. -/
+def depth : LBTerm → Nat
+  | .box | .bvar _ | .fvar _ | .const _ | .prim _ => 0
+  | .lambda _ b => depth b + 1
+  | .letIn _ b c => max (depth b) (depth c + 1)
+  | .app f a => max (depth f) (depth a)
+  | .construct _ _ as => depthL as
+  | .case _ d bs => max (depth d) (depthB bs)
+  | .proj _ d => depth d
+  | .fix ds _ => depthD ds + ds.length + 1
+/-- `depth` of argument lists. -/
+def depthL : List LBTerm → Nat
+  | [] => 0
+  | a :: as => max (depth a) (depthL as)
+/-- `depth` of case branches: a branch binds the fields. -/
+def depthB : List (List BinderName × LBTerm) → Nat
+  | [] => 0
+  | (ns, b) :: bs => max (depth b + ns.length) (depthB bs)
+/-- `depth` of fixpoint bodies. -/
+def depthD : List (@FixDef LBTerm) → Nat
+  | [] => 0
+  | ⟨_, b, _⟩ :: ds => max (depth b) (depthD ds)
+end
+
+/-- The bound of the parameters of the lifted globals of `t`: fewer than `2 ^ 15` nodes, or fewer
+than `2 ^ 16` nested binders. A long list of literals has many nodes and few nested binders. -/
+def sizeOK (t : LBTerm) : Bool := decide (Middle.size t < 2 ^ 15) || decide (depth t < 2 ^ 16)
+
+/-- The sizes: `sizeOK` of the main term and of the reachable bodies, and `ctorArB`. -/
 def sizeEB (lenv : GlobalDeclarations) (t : LBTerm) : Bool :=
-  decide (Middle.size t < 2 ^ 15) &&
+  sizeOK t &&
   (reachable lenv t).all (fun kn => match lookupConst lenv kn with
-    | some { cst_body := some b } => decide (Middle.size b < 2 ^ 15)
+    | some { cst_body := some b } => sizeOK b
     | _ => true) &&
   ctorArB lenv
 

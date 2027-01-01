@@ -9,7 +9,7 @@ import LcnfProof.PassBN.Semantics
 * a `λ` that is a limb spine (`encLit? (.lambda na b) = some n`, the encoding `enc n` above
   `2 ^ 62 - 1`) is the literal `num n`;
 * a saturated application of a constant without body that `RNat` realises (`natDirect?`: the
-  constant `kn` applied to `op.ar` arguments, `op.ar ∈ {1, 2}`) is a direct call of the builtin
+  constant `kn` applied to `op.ar ≥ 1` arguments, `natHead`) is a direct call of the builtin
   `op.name` (`natCall`): `let y := fap op.name xs`. The builtin returns λpure's value (a number,
   or the scalar `0`/`1` of a `Bool`); for a `Bool` result `boolConv` turns the scalar into pass
   B's constructor object, for a `Decidable` result the object is wrapped in `Decidable.intro`;
@@ -37,29 +37,16 @@ def natDirect? (lenv : GlobalDeclarations) (kn : Kername) (n : Nat) : Option Nat
     | none => none
   | _ => none
 
+/-- The operation of the spine `t = kn a₁ … aₖ` applied to `n` further arguments, if that is a
+saturated application (`op.ar = k + n`). -/
+def spineOp (lenv : GlobalDeclarations) : LBTerm → Nat → Option NatOp
+  | .const kn, n => natDirect? lenv kn n
+  | .app f _, n => spineOp lenv f (n + 1)
+  | .box, _ | .bvar _, _ | .fvar _, _ | .prim _, _ | .lambda _ _, _ | .letIn _ _ _, _
+  | .construct _ _ _, _ | .case _ _ _, _ | .proj _ _, _ | .fix _ _, _ => none
+
 /-- The operation of an application `f a` that `compileTerm` compiles to a direct call. -/
-def natHead (lenv : GlobalDeclarations) : LBTerm → Option NatOp
-  | .const kn => natDirect? lenv kn 1
-  | .app (.const kn) _ => natDirect? lenv kn 2
-  | _ => none
-
-/-- The operations with a `Bool` result. -/
-def boolOpNames : List Name := [``Nat.beq, ``Nat.ble, ``Nat.blt]
-
-/-- The operations with a `Decidable` result. -/
-def decOpNames : List Name := [``Nat.decEq, ``Nat.decLt, ``Nat.decLe] ++ uDecNames
-
-theorem uNat_bool {n : Name} (h : n ∈ uNatNames) : boolOpNames.contains n = false := by
-  revert n h; decide
-
-theorem uNat_dec {n : Name} (h : n ∈ uNatNames) : decOpNames.contains n = false := by
-  revert n h; decide
-
-theorem uDec_bool {n : Name} (h : n ∈ uDecNames) : boolOpNames.contains n = false := by
-  revert n h; decide
-
-theorem uDec_dec {n : Name} (h : n ∈ uDecNames) : decOpNames.contains n = true := by
-  revert n h; decide
+def natHead (lenv : GlobalDeclarations) (f : LBTerm) : Option NatOp := spineOp lenv f 1
 
 /-- A `let` of a scalar `UInt8` (the result of a builtin with a `Bool` or `Decidable` result). -/
 def letU8 (x : FVarId) (v : LetValue .impure) : Ctx :=
@@ -79,13 +66,14 @@ def boolConv (s : FVarId) : M (Ctx × FVarId) := do
   let cases : Code .impure := .cases ⟨``UInt8, tobjTy, s, #[alt false y0, alt true y1]⟩
   return (fun k => .jp (.mk j `jp #[mkParam r] tobjTy k) cases, r)
 
-/-- The direct call of the builtin `op.name` on `xs`, with the result in pass B's representation. -/
+/-- The direct call of the builtin `op.name` on `xs`, with the result in pass B's representation, by the
+kind of the result in the entry (`op.k`). -/
 def natCall (op : NatOp) (xs : List FVarId) : M (Ctx × FVarId) := do
-  if boolOpNames.contains op.name then do
+  if op.k.isBool then do
     let s ← freshVar
     let (c2, r) ← boolConv s
     return (letU8 s (.fap op.name (args xs)) ∘ c2, r)
-  else if decOpNames.contains op.name then do
+  else if op.k.isDec then do
     let s ← freshVar
     let (c2, r) ← boolConv s
     let (c3, bx) ← boxV
@@ -111,25 +99,22 @@ def appGenK (cf ca : M (Ctx × Atom)) : M (Ctx × Atom) := do
     let (cr, r) ← bindV (.fvar xf (args [xa]))
     return (cf ∘ ca ∘ cr, .var r)
 
-/-- The application of the constant `kn` to the argument compiled by `ca`: a direct call if `kn`
-is a realised unary operation, the generic code otherwise (`cf` compiles `.const kn`). -/
-def appConst (kn : Kername) (ca cf : M (Ctx × Atom)) : M (Ctx × Atom) := do
-  match natDirect? (← read) kn 1 with
-  | some op => do
-    let (ca, xa) ← mat (← ca)
-    let (cr, r) ← natCall op [xa]
-    return (ca ∘ cr, .var r)
-  | none => appGenK cf ca
+/-- One more argument of a spine: `cs` compiles the arguments before it, `ca` the argument. -/
+def argSnoc (cs : M (Ctx × List FVarId)) (ca : M (Ctx × Atom)) : M (Ctx × List FVarId) := do
+  let (c0, xs) ← cs
+  let (ca, xa) ← mat (← ca)
+  return (c0 ∘ ca, xs ++ [xa])
 
-/-- The application of `kn a0` to the argument compiled by `ca`: a direct call if `kn` is a
-realised binary operation, the generic code otherwise (`cf` compiles `kn a0`). -/
-def appConst2 (kn : Kername) (c0 ca cf : M (Ctx × Atom)) : M (Ctx × Atom) := do
-  match natDirect? (← read) kn 2 with
+/-- The application of `f` to the argument compiled by `ca`: a direct call if `f` is a realised
+operation applied to all its arguments but one (`cs` compiles those), the generic code otherwise
+(`cf` compiles `f`). -/
+def appNat (f : LBTerm) (cs : M (Ctx × List FVarId)) (ca cf : M (Ctx × Atom)) :
+    M (Ctx × Atom) := do
+  match natHead (← read) f with
   | some op => do
-    let (c0, x0) ← mat (← c0)
-    let (ca, xa) ← mat (← ca)
-    let (cr, r) ← natCall op [x0, xa]
-    return (c0 ∘ ca ∘ cr, .var r)
+    let (c0, xs) ← argSnoc cs ca
+    let (cr, r) ← natCall op xs
+    return (c0 ∘ cr, .var r)
   | none => appGenK cf ca
 
 mutual
@@ -158,13 +143,7 @@ def compileTerm (Γ : List FVarId) : LBTerm → M (Ctx × Atom)
     let (c0, x) ← mat (← compileTerm Γ b0)
     let (c1, a) ← compileTerm (x :: Γ) b1
     return (c0 ∘ c1, a)
-  | .app f a =>
-    let cf := compileTerm Γ f
-    let ca := compileTerm Γ a
-    match (generalizing := false) f with
-    | .const kn => appConst kn ca cf
-    | .app (.const kn) a0 => appConst2 kn (compileTerm Γ a0) ca cf
-    | _ => appGenK cf ca
+  | .app f a => appNat f (compileArgs Γ f) (compileTerm Γ a) (compileTerm Γ f)
   | .const kn => do
     match lookupConst (← read) kn with
     | some { cst_body := some _ } => do
@@ -219,6 +198,13 @@ def compileTerm (Γ : List FVarId) : LBTerm → M (Ctx × Atom)
     | some f => do let (c, y) ← bindV (.pap f (args us)); return (c, .var y)
     | none => throw (.malformed "fix: index out of range")
 
+/-- Compile the arguments `a₁ … aₖ` of the spine `h a₁ … aₖ` in the environment `Γ`, from left to
+right: a context and the variables that hold their values. -/
+def compileArgs (Γ : List FVarId) : LBTerm → M (Ctx × List FVarId)
+  | .app f a => argSnoc (compileArgs Γ f) (compileTerm Γ a)
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => return (id, [])
+
 /-- The alternatives of a `case` on the variable `x`, from the constructor `c` on. Each projects
 the fields after the `pars` parameters and ends with a jump to the join point `j`, which the caller
 binds. -/
@@ -251,37 +237,46 @@ def compileFix (n : Nat) (fvs : List Nat) (fs : List Name) (i : Nat) :
     compileFix n fvs fs (i + 1) ds
 end
 
+/-! ## Spines -/
+
+/-- The number of arguments of the spine `h a₁ … aₖ`. -/
+def spineLen : LBTerm → Nat
+  | .app f _ => spineLen f + 1
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => 0
+
+/-- A direct call is one of a constant at the head of the spine, with all its arguments. -/
+theorem spineOp_direct {lenv : GlobalDeclarations} {op : NatOp} : ∀ {f : LBTerm} {n : Nat},
+    spineOp lenv f n = some op →
+      ∃ kn, kn ∈ constsOf f ∧ natDirect? lenv kn (spineLen f + n) = some op
+  | .const kn, n, h => ⟨kn, by simp [constsOf], by simpa [spineLen, spineOp] using h⟩
+  | .app f _, n, h => by
+    obtain ⟨kn, hk, hd⟩ := spineOp_direct (f := f) (n := n + 1) (by simpa [spineOp] using h)
+    exact ⟨kn, by simp [constsOf, hk], by
+      rw [spineLen, Nat.add_assoc, Nat.add_comm 1 n]; exact hd⟩
+  | .box, _, h | .bvar _, _, h | .fvar _, _, h | .prim _, _, h | .lambda _ _, _, h
+  | .letIn _ _ _, _, h | .construct _ _ _, _, h | .case _ _ _, _, h | .proj _ _, _, h
+  | .fix _ _, _, h => by simp [spineOp] at h
+
+theorem natHead_direct {lenv : GlobalDeclarations} {op : NatOp} {f : LBTerm}
+    (h : natHead lenv f = some op) :
+    ∃ kn, kn ∈ constsOf f ∧ natDirect? lenv kn (spineLen f + 1) = some op := spineOp_direct h
+
 /-! ## The equations of an application -/
 
-/-- The heads `c` and `c a0` that `compileTerm` tests for a direct call. -/
-def natShape : LBTerm → Bool
-  | .const _ => true
-  | .app (.const _) _ => true
-  | _ => false
+theorem compileTerm_app (Γ : List FVarId) (f a : LBTerm) :
+    compileTerm Γ (.app f a) =
+      appNat f (compileArgs Γ f) (compileTerm Γ a) (compileTerm Γ f) := by
+  simp only [compileTerm]
 
-theorem compileTerm_app_const (Γ : List FVarId) (kn : Kername) (a : LBTerm) :
-    compileTerm Γ (.app (.const kn) a) =
-      appConst kn (compileTerm Γ a) (compileTerm Γ (.const kn)) := rfl
+theorem compileArgs_app (Γ : List FVarId) (f a : LBTerm) :
+    compileArgs Γ (.app f a) = argSnoc (compileArgs Γ f) (compileTerm Γ a) := by
+  simp only [compileArgs]
 
-theorem compileTerm_app_app_const (Γ : List FVarId) (kn : Kername) (a0 a : LBTerm) :
-    compileTerm Γ (.app (.app (.const kn) a0) a) =
-      appConst2 kn (compileTerm Γ a0) (compileTerm Γ a) (compileTerm Γ (.app (.const kn) a0)) :=
-  rfl
-
-theorem compileTerm_app_gen (Γ : List FVarId) {f : LBTerm} (a : LBTerm) (h : natShape f = false) :
-    compileTerm Γ (.app f a) = appGenK (compileTerm Γ f) (compileTerm Γ a) := by
-  cases f with
-  | const => simp [natShape] at h
-  | app g a0 => cases g <;> first | rfl | simp [natShape] at h
-  | _ => rfl
-
-theorem app_shape (f : LBTerm) :
-    (∃ kn, f = .const kn) ∨ (∃ kn a0, f = .app (.const kn) a0) ∨ natShape f = false := by
-  unfold natShape
-  split
-  · exact Or.inl ⟨_, rfl⟩
-  · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-  · exact Or.inr (Or.inr rfl)
+/-- A term that is not an application has no arguments. -/
+theorem compileArgs_nil (Γ : List FVarId) {t : LBTerm} (h : ∀ f a, t ≠ .app f a) :
+    compileArgs Γ t = pure (id, []) := by
+  cases t <;> first | exact absurd rfl (h _ _) | simp only [compileArgs]
 
 /-! ## Programs -/
 

@@ -68,11 +68,11 @@ theorem leanPure_rel {p : LeanFO.Prog} {lenv : GlobalDeclarations} {tb : LBTerm}
   exact ⟨rv, hf, hr.trans hu, hB⟩
 
 /-- **Lean to λpure, checked form**: under the hypotheses of `erase_correct_firstorder` (the
-undecidable ones in `FrontHyp`, the fragment test and the run of `#erase` in the front's compiler), the
+undecidable ones in `FrontHypS`, the fragment test and the run of `#erase` in the front's compiler), the
 Boolean conditions `envCheck` and `inputCheck` on the emitted λ□ program and the success of pass
 B, the λpure program evaluates to a value `w`, which represents (`PassBRel`) the first-order λ□env
 value whose read-back is the structural erasure of the Lean value `v`. -/
-theorem lean_pure_correct_checked {p : FrontProg} (H : FrontHyp p) {lenv : GlobalDeclarations}
+theorem lean_pure_correct_checked {p : FrontProg} (H : FrontHypS p) {lenv : GlobalDeclarations}
     {tb : LBTerm} {out : PassBOut} {v : Expr} (hq : frontCompile p = .ok (lenv, tb))
     (hk : envCheck lenv tb = true) (hin : inputCheck lenv tb = true)
     (hout : passBOut lenv tb = .ok out)
@@ -91,7 +91,7 @@ theorem lean_pure_correct_fo_gaps (hG : ErasedToEnv) {P decls : List ConstantInf
     {lps : List Name} {e v : Expr} {t : Metalean.Expr ζ lps.length 0} {lenv : GlobalDeclarations}
     {tb : LBTerm} {inl : List Kername} {out : PassBOut}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hfrag : collectDeps view cfg e = .ok decls)
     (hrun : eraseEntry view cfg e = pure (.untyped lenv (some tb), inl))
     (hev : SrcEval (evalEnvOf view cfg P) (SrcConv E B lps) e v)
@@ -113,7 +113,7 @@ theorem lean_pure_correct_fo_of_gaps (G : LBoxSemGaps) {P decls : List ConstantI
     {lps : List Name} {e v : Expr} {t : Metalean.Expr ζ lps.length 0} {lenv : GlobalDeclarations}
     {tb : LBTerm} {inl : List Kername} {out : PassBOut}
     (henv : ProgEnv P ζ E B) (hwf : Metalean.EnvWF E) (hview : ViewAgrees view P)
-    (hpre : PreDefsOK E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
+    (hpre : PreDefsB E B view cfg P) (he : TrM E B lps .nil [] e t) (hty : ∃ T, E[.nil] ⊢ t : T)
     (hfrag : collectDeps view cfg e = .ok decls)
     (hrun : eraseEntry view cfg e = pure (.untyped lenv (some tb), inl))
     (hev : SrcEval (evalEnvOf view cfg P) (SrcConv E B lps) e v)
@@ -129,10 +129,10 @@ theorem lean_pure_correct_fo_of_gaps (G : LBoxSemGaps) {P decls : List ConstantI
 def leanRocq (T : PeregrineThm) : Pass LeanFO T.lang :=
   front.comp (rocqRoute T)
 
-/-- **Lean to Peregrine's output**: under `FrontHyp`, the success of `#erase` and of Peregrine's
+/-- **Lean to Peregrine's output**: under `FrontHypS`, the success of `#erase` and of Peregrine's
 middle-end on the embedded program, and Peregrine's check, the target program evaluates to the
 compiled form of the embedded structural erasure of the Lean value. -/
-theorem lean_rocq_correct (T : PeregrineThm) {p : FrontProg} (H : FrontHyp p)
+theorem lean_rocq_correct (T : PeregrineThm) {p : FrontProg} (H : FrontHypS p)
     {lenv : GlobalDeclarations} {tb : LBTerm} {q : T.TProg} {v : Expr}
     (hq : frontCompile p = .ok (lenv, tb))
     (hk : T.check (Boundary.embEnv lenv, Boundary.emb tb) = true)

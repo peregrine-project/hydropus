@@ -37,7 +37,7 @@ def EmitSim (ρ : RParams) (s tb : LBTerm) : Prop := ∀ w, Ev ρ tb w → Ev ρ
 /-- **The check of `EmitSim` for one call**: a common value of both programs. -/
 theorem emitSim_of_runs {ρ : RParams} {s tb w₀ : LBTerm} (hs : Ev ρ s w₀) (htb : Ev ρ tb w₀) :
     EmitSim ρ s tb := fun w hw => by
-  have := Test.LBEval.deterministic hw htb
+  have := NaturalModel.SetModel.Real.Ev.det hw htb
   subst this
   exact hs
 

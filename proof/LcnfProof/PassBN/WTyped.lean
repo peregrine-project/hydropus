@@ -490,39 +490,46 @@ theorem InvR.appGenK {A : FVarId × RTy → Prop} {cf ca : M (Ctx × Atom)} (hf 
       · exact .inl (.inr List.mem_cons_self)
       · exact .inr List.mem_cons_self)) : CtxR A (c1 ∘ c2 ∘ cr) ([(r, .obj)] : List (FVarId × RTy)))
 
-theorem InvR.appConst {A : FVarId × RTy → Prop} (kn : Kername) {ca cf : M (Ctx × Atom)}
-    (ha : InvR lenv (QR A) ca) (hf : InvR lenv (QR A) cf) : InvR lenv (QR A) (N.appConst kn ca cf) := by
-  unfold N.appConst
-  refine InvR.bind InvR.read fun l hl => ?_
-  split
-  · refine InvR.bind ha fun q hq => InvR.bind (InvR.mat _ _) fun r hr => ?_
-    obtain ⟨c2, xa⟩ := r
-    refine InvR.bind (InvR.natCall _ _) fun u hu => InvR.pure ?_
-    obtain ⟨c3, y⟩ := u
-    exact (CtxR.comp (hr A hq) (hu _ fun z hz => by
-      simp only [List.mem_singleton] at hz; subst hz; exact .inr List.mem_cons_self) :
-        CtxR A (c2 ∘ c3) ([(y, .obj)] : List (FVarId × RTy)))
-  · exact InvR.appGenK hf ha
+/-- Sequencing: `c` hands `L` over, `c'` hands `L'` over, and the continuation gets both. -/
+theorem CtxR.comp_append {A : FVarId × RTy → Prop} {c c' : Ctx} {L L' : List (FVarId × RTy)}
+    (h : CtxR A c L) (h' : CtxR A c' L') : CtxR A (c ∘ c') (L ++ L') := by
+  intro S hS k hk y hy
+  refine h S hS (c' k) (fun z hz => ?_) y hy
+  rcases h' (fun y => S y ∨ y ∈ L) (fun y hy => .inl (hS y hy)) k (fun w hw => by
+    rcases hk w hw with h2 | h2 | h2
+    · exact .inl (.inl h2)
+    · exact .inr (.inl h2)
+    · exact (List.mem_append.mp h2).imp .inr .inr) z hz with (h1 | h1) | h1
+  · exact .inl h1
+  · exact .inr (.inr h1)
+  · exact .inr (.inl h1)
 
-theorem InvR.appConst2 {A : FVarId × RTy → Prop} (kn : Kername) {c0 ca cf : M (Ctx × Atom)}
-    (h0 : InvR lenv (QR A) c0) (ha : InvR lenv (QR A) ca) (hf : InvR lenv (QR A) cf) :
-    InvR lenv (QR A) (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
+/-- One more argument of a spine. -/
+theorem InvR.argSnoc {A : FVarId × RTy → Prop} {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)}
+    (hs : InvR lenv (fun p => CtxR A p.1 (objs p.2)) cs) (ha : InvR lenv (QR A) ca) :
+    InvR lenv (fun p => CtxR A p.1 (objs p.2)) (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  refine InvR.bind hs fun q0 hq0 => InvR.bind ha fun q hq => InvR.bind (InvR.mat _ _) fun r hr => ?_
+  obtain ⟨c0, xs⟩ := q0
+  obtain ⟨c2, xa⟩ := r
+  refine InvR.pure ?_
+  show CtxR A (c0 ∘ c2) (objs (xs ++ [xa]))
+  rw [objs, List.map_append]
+  exact CtxR.comp_append hq0 (hr A hq)
+
+theorem InvR.appNat {A : FVarId × RTy → Prop} (f : LBTerm) {cs : M (Ctx × List FVarId)}
+    {ca cf : M (Ctx × Atom)} (hs : InvR lenv (fun p => CtxR A p.1 (objs p.2)) cs)
+    (ha : InvR lenv (QR A) ca) (hf : InvR lenv (QR A) cf) :
+    InvR lenv (QR A) (N.appNat f cs ca cf) := by
+  unfold N.appNat
   refine InvR.bind InvR.read fun l hl => ?_
   split
-  · refine InvR.bind h0 fun q hq => InvR.bind (InvR.mat _ _) fun r hr => ?_
-    obtain ⟨cx, x0⟩ := r
-    refine InvR.bind ha fun q' hq' => InvR.bind (InvR.mat _ _) fun r' hr' => ?_
-    obtain ⟨cy, xa⟩ := r'
+  · refine InvR.bind (InvR.argSnoc hs ha) fun r hr => ?_
+    obtain ⟨c2, xs⟩ := r
     refine InvR.bind (InvR.natCall _ _) fun u hu => InvR.pure ?_
     obtain ⟨c3, y⟩ := u
-    have hy : CtxR (fun y => A y ∨ y ∈ ([(x0, .obj)] : List (FVarId × RTy))) cy
-        ([(xa, .obj)] : List (FVarId × RTy)) := (hr' A hq').mono fun y h => .inl h
-    exact (CtxR.comp (hr A hq) (CtxR.comp hy (hu _ fun z hz => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hz
-      rcases hz with rfl | rfl
-      · exact .inl (.inr List.mem_cons_self)
-      · exact .inr List.mem_cons_self)) : CtxR A (cx ∘ cy ∘ c3) ([(y, .obj)] : List (FVarId × RTy)))
+    exact (CtxR.comp hr (hu _ fun z hz => .inr (mem_objs.mpr ⟨hz, rfl⟩)) :
+      CtxR A (c2 ∘ c3) ([(y, .obj)] : List (FVarId × RTy)))
   · exact InvR.appGenK hf ha
 
 theorem InvR.fixVals (fs : List Name) (qs : List FVarId) :
@@ -691,12 +698,9 @@ theorem compileTerm_scope (Γ : List FVarId) : ∀ t, InvR lenv (QR (EnvAT Γ t)
       fun y ⟨i, hi, h, ht⟩ => ⟨i, by simp [occ, hi], h, ht⟩
     have iha := InvR.monoA (compileTerm_scope Γ a) (A' := EnvAT Γ (.app f a))
       fun y ⟨i, hi, h, ht⟩ => ⟨i, by simp [occ, hi], h, ht⟩
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]; exact InvR.appConst kn iha ihf
-    · have ih0 := InvR.monoA (compileTerm_scope Γ a0) (A' := EnvAT Γ (.app (.app (.const kn) a0) a))
-        fun y ⟨i, hi, h, ht⟩ => ⟨i, by simp [occ, hi], h, ht⟩
-      rw [compileTerm_app_app_const]; exact InvR.appConst2 kn ih0 iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact InvR.appGenK ihf iha
+    rw [compileTerm_app]
+    exact InvR.appNat f (InvR.mono (compileArgs_scope Γ f) fun p hp => hp.mono
+      fun y ⟨i, hi, h, ht⟩ => ⟨i, by simp [occ, hi], h, ht⟩) iha ihf
   | .const kn => by
     simp only [compileTerm]
     refine InvR.bind InvR.read fun l hl => ?_
@@ -785,6 +789,18 @@ theorem compileTerm_scope (Γ : List FVarId) : ∀ t, InvR lenv (QR (EnvAT Γ t)
       simp only [freeAboveD, List.mem_filter, List.mem_range] at hi
       simpa [occ] using hi.2
     · exact InvR.throw' _
+termination_by t => sizeOf t
+
+theorem compileArgs_scope (Γ : List FVarId) :
+    ∀ t, InvR lenv (fun p => CtxR (EnvAT Γ t) p.1 (objs p.2)) (compileArgs Γ t)
+  | .app f a => by
+    rw [compileArgs_app]
+    exact InvR.argSnoc (InvR.mono (compileArgs_scope Γ f) fun p hp => hp.mono
+        fun y ⟨i, hi, h, ht⟩ => ⟨i, by simp [occ, hi], h, ht⟩)
+      (InvR.monoA (compileTerm_scope Γ a) fun y ⟨i, hi, h, ht⟩ => ⟨i, by simp [occ, hi], h, ht⟩)
+  | .box | .bvar _ | .fvar _ | .prim _ | .lambda _ _ | .letIn _ _ _ | .const _
+  | .construct _ _ _ | .case _ _ _ | .proj _ _ | .fix _ _ => by
+    rw [compileArgs_nil Γ (by simp)]; exact InvR.pure (CtxR.id_of (by simp))
 termination_by t => sizeOf t
 
 theorem compileAlts_scope (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId) (c : Nat) :

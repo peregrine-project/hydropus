@@ -161,16 +161,17 @@ theorem Good.boolConv (s : FVarId) : Good lenv P O R (N.boolConv s) := by
 theorem Good.natCall (op : AsmNat.NatOp) (xs : List FVarId) : Good lenv P O R (N.natCall op xs) := by
   unfold N.natCall; repeat (first | exact Good.boolConv _ | ngood_step')
 
-theorem Good.appConst (kn : Kername) {ca cf : M (Ctx × Atom)} (ha : Good lenv P O R ca)
-    (hf : Good lenv P O R cf) : Good lenv P O R (N.appConst kn ca cf) := by
-  unfold N.appConst
-  repeat (first | exact ha | exact Good.natCall _ _ | exact Good.appGenK hf ha | ngood_step')
+/-- One more argument of a spine. -/
+theorem Good.argSnoc {cs : M (Ctx × List FVarId)} {ca : M (Ctx × Atom)} (hs : Good lenv P O R cs)
+    (ha : Good lenv P O R ca) : Good lenv P O R (N.argSnoc cs ca) := by
+  unfold N.argSnoc
+  repeat (first | exact hs | exact ha | ngood_step')
 
-theorem Good.appConst2 (kn : Kername) {c0 ca cf : M (Ctx × Atom)} (h0 : Good lenv P O R c0)
-    (ha : Good lenv P O R ca) (hf : Good lenv P O R cf) :
-    Good lenv P O R (N.appConst2 kn c0 ca cf) := by
-  unfold N.appConst2
-  repeat (first | exact h0 | exact ha | exact Good.natCall _ _ | exact Good.appGenK hf ha |
+theorem Good.appNat (f : LBTerm) {cs : M (Ctx × List FVarId)} {ca cf : M (Ctx × Atom)}
+    (hs : Good lenv P O R cs) (ha : Good lenv P O R ca) (hf : Good lenv P O R cf) :
+    Good lenv P O R (N.appNat f cs ca cf) := by
+  unfold N.appNat
+  repeat (first | exact Good.argSnoc hs ha | exact Good.natCall _ _ | exact Good.appGenK hf ha |
     ngood_step')
 
 end LcnfProof.PassB.N

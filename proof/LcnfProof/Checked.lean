@@ -533,7 +533,7 @@ elab "#erase_lcnf_certify " id:ident : command => liftTermElabM do
   let eqB (lhs : Expr) := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) lhs tru
   let reflB := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) tru
   let nChk := f ++ `lcnf_check
-  addThm nChk (eqB (mkApp3 (mkConst ``checkAll) pc comps fe)) reflB
+  addThm nChk (eqB (mkApp4 (mkConst ``checkAll) pc comps fe (mkConst ``Bool.false))) reflB
   let nFo := f ++ `lcnf_fo
   addThm nFo (eqB (mkApp (mkConst ``firstOrderB) val)) reflB
   let F := mkApp (mkConst ``findConst) (mkApp (mkConst ``PureCtx.decls) pc)

@@ -81,12 +81,9 @@ theorem compileTerm_good (Γ : List FVarId) :
       (fun kn hk => hc kn (by simp [constsOf, hk]))
     have iha := compileTerm_good Γ a (fun i hi => hs i (by simp [occ, hi]))
       (fun kn hk => hc kn (by simp [constsOf, hk]))
-    rcases app_shape f with ⟨kn, rfl⟩ | ⟨kn, a0, rfl⟩ | h
-    · rw [compileTerm_app_const]; exact Good.appConst kn iha ihf
-    · have ih0 := compileTerm_good Γ a0 (fun i hi => hs i (by simp [occ, hi]))
-        (fun kn hk => hc kn (by simp [constsOf, hk]))
-      rw [compileTerm_app_app_const]; exact Good.appConst2 kn ih0 iha ihf
-    · rw [compileTerm_app_gen Γ a h]; exact Good.appGenK ihf iha
+    rw [compileTerm_app]
+    exact Good.appNat f (compileArgs_good Γ f (fun i hi => hs i (by simp [occ, hi]))
+      (fun kn hk => hc kn (by simp [constsOf, hk]))) iha ihf
   | .proj _ d, hs, hc => by
     have ihd := compileTerm_good Γ d (fun i hi => hs i (by simp [occ, hi]))
       (fun kn hk => hc kn (by simp [constsOf, hk]))
@@ -249,6 +246,21 @@ theorem compileTerm_good (Γ : List FVarId) :
         simpa using hcode k hk
     · exact Or.inr hp
 
+termination_by t _ _ => sizeOf t
+
+theorem compileArgs_good (Γ : List FVarId) :
+    ∀ t, Scoped Γ.length t → ConstsIn R t → Good lenv P O R (compileArgs Γ t)
+  | .app f a, hs, hc => by
+    rw [compileArgs_app]
+    exact Good.argSnoc
+      (compileArgs_good Γ f (fun i hi => hs i (by simp [occ, hi]))
+        (fun kn hk => hc kn (by simp [constsOf, hk])))
+      (compileTerm_good Γ a (fun i hi => hs i (by simp [occ, hi]))
+        (fun kn hk => hc kn (by simp [constsOf, hk])))
+  | .box, _, _ | .bvar _, _, _ | .fvar _, _, _ | .prim _, _, _ | .lambda _ _, _, _
+  | .letIn _ _ _, _, _ | .const _, _, _ | .construct _ _ _, _, _ | .case _ _ _, _, _
+  | .proj _ _, _, _ | .fix _ _, _, _ => by
+    rw [compileArgs_nil Γ (by simp)]; repeat ngood_step'
 termination_by t _ _ => sizeOf t
 
 theorem compileAlts_good (Γ : List FVarId) (ind : InductiveId) (pars : Nat) (x j : FVarId)

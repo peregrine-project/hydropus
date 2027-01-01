@@ -105,8 +105,7 @@ theorem iotaMinors?_spec {decls : List ConstantInfo} {rv : RecursorVal} {minors 
         | some (.ctorInfo cv) => some cv | _ => none) = some cvs ∧
       rv.name = mkRecName T ∧ rv.numIndices = 0 ∧
       recShape rv.numParams rv.numMotives rv.type (cvs.map (·.numFields)) = some (motives, minors) ∧
-      ∀ mi ∈ minors, mi.ihs.map (fun h => (h.field, h.binders)) =
-        (List.range' (mi.fields.length - mi.ihs.length) mi.ihs.length).map fun f => (f, []) := by
+      ∀ mi ∈ minors, ∀ h ∈ mi.ihs, h.binders = [] := by
   unfold Pure.iotaMinors? at h
   split at h
   · rename_i T hall
@@ -122,8 +121,8 @@ theorem iotaMinors?_spec {decls : List ConstantInfo} {rv : RecursorVal} {minors 
         split at hg
         · rename_i hall2
           simp only [Bool.and_eq_true, beq_iff_eq] at g1
-          refine ⟨T, iv, cvs, motives, hall, hT, hcvs, g1.1, g1.2, hsh, fun mi hmi => ?_⟩
-          exact beq_iff_eq.mp (List.all_eq_true.mp hall2 mi hmi)
+          refine ⟨T, iv, cvs, motives, hall, hT, hcvs, g1.1, g1.2, hsh, fun mi hmi h hh => ?_⟩
+          exact List.isEmpty_iff.mp (List.all_eq_true.mp (List.all_eq_true.mp hall2 mi hmi) h hh)
         · cases hg
       · simp [g1, guard, failure] at h
     · cases h
@@ -578,7 +577,7 @@ theorem whnf_iota (henv : ProgEnv P ζ E B) (hE : EnvWF E) (hsub : SubEnv cx.dec
     rw [← List.take_add, List.take_append_drop]
   rw [hpre] at hX' hw
   obtain ⟨a₁, fs₀, ihs₀, hmk', hfs₀, hihs₀, hred⟩ := RecWhred.recIota_whred henv hsub hcr hall hcT
-    hblk hni hshape (RecWhred.binders_of_trailing hihs) (ps := pre.take rv.numParams)
+    hblk hni hshape hihs (ps := pre.take rv.numParams)
     (ms := (pre.drop rv.numParams).take rv.numMotives) (mvs := pre.drop (rv.numParams + rv.numMotives))
     (by simp; omega) (by simp; omega) (by simp; omega) hcv hmi hmk hrfs hX'
   obtain ⟨t₂, htr₂, hred₂⟩ := TrM.apps hmk' (List.rel_append hfs₀ hihs₀)

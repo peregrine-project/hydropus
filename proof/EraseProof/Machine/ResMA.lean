@@ -57,13 +57,11 @@ structure TableOK (σ : EvalEnv) : Prop where
 /-- The table constants are neither `Nat.zero` nor `Nat.succ`. -/
 theorem kernelOp_ne {c : Name} {op : NatOp} (hk : kernelOp? c = some op) :
     c ≠ ``Nat.zero ∧ c ≠ ``Nat.succ := by
+  have key : ∀ op ∈ kernelOps, op.name ≠ ``Nat.zero ∧ op.name ≠ ``Nat.succ := by decide
   have h1 := List.find?_some hk
-  have h := List.mem_of_find?_eq_some hk
-  simp only [kernelOps, List.mem_cons, List.not_mem_nil, or_false] at h
   simp only [beq_iff_eq] at h1
   subst h1
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl <;> decide
+  exact key op (List.mem_of_find?_eq_some hk)
 
 /-- A constant with an arity is outside the kernel table. -/
 theorem kernelOp_none_of_arity (hT : TableOK σ) {c : Name} {ar : Nat}
@@ -110,7 +108,7 @@ theorem not_kernelFull_of_arity (hT : TableOK σ) {c : Name} {us : List Level} {
 theorem not_kernelFull_const {c : Name} {us : List Level} : ¬ KernelFull (.const c us) := by
   rintro ⟨c', us', as', op, hx, hk, hlen⟩
   obtain ⟨rfl, -, -⟩ := SrcDefeq.spine_const hx.symm
-  have := (kernelOp_ar hk).1
+  have := kernelOp_ar hk
   simp at hlen; omega
 
 /-- A value that blocks no congruence is headed by no constant with an arity. -/
@@ -445,7 +443,7 @@ theorem resMA_of_eval (hT : TableOK σ) {e v : Lean.Expr} (hev : SrcEvalMA σ C 
     simp
   | @kernelConst c op us hk =>
     have hv : ValueMA σ (mkAppN (.const c us) (List.nil : List Lean.Expr).toArray) :=
-      .table hk (by have := (kernelOp_ar hk).1; simp; omega)
+      .table hk (by have := kernelOp_ar hk; simp; omega)
     refine .mk hv (fixedMA_kernelConst hk (hT.noArity _ _ hk) (kernelOp_ne hk).1)
       not_kernelFull_const ?_
     intro c' us' cv as hc hx

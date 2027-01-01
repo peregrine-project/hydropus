@@ -529,16 +529,16 @@ theorem atomsG_eq (ηN : Head ζ (.inductive Metalean.Nat.sig)) (ηB : Head ζ (
 local macro "v" i:num : term => `(Expr.var ⟨$i, by decide⟩)
 local macro "f" i:num : term => `((⟨$i, by decide⟩ : Fin _))
 
-/-- A context extended by a binder whose type `SlowF` checks to be a type. -/
+/-- A context extended by a binder whose type the checker at the parameter `k` accepts as a type. -/
 def snocOk (k : Nat) (hE : EnvWF E) {n : Nat} {Γ : Ctx ζ 0 0 n} (hΓ : E[Γ] ⊢ ok)
     (T : Expr ζ 0 n) : Except Metalean.Frontend.Failure (PLift (E[Γ.snoc T] ⊢ ok)) := do
-  let ⟨l, ht⟩ ← (EraseProof.ProgModel.SlowW.recSel k).checkIsType hE hΓ T
+  let ⟨l, ht⟩ ← (EraseProof.ProgModel.SlowC.recSelC k).checkIsType hE hΓ T
   pure ⟨Tele.Forall.snoc hΓ ⟨l, ht⟩⟩
 
-/-- A typing judgement decided by `SlowF` at fuel `k`. -/
+/-- A typing judgement decided by the checker at the parameter `k` (`SlowC.recSelC k`). -/
 def tyCheck (k : Nat) (hE : EnvWF E) {n : Nat} {Γ : Ctx ζ 0 0 n} (hΓ : E[Γ] ⊢ ok)
     (e T : Expr ζ 0 n) : Except Metalean.Frontend.Failure (PLift (E[Γ] ⊢ e : T)) :=
-  EraseProof.ProgModel.SlowF.checkTypedP (EraseProof.ProgModel.SlowW.recSel k) hE hΓ e T
+  EraseProof.ProgModel.SlowF.checkTypedP (EraseProof.ProgModel.SlowC.recSelC k) hE hΓ e T
 
 /-- The contexts, checked by `SlowF`. -/
 def ctx1E (k : Nat) (hE : EnvWF E) (A : Atoms ζ) :
@@ -696,18 +696,10 @@ theorem boolOpEq_of_opEqAt {kind : ConstKind} {c : Name} {op : NatOp} {ηOp : He
     (hN : B ``Nat = some (.ind ηN 0)) (hBo : B ``Bool = some (.ind ηB 0)) (har : op.ar = 2)
     {f : Nat → Nat → Bool} (hf : ∀ a b, op.f [a, b] = .bool (f a b)) :
     BoolOpEq E ηN ηB ηOp f := by
-  obtain ⟨kind', ηOp', he, hall⟩ := hA _ hb
-  cases he
-  rcases hall ηN hN with ⟨_, ⟨g, hg, _⟩ | ⟨g, hg, hbool⟩⟩ | ⟨har', _⟩
-  · have e := (hg 0 0).symm.trans (hf 0 0)
-    cases e
-  · have hgf : g = f := by
-      funext a b
-      have e := (hg a b).symm.trans (hf a b)
-      injection e
-    subst hgf
-    exact hbool ηB hBo
-  · omega
+  intro ℓ n Γ a b
+  have h := hA.at hb hN Γ ([a, b]) har.symm
+  rw [hf] at h
+  exact h ηB hBo
 
 theorem fin0_levels : (fun _ : Fin 0 => (Metalean.Level.zero : Metalean.Level 0)) = ![] := by
   funext i

@@ -43,42 +43,24 @@ variable {ρ : RParams}
 /-- The argument of an application enters only through its value. -/
 theorem ev_app_arg {f a b r : LBTerm} (hab : ∀ w, Ev ρ a w → Ev ρ b w) (h : Ev ρ (.app f a) r) :
     Ev ρ (.app f b) r := by
-  unfold Ev at h hab ⊢
-  cases h with
-  | box hf ha => exact .box hf (hab _ ha)
-  | beta hf ha hr => exact .beta hf (hab _ ha) hr
-  | fix hg hf ha hu hr => exact .fix hg hf (hab _ ha) hu hr
-  | fixValue hg hf ha hu hlt => exact .fixValue hg hf (hab _ ha) hu hlt
-  | fix' hg hf hu ha hr => exact .fix' hg hf hu (hab _ ha) hr
-  | construct hfl hl hf hlt ha => exact .construct hfl hl hf hlt (hab _ ha)
-  | appCong hf hc ha => exact .appCong hf hc (hab _ ha)
-  | atom ha => simp [lbAtom] at ha
+  obtain ⟨wf, wa, hf, ha, hr⟩ := Ev.appSplit.1 h
+  exact Ev.appSplit.2 ⟨wf, wa, hf, hab _ ha, hr⟩
 
 /-- The function of an application enters only through its value. -/
 theorem ev_app_fun {f g a r : LBTerm} (hfg : ∀ w, Ev ρ f w → Ev ρ g w) (h : Ev ρ (.app f a) r) :
     Ev ρ (.app g a) r := by
-  unfold Ev at h hfg ⊢
-  cases h with
-  | box hf ha => exact .box (hfg _ hf) ha
-  | beta hf ha hr => exact .beta (hfg _ hf) ha hr
-  | fix hg hf ha hu hr => exact .fix hg (hfg _ hf) ha hu hr
-  | fixValue hg hf ha hu hlt => exact .fixValue hg (hfg _ hf) ha hu hlt
-  | fix' hg hf hu ha hr => exact .fix' hg (hfg _ hf) hu ha hr
-  | construct hfl hl hf hlt ha => exact .construct hfl hl (hfg _ hf) hlt ha
-  | appCong hf hc ha => exact .appCong (hfg _ hf) hc ha
-  | atom ha => simp [lbAtom] at ha
+  obtain ⟨wf, wa, hf, ha, hr⟩ := Ev.appSplit.1 h
+  exact Ev.appSplit.2 ⟨wf, wa, hfg _ hf, ha, hr⟩
 
 theorem letIn_inv {na : BinderName} {b0 b1 r : LBTerm} (h : Ev ρ (.letIn na b0 b1) r) :
     ∃ v, Ev ρ b0 v ∧ Ev ρ (csubst v 0 b1) r := by
-  unfold Ev at h ⊢
-  cases h with
+  cases h.inv with
   | zeta h0 h1 => exact ⟨_, h0, h1⟩
   | atom ha => simp [lbAtom] at ha
 
 theorem lambda_self {na : BinderName} {b w : LBTerm} (h : Ev ρ (.lambda na b) w) :
     w = .lambda na b := by
-  unfold Ev at h
-  cases h with
+  cases h.inv with
   | atom _ => rfl
 
 theorem isLambdaT_mkApps : ∀ (args : List LBTerm) (h : LBTerm), isLambdaT h = false →
@@ -96,8 +78,10 @@ theorem mkApps_ne_lambda {na : BinderName} {b h : LBTerm} {args : List LBTerm}
 theorem lambda_inv {na : BinderName} {b a r : LBTerm} (h : Ev ρ (.app (.lambda na b) a) r) :
     ∃ v, Ev ρ a v ∧ Ev ρ (csubst v 0 b) r := by
   have hs := fun w (hw : Ev ρ (.lambda na b) w) => lambda_self hw
-  unfold Ev at h ⊢
-  cases h with
+  cases h.inv with
+  | axApp hf hx _ _ =>
+    rw [hs _ hf] at hx
+    exact absurd rfl ((Ev.ax_ne hx).1 na b)
   | box hf _ => cases hs _ hf
   | beta hf ha hr =>
     cases hs _ hf
@@ -119,8 +103,7 @@ theorem case_ctor_inv (hfl : ρ.fl.with_constructor_as_block = false) {iid : Ind
     (hd : Final ρ (mkApps (.construct iid c List.nil) args))
     (h : Ev ρ (.case (iid, 0) (mkApps (.construct iid c List.nil) args) brs) r) :
     ∃ br, brs[c]? = some br ∧ Ev ρ (iotaRed 0 args br) r := by
-  unfold Ev at h
-  cases h with
+  cases h.inv with
   | iota _ hdisc _ hbr _ _ hr =>
     have e := hd.2 _ hdisc
     obtain ⟨-, rfl, rfl⟩ := Test.LBEval.mkApps_construct_inj e
@@ -258,20 +241,20 @@ theorem natRec_emitted (na₁ na₂ : BinderName) (k : Nat) (r : LBTerm)
     Ev ρ (mkApps (.app (recNat iidN) (numX iidN k)) (z0 :: s0 :: List.nil)) r := by
   obtain ⟨nm, tn, nn, hL⟩ := fixL_shape
   obtain ⟨v, hv, h⟩ := letIn_inv h
-  obtain rfl := Test.LBEval.deterministic hv hz0
+  obtain rfl := Ev.det hv hz0
   simp only [csubst, TargetSubst.csubst_closedn _ s0 0 _ hs0c (Nat.zero_le _),
     TargetSubst.csubst_closedn _ _ 0 _ (numX_closed iidN k 0) (Nat.zero_le _)] at h
   obtain ⟨v', hv', h⟩ := letIn_inv h
-  obtain rfl := Test.LBEval.deterministic hv' hs0
+  obtain rfl := Ev.det hv' hs0
   simp only [csubst, TargetSubst.csubst_closedn _ _ 0 _ (numX_closed iidN k 0) (Nat.zero_le _)] at h
   rw [hL, ← fixG] at h
   rw [show csubst v' 0 (csubst v 1 (fixG nm tn nn)) = FF nm tn nn v v' from fixG_subst hz] at h
   have h1 := FF_numX hz hs hzv hsv hg hfl k r h
   -- the minor premises as terms
   have h2 : Ev ρ (.app (.app (.app (recNat iidN) (numX iidN k)) v) s0) r :=
-    ev_app_arg (fun w hw => by obtain rfl := Test.LBEval.deterministic hw hsv; exact hs0) h1
+    ev_app_arg (fun w hw => by obtain rfl := Ev.det hw hsv; exact hs0) h1
   exact ev_app_fun (fun w hw => ev_app_arg (fun w' hw' => by
-    obtain rfl := Test.LBEval.deterministic hw' hzv; exact hz0) hw) h2
+    obtain rfl := Ev.det hw' hzv; exact hz0) hw) h2
 
 end emitted
 

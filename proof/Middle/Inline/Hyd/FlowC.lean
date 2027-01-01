@@ -1,11 +1,14 @@
 import PureVeir.Proof.RcRlink.FrontS
+import PureVeir.Proof.RcRlink.Flow
 
 /-!
-# The check that the sizes agree, with contexts: definitions
+# The flow of the values of a program, with contexts: definitions
+
+`Hydropus/Result.lean` reads from this table what the main function returns. The gate of the emitter does not use it: the counted code reads the header of
+an object where its size matters, so there is no check of the sizes.
 
 `flowB` of pure-veir (`PureVeir/Proof/RcRlink/Flow.lean`) has one set of abstract values for each variable of a function,
-for all calls together. A polymorphic function at two types then mixes the values of both, and a `match` on a pair behind
-it is rejected: `sumPairs (rev pairs) + sumNums (rev nums)` (`HYD/CoverSmall.lean`).
+for all calls together. A polymorphic function at two types then mixes the values of both.
 
 Here a function is analysed once for each **context** `c : C` in which it is called. `pk c f y g` chooses the context of
 `g` where the body of `f` in the context `c` mentions `g` in the `let` of `y`. The theorem (`sizes_of_flowC`,
@@ -48,8 +51,11 @@ abbrev Tab (C : Type) := Tc C → List (Ic C)
 /-- Demands: the abstract value is in the set of the target. -/
 abbrev Gen (C : Type) := List (Tc C × Ic C)
 
-/-- The choice of the contexts: the context and the name of the caller, the bound variable, the callee. -/
-abbrev Pick (C : Type) := C → Name → FVarId → Name → C
+/-- The choice of the contexts. `call`: the context and the name of the caller, the bound variable, the callee. `app`: the same for the application
+of a closure, with the function of the closure in the context in which the closure was made. -/
+structure Pick (C : Type) where
+  call : C → Name → FVarId → Name → C
+  app : C → Name → FVarId → Name × C → C
 
 /-- The table meets the demands. -/
 def Holds (A : Tab C) (G : Gen C) : Prop := ∀ q ∈ G, q.2 ∈ A q.1
@@ -81,15 +87,23 @@ def argS (A : Tab C) (f : Name × C) : Arg .impure → List (Ic C)
   | .erased => []
   | .type _ _ => []
 
-/-- The demands of the application of the values `S` to arguments, with the result in `t`. -/
-def genA (P : IProg) (A : Tab C) : Nat → List (Ic C) → List (List (Ic C)) → Tc C → Gen C
+/-- The function of a closure in the context of its application by `f` in the `let` of `y`. -/
+def Pick.at (pk : Pick C) (f : Name × C) (y : FVarId) (g : Name × C) : Name × C := (g.1, pk.app f.2 f.1 y g)
+
+/-- The values that the variables `ps` have in the context of `g` flow to those in the context of `q`. -/
+def copyG (A : Tab C) (g q : Name × C) (ps : List FVarId) : Gen C := ps.flatMap fun p => toG (.var q p) (A (.var g p))
+
+/-- The demands of the application of the values `S` to arguments in the `let` of `y` in `f`, with the result in `t`. A closure moves to the
+context of the application, with the values that it holds. -/
+def genA (P : IProg) (pk : Pick C) (A : Tab C) (f : Name × C) (y : FVarId) : Nat → List (Ic C) → List (List (Ic C)) → Tc C → Gen C
   | _, S, [], t => toG t S
   | 0, _, _ :: _, _ => badG
   | n + 1, S, Sa :: Ss, t => S.flatMap fun
     | .clo g k => match P.arity? g.1 with
-      | some ar => flow g ((prms P g.1).drop k) (Sa :: Ss) ++
-          if k + (Ss.length + 1) < ar then [(t, .clo g (k + (Ss.length + 1)))]
-          else fnG g ++ (primG P g ++ genA P A n (A (.res g)) ((Sa :: Ss).drop (ar - k)) t)
+      | some ar => copyG A g (pk.at f y g) ((prms P g.1).take k) ++ (flow (pk.at f y g) ((prms P g.1).drop k) (Sa :: Ss) ++
+          if k + (Ss.length + 1) < ar then [(t, .clo (pk.at f y g) (k + (Ss.length + 1)))]
+          else fnG (pk.at f y g) ++ (primG P (pk.at f y g) ++
+            genA P pk A f y n (A (.res (pk.at f y g))) ((Sa :: Ss).drop (ar - k)) t))
       | none => []
     | .num => []
     | .obj .. => []
@@ -109,12 +123,12 @@ def genL (P : IProg) (pk : Pick C) (A : Tab C) (f : Name × C) (K : Tags) (y : F
     | .clo .. => []
     | .jps .. => []
   | .fap g as _ =>
-    let q := (g, pk f.2 f.1 y g)
+    let q := (g, pk.call f.2 f.1 y g)
     flow q (prms P g) (as.toList.map (argS A f)) ++ (fnG q ++ (primG P q ++ toG (.var f y) (A (.res q))))
   | .pap g as _ =>
-    let q := (g, pk f.2 f.1 y g)
+    let q := (g, pk.call f.2 f.1 y g)
     flow q (prms P g) (as.toList.map (argS A f)) ++ [(.var f y, .clo q as.size)]
-  | .fvar h as => genA P A 16 (A (.var f h)) (as.toList.map (argS A f)) (.var f y)
+  | .fvar h as => genA P pk A f y 16 (A (.var f h)) (as.toList.map (argS A f)) (.var f y)
   | _ => badG
 
 /-- The demand of an alternative: no value of the set takes it with another size. -/
@@ -184,11 +198,11 @@ def ownerC : Tc C → Option (Name × C)
   | .fn g => some g
   | .bad => none
 
-/-- The functions whose targets an application of the values `S` reads. -/
-def readsA (A : Tab C) : Nat → List (Ic C) → List (Name × C)
+/-- The functions whose targets an application of the values `S` in the `let` of `y` in `f` reads. -/
+def readsA (pk : Pick C) (A : Tab C) (f : Name × C) (y : FVarId) : Nat → List (Ic C) → List (Name × C)
   | 0, _ => []
   | n + 1, S => S.flatMap fun
-    | .clo g _ => g :: readsA A n (A (.res g))
+    | .clo g _ => g :: pk.at f y g :: readsA pk A f y n (A (.res (pk.at f y g)))
     | .num => []
     | .obj .. => []
     | .jps .. => []
@@ -196,13 +210,13 @@ def readsA (A : Tab C) : Nat → List (Ic C) → List (Name × C)
 /-- The functions whose targets the demands of a code of `f` read, apart from `f` itself: at least these. -/
 def readsC (pk : Pick C) (A : Tab C) (f : Name × C) : Nat → Code .impure → List (Name × C)
   | n + 1, .let d k => (match d.value with
-      | .fap g _ _ => [(g, pk f.2 f.1 d.fvarId g)]
+      | .fap g _ _ => [(g, pk.call f.2 f.1 d.fvarId g)]
       | .oproj _ x _ => (A (.var f x)).filterMap fun
         | .obj g .. => some g
         | .num => none
         | .clo .. => none
         | .jps .. => none
-      | .fvar h as => readsA A (min 16 as.size) (A (.var f h)) -- each closure takes an argument; 16 is the bound of `genL`
+      | .fvar h as => readsA pk A f d.fvarId (min 16 as.size) (A (.var f h)) -- each closure takes an argument; 16 is the bound of `genL`
       | _ => []) ++ readsC pk A f n k
   | n + 1, .jp d k => readsC pk A f n d.value ++ readsC pk A f n k
   | n + 1, .cases cs => cs.alts.toList.flatMap fun a => readsC pk A f n a.getCode
@@ -261,8 +275,10 @@ def sizeC (pk : Pick C) (c₀ : C) (fuel lim visits : Nat) (P : IProg) (root : N
 
 A context is the chain of the last calls, at most `k`, that led from one group of mutually recursive functions into
 another. A call inside a group keeps the context: so a recursive polymorphic function has one type in each context, as a
-`let`-bound function has in ML. A closure has the context of the place where it is made, not of the places where it is
-called: one closure that is used at two types stays rejected. The chain is a number with the calls as its digits. -/
+`let`-bound function has in ML. A closure has the context of the place where it is made, or that of the place where it is
+applied (`clo` in `pickC`): with the second, one closure can be used at two types. The captured values move to that context. An application
+in a recursion makes the chain longer at each round, so a program in which the call that tells the types apart is more than `k` calls back stays
+rejected. The chain is a number with the calls as its digits. -/
 
 /-- The names that a code mentions. -/
 def namesC : Nat → Code .impure → List Name
@@ -287,11 +303,12 @@ def reachC (fuel : Nat) (ds : List (Decl .impure)) : Std.HashMap Name (Std.HashS
     | .extern _ => [])
   Std.HashMap.ofList <| ds.map fun d => (d.name, closureC E fuel [d.name] ∅)
 
-/-- The calls of a function `f`: each variable that is bound to a call or a partial application. -/
+/-- The calls of a function `f`: each variable that is bound to a call, a partial application or the application of a closure. -/
 def sitesC (f : Name) : Nat → Code .impure → List (Name × FVarId)
   | n + 1, .let d k => (match d.value with
       | .fap .. => [(f, d.fvarId)]
       | .pap .. => [(f, d.fvarId)]
+      | .fvar .. => [(f, d.fvarId)]
       | _ => []) ++ sitesC f n k
   | n + 1, .jp d k => sitesC f n d.value ++ sitesC f n k
   | n + 1, .cases cs => cs.alts.toList.flatMap fun a => sitesC f n a.getCode
@@ -304,11 +321,13 @@ def numberC (fuel : Nat) (ds : List (Decl .impure)) : Std.HashMap (Name × FVarI
     | .extern _ => m) ∅
 
 /-- **The contexts of the route**: the last `k` calls into another group of functions. `T`: what each function
-reaches, `N`: the numbers of the calls. -/
-def pickC (T : Std.HashMap Name (Std.HashSet Name)) (N : Std.HashMap (Name × FVarId) Nat) (k : Nat) : Pick Nat :=
+reaches, `N`: the numbers of the calls. A closure that is applied keeps its context; with `clo` its context is that of the function that
+applies it, with the application as the last call. -/
+def pickC (T : Std.HashMap Name (Std.HashSet Name)) (N : Std.HashMap (Name × FVarId) Nat) (k : Nat) (clo : Bool := false) : Pick Nat :=
   let b := N.size + 1
   let top := b ^ k
-  fun c f y g => if (T.getD f ∅).contains g && (T.getD g ∅).contains f then c else (c * b + N.getD (f, y) 0) % top
+  { call := fun c f y g => if (T.getD f ∅).contains g && (T.getD g ∅).contains f then c else (c * b + N.getD (f, y) 0) % top
+    app := fun c f y g => if clo then (c * b + N.getD (f, y) 0) % top else g.2 }
 
 /-- **The computed check with contexts**, for chains of at most `k` calls, for the first `k` of `ks` at which it holds. -/
 def sizeK (fuel lim visits : Nat) (ks : List Nat) (ds : List (Decl .impure)) (root : Name) : Bool :=

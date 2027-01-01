@@ -9,7 +9,7 @@ import LcnfProof.Sim.Subst
   description of `letValueTerm` and `codeTerm` of `LeanToLambdaBox/FromLCNF.lean` under the
   default configuration). Free variables of `t` are the LCNF variables; `abstract` binds them.
 * `V Γ v t`: the source value `v` and the closed λ□ value `t` agree. Constructor values against
-  constructor applications, Nat values against 63-bit integers, closures against λ abstractions
+  constructor applications, Nat values against their `natTerm`, closures against λ abstractions
   under a substitution that agrees with the closure's environment, `□` against `□`. A partial
   application `Val.fn c us` of a global declaration is related as the closure of the
   declaration's code over the parameters bound to `us` (`fnDecl`), or, for `us = []`, to the
@@ -77,14 +77,15 @@ def boxLets (ps : List FVarId) (t : LBTerm) : LBTerm :=
 /-- The parameters of an alternative, as `FVarId`s. -/
 def altPs (ps : Array (Param .pure)) : List FVarId := ps.toList.map (·.fvarId)
 
+/-- The translation of a literal (`natLitM`): the integer, or, above `machineMaxLiteral`, the split `Nat.add (Nat.shiftLeft hi 62) lo`, whose `hi` is
+the translation of a smaller literal. -/
+inductive NatLitT (Γ : Ctx) : Nat → LBTerm → Prop
+  | small : n ≤ Erasure.machineMaxLiteral → NatLitT Γ n (natTerm n)
+  | split : Γ.H ``Nat.add hadd → Γ.H ``Nat.shiftLeft hshl → NatLitT Γ (n >>> Erasure.natLimbBits) hi →
+      NatLitT Γ n (.app (.app hadd (.app (.app hshl hi) (natTerm Erasure.natLimbBits))) (natTerm (n % 2 ^ Erasure.natLimbBits)))
+
 inductive TrLetX (Γ : Ctx) (X : Name → Prop) : LetValue .pure → LBTerm → Prop
-  | natLit : n < natBound → TrLetX Γ X (.lit (.nat n)) (natTerm n)
-  /-- A literal above `machineMaxLiteral` and below `natBound`, split by the front as the kernel
-  front does (`natLitM`): `Nat.add (Nat.shiftLeft hi 62) lo`. -/
-  | natSplit : Erasure.machineMaxLiteral < n → n < natBound → Γ.H ``Nat.add hadd →
-      Γ.H ``Nat.shiftLeft hshl →
-      TrLetX Γ X (.lit (.nat n)) (.app (.app hadd (.app (.app hshl (natTerm (n >>> Erasure.natLimbBits)))
-        (natTerm Erasure.natLimbBits))) (natTerm (n % 2 ^ Erasure.natLimbBits)))
+  | natLit : NatLitT Γ n t → TrLetX Γ X (.lit (.nat n)) t
   | strLit : TrLetX Γ X (.lit (.str s)) .box
   | erased : TrLetX Γ X .erased .box
   | proj : inductOf Γ.F s = some iv → iv.ctors = [c] → ctorTab Γ.F c = some (ind, 0, np, nf) →
@@ -159,7 +160,7 @@ end
 mutual
   inductive VX (Γ : Ctx) (X : Name → Prop) : Val → LBTerm → Prop
     | erased : VX Γ X .erased .box
-    | nat : n < natBound → VX Γ X (.nat n) (natTerm n)
+    | nat : VX Γ X (.nat n) (natTerm n)
     | str : VX Γ X (.str s) .box
     | ctor : c ≠ ``Nat.zero → c ≠ ``Nat.succ → ctorTab Γ.F c = some (ind, cidx, np, nf) →
         Γ.C c → args.length = np + nf →

@@ -14,7 +14,7 @@ value denoted by its denotation in `δ`.
 Proved here: the ANF steps of the simulation. A `let` value that the semantics evaluates is
 denoted by `letDen` (`evalLet_denVal`), the arguments of a call by `argDen` (`argVals_denVal`), and
 the result of `return x` by `look δ x` (`return_denVal`). The rest of the comparison relates `DenVal` to the
-source evaluation through `KConv` (see the report).
+source evaluation through `KConv`.
 -/
 
 open Lean Lean.Compiler.LCNF

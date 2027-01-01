@@ -1,4 +1,5 @@
 import Middle.ComposeK.Guard
+import Middle.Shrink.Unrec.Pass
 import EraseProof.Machine.CollectMProof
 
 /-!
@@ -9,7 +10,7 @@ postcondition `post`:
 
 | stage | `pre` | `post` |
 |---|---|---|
-| `m4Pass n₀` (M1–M9) | `WfLB` | `WfLB` |
+| `boxPass n₀` (`unrecProg`, M1–M9) | `WfLB` | `WfLB` |
 | `guardPass` | `WfLB` | `WfLBE3` |
 | `passBPass3S` (B) | `WfLBE3` | `PassBPost3` |
 | `chainGuard` | `PassBPost3` | `PureChainPre3` |
@@ -33,11 +34,11 @@ namespace Middle.ComposeK
 /-! ## The side conditions -/
 
 theorem k1_m4_side (hK : EraseProof.Machine.K1_front_statement'') (n₀ : Nat) :
-    ∀ q, (EraseProof.Machine.k1PassM'' hK).post q → (Middle.LBoxWf.m4Pass n₀).pre q :=
+    ∀ q, (EraseProof.Machine.k1PassM'' hK).post q → (Middle.Unrec.boxPass n₀).pre q :=
   fun _ h => h
 
 theorem m4_guard_side (n₀ : Nat) :
-    ∀ q, (Middle.LBoxWf.m4Pass n₀).post q → LcnfProof.PassB.N.WfB.guardPass.pre q :=
+    ∀ q, (Middle.Unrec.boxPass n₀).post q → LcnfProof.PassB.N.WfB.guardPass.pre q :=
   fun _ h => h
 
 theorem guard_passB_side :
@@ -47,7 +48,7 @@ theorem guard_passB_side :
 /-- **The kernel front's pipeline to λpure from the proved instances**: K1 (`k1PassM''`), the λ□
 passes M1–M9, the guard of `WfLBE3`, pass B, the chain guard, P1–P5. -/
 def pipelineK4 (hK : EraseProof.Machine.K1_front_statement'') (n₀ : Nat) : PassI LeanMNP PureN :=
-  (((((EraseProof.Machine.k1PassM'' hK).comp (Middle.LBoxWf.m4Pass n₀) (k1_m4_side hK n₀)).comp
+  (((((EraseProof.Machine.k1PassM'' hK).comp (Middle.Unrec.boxPass n₀) (k1_m4_side hK n₀)).comp
     LcnfProof.PassB.N.WfB.guardPass (m4_guard_side n₀)).comp passBPass3S guard_passB_side).comp
     chainGuard passB_chainGuard_side).comp purePassC3 chainGuard_pure_side
 
@@ -62,7 +63,7 @@ theorem pipelineK4_post (hK : EraseProof.Machine.K1_front_statement'') (n₀ : N
 /-- The compiler of `pipelineK4`, unfolded: the front, M1–M9, the guard, pass B, the chain guard,
 P1–P5. -/
 def compileK4 (n₀ : Nat) (p : FrontProg) :=
-  compileComp (compileComp (compileComp (compileComp (compileComp frontM (lboxCompile n₀))
+  compileComp (compileComp (compileComp (compileComp (compileComp frontM (Middle.Unrec.boxCompile n₀))
     LcnfProof.PassB.N.WfB.guardCompile) passBCompile) chainGuardCompile) pureCompile p
 
 theorem pipelineK4_compile (hK : EraseProof.Machine.K1_front_statement'') (n₀ : Nat)

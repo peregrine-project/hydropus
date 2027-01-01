@@ -3,13 +3,10 @@ import Middle.AllProg.FragMut
 /-!
 # The front's hypotheses on mutual blocks
 
-`AdeqHyp` (the parts of `Pipeline.FrontHyp` that `ErasedAdequacy` takes) excludes every program with
-a definition of a mutual block, by two of its parts:
+`AdeqHyp` (which has `PreDefsOK`; `Pipeline.FrontHyp` has `PreDefsB` and admits blocks) excludes every program with
+a definition of a mutual block:
 
-* `henv : ProgEnv P ζ E B`: `ProgEnv.defn` asks `all = [name]` of every definition. Lean's kernel
-  does not read `all` of a definition (a member of a block of structural recursion has a
-  non-recursive kernel value through `brecOn`).
-* `hpre : PreDefsOK E B view cfg P`: the compiled pre-definition of a declaration may mention only
+* `hpre : PreDefsOK E B view cfg P` asks `SingleBlocks P`, and the compiled pre-definition of a declaration may mention only
   the declaration and earlier ones, while that of a member of a mutual block calls the other members
   (`even` calls `odd`, defined after it).
 
@@ -161,7 +158,7 @@ structure AdeqHypM (p : AdeqProg) : Prop where
 
 /-- `AdeqHyp` gives `AdeqHypM` (the program relation keeps every definition alone in its block). -/
 theorem AdeqHyp.toM {p : AdeqProg} (H : AdeqHyp p) : AdeqHypM p :=
-  ⟨by rw [normP_of_single (singleBlocksB_of_progEnv H.henv)]; exact H.henv, H.hwf, H.hview,
+  ⟨by rw [normP_of_single (singleBlocksB_of_single H.hpre.single)]; exact H.henv, H.hwf, H.hview,
     preDefsOKM_of H.hpre, H.he, H.hB, H.hty⟩
 
 /-- **The adequacy of the erased program, with mutual blocks**: `ErasedAdequacy` with the hypotheses

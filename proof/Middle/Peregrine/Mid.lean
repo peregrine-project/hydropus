@@ -170,7 +170,7 @@ theorem leanVeirPG_rel {l n : Nat} {p : LeanFO.Prog} {lenv : GlobalDeclarations}
   exact ⟨w, w', rv, hfo, hr.trans hu, hB, hK, hR⟩
 
 /-- **Lean to VeIR with the passes and the ported Peregrine passes, checked form.** Under
-`FrontHyp`, the success of `#erase`'s pure path, the check of the λ□ middle end on the front's
+`FrontHypS`, the success of `#erase`'s pure path, the check of the λ□ middle end on the front's
 output (`pgCheck`: closed inputs of the stages), `envCheck` and `inputCheck` on its output, the
 success of pass B on that output, of the emitter and of VeIR's parser on the declarations after
 the known-call pass, and the emitter's checks on them: either VeIR's interpretation returns a
@@ -178,7 +178,7 @@ value that realises (`EmitRel`) a λpure value `w'` of the translated program, r
 the value `w` of pass B's program, which represents the first-order λ□env value whose read-back is
 the structural erasure of the Lean value; or the model of the emitted program fails at every
 fuel. -/
-theorem lean_veir_pg_correct (l n : Nat) {p : FrontProg} (H : FrontHyp p)
+theorem lean_veir_pg_correct (l n : Nat) {p : FrontProg} (H : FrontHypS p)
     {lenv : GlobalDeclarations} {tb : LBTerm} {ds : Array (Decl .impure)} {q : VProg} {v : Expr}
     (hf : frontCompile p = .ok (lenv, tb)) (hs : pgCheck n (lenv, tb) = true)
     (hk : envCheck (pgProg n (lenv, tb)).1 (pgProg n (lenv, tb)).2 = true)

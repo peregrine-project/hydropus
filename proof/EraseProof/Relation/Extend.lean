@@ -1,6 +1,7 @@
 import EraseProof.Bridge.Cases
 import EraseProof.Bridge.ProgEnv
 import EraseProof.Bridge.Basic
+import EraseProof.FixBlock
 
 /-!
 # A sub-environment agrees with the program
@@ -487,14 +488,24 @@ theorem Erases.extend {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} 
     intro c _ _ _ _ _ _ hat hTr hF hC
     exact .fixVar ((isAtom_agree (a := axiomatized view cfg) hsub hcl hC).symm.trans hat) hTr hF
   case constFix =>
-    intro c ci pre _ _ _ _ _ _ _ hci hdef hcas hat hax hpre hca hp ht _ hcl' hfv ih hC
+    intro c ci pre _ _ _ _ _ _ _ hci hdef hcas hat hax hpre hB hi hn _ hcl' hfv ih hC
     refine .constFix (findDecl_sub hsub hci) hdef
       ((casesOn?_agree hsub hcl hC _ _).symm.trans hcas)
-      ((isAtom_agree (a := axiomatized view cfg) hsub hcl hC).symm.trans hat) hax hpre hca hp ht
-      (ih (ConstsIn_instLevels ?_)) hcl' hfv
-    refine hpcl ci (findDecl_eq_some hci).1 pre hpre ?_
-    rw [(findDecl_eq_some hci).2]
-    exact Option.isNone_iff_eq_none.2 hcas
+      ((isAtom_agree (a := axiomatized view cfg) hsub hcl hC).symm.trans hat) hax hpre
+      (hB.subC fun c' ci' h' => ?_) hi hn (fun m' hm' => ih m' hm' (ConstsIn_instLevels ?_)) hcl' hfv
+    · have hC' : (findDecl decls c').isSome := by
+        rw [show findDecl decls c' = some ci' from h']; rfl
+      exact ⟨findDecl_sub hsub h', fun h => (casesOn?_agree hsub hcl hC' _ _).symm.trans h,
+        fun h => (isAtom_agree (a := axiomatized view cfg) hsub hcl hC').symm.trans h, id, fun _ => id⟩
+    · obtain ⟨ci', hci', hpre', -⟩ := hB.decl m' hm'
+      refine hpcl ci' (findDecl_eq_some hci').1 m'.pre hpre' ?_
+      rw [(findDecl_eq_some hci').2]
+      refine Option.isNone_iff_eq_none.2 ?_
+      rcases hB.multi with h1 | h1
+      · obtain ⟨m₀, rfl⟩ := List.length_eq_one_iff.1 h1
+        rw [List.mem_singleton.1 hm', ← List.mem_singleton.1 (List.mem_of_getElem? hi), hn]
+        exact hcas
+      · exact (h1 m' hm').2.1
   case ctor =>
     intro _ _ _ _ _ _ _ as _ hcv hnp hid hle hlen _ ih hC
     have has := (ConstsIn_mkAppN.1 hC).2

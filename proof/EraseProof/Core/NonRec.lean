@@ -76,11 +76,11 @@ theorem nameOccurs_false {n : Name} : ∀ {e : Expr}, ConstsIn (· ≠ n) e → 
     simp only [nameOccurs, nameOccurs_false h.2.1, nameOccurs_false h.2.2, Bool.or_self]
   | .bvar _, _ | .fvar _, _ | .mvar _, _ | .sort _, _ | .forallE .., _ | .lit _, _ => rfl
 
-/-- A declaration of the program with a value is alone in its block, and its value does not
-mention it. -/
-theorem ProgEnv.scoped {P : List ConstantInfo} (h : ProgEnv P ζ E B) {ci : ConstantInfo}
+/-- A declaration of the program with a value is alone in its block or is a definition that belongs to
+its block, and its value does not mention it. -/
+theorem ProgEnv.scoped' {P : List ConstantInfo} (h : ProgEnv P ζ E B) {ci : ConstantInfo}
     (hm : ci ∈ P) {v : Expr} (hv : ci.value? (allowOpaque := true) = some v) :
-    ci.all = [ci.name] ∧ ConstsIn (· ≠ ci.name) v := by
+    (ci.all = [ci.name] ∨ ∃ d, ci = .defnInfo d ∧ d.name ∈ d.all) ∧ ConstsIn (· ≠ ci.name) v := by
   induction h with
   | nil => cases hm
   | «axiom» _ _ _ _ _ ih =>
@@ -90,19 +90,19 @@ theorem ProgEnv.scoped {P : List ConstantInfo} (h : ProgEnv P ζ E B) {ci : Cons
   | defn hP hfr _ _ hall _ hval ih =>
     rcases List.mem_cons.1 hm with rfl | hm
     · cases hv
-      refine ⟨hall, ConstsIn_mono (fun c hc hce => ?_) (TrM.consts hval)⟩
+      refine ⟨.inr ⟨_, rfl, hall⟩, ConstsIn_mono (fun c hc hce => ?_) (TrM.consts hval)⟩
       subst hce
       exact not_mem_of_findDecl_none hfr (hP.bound hc)
     · exact ih hm
   | thm _ _ _ hall hsc _ _ ih =>
     rcases List.mem_cons.1 hm with rfl | hm
     · cases hv
-      exact ⟨hall, hsc⟩
+      exact ⟨.inl hall, hsc⟩
     · exact ih hm
   | «opaque» hP hfr _ _ hall _ hval _ ih =>
     rcases List.mem_cons.1 hm with rfl | hm
     · cases hv
-      refine ⟨hall, ConstsIn_mono (fun c hc hce => ?_) (TrM.consts hval)⟩
+      refine ⟨.inl hall, ConstsIn_mono (fun c hc hce => ?_) (TrM.consts hval)⟩
       subst hce
       exact not_mem_of_findDecl_none hfr (hP.bound hc)
     · exact ih hm
@@ -116,7 +116,139 @@ theorem ProgEnv.scoped {P : List ConstantInfo} (h : ProgEnv P ζ E B) {ci : Cons
       cases hv
     · exact ih hm
 
+/-- A declaration of the program with a value, which is alone in its block if it is a definition (`hs`),
+is alone in its block, and its value does not mention it. -/
+theorem ProgEnv.scoped {P : List ConstantInfo} (h : ProgEnv P ζ E B) {ci : ConstantInfo}
+    (hm : ci ∈ P) (hs : ∀ d, ci = .defnInfo d → d.all = [d.name]) {v : Expr}
+    (hv : ci.value? (allowOpaque := true) = some v) :
+    ci.all = [ci.name] ∧ ConstsIn (· ≠ ci.name) v := by
+  obtain ⟨h1, h2⟩ := ProgEnv.scoped' h hm hv
+  refine ⟨?_, h2⟩
+  rcases h1 with h1 | ⟨d, rfl, -⟩
+  · exact h1
+  · exact hs d rfl
+
+/-- A definition of the program belongs to its block. -/
+theorem ProgEnv.mem_all {P : List ConstantInfo} (h : ProgEnv P ζ E B) {d : DefinitionVal}
+    (hm : ConstantInfo.defnInfo d ∈ P) : d.name ∈ d.all := by
+  rcases (ProgEnv.scoped' h hm (v := d.value) rfl).1 with h1 | ⟨_, h1, h2⟩
+  · exact (show d.all = [d.name] from h1) ▸ List.mem_singleton.2 rfl
+  · cases h1
+    exact h2
+
+/-- A definition of the fragment without a compiled pre-definition is alone in its block. -/
+theorem single_of_phase {view : EnvView} {cfg : ErasureConfig} {decls : List ConstantInfo}
+    {ci : ConstantInfo} (hph : PhaseIDecl view cfg decls ci) (hpd : preDef? view cfg ci = none) :
+    ∀ d, ci = .defnInfo d → d.all = [d.name] := by
+  rintro d rfl
+  rcases hph.2.2.2 with h | h
+  · exact h
+  · rw [hpd] at h; cases h
+
+/-- A declaration of the program that is no inductive type belongs to its block. -/
+theorem ProgEnv.name_mem_all {P : List ConstantInfo} (h : ProgEnv P ζ E B) {ci : ConstantInfo}
+    (hm : ci ∈ P) (hk : ∀ iv, ci ≠ .inductInfo iv) : ci.name ∈ ci.all := by
+  cases hv : ci.value? (allowOpaque := true) with
+  | some v =>
+    rcases (ProgEnv.scoped' h hm hv).1 with h1 | ⟨_, rfl, h2⟩
+    · rw [h1]; exact List.mem_singleton.2 rfl
+    · exact h2
+  | none =>
+    cases ci with
+    | defnInfo _ | thmInfo _ | opaqueInfo _ => cases hv
+    | inductInfo iv => exact absurd rfl (hk iv)
+    | axiomInfo _ | quotInfo _ | ctorInfo _ | recInfo _ => exact List.mem_singleton.2 rfl
+
 end NonRec
+
+/-- Under `PreDefsOK` a definition of the program is alone in its block. -/
+theorem PreDefsOK.single_of {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView}
+    {cfg : ErasureConfig} {P : List ConstantInfo} (h : PreDefsOK E B view cfg P) {ci : ConstantInfo}
+    (hci : ci ∈ P) : ∀ d, ci = .defnInfo d → d.all = [d.name] := by
+  rintro d rfl
+  exact h.single d hci
+
+/-- Under `PreDefsOK` no other name is in the block of a constant with a compiled pre-definition. -/
+theorem PreDefsOK.not_mem_all {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView}
+    {cfg : ErasureConfig} {P : List ConstantInfo} (h : PreDefsOK E B view cfg P) {ci : ConstantInfo}
+    (hci : ci ∈ P) {p : Expr} (hp : preDef? view cfg ci = some p) {c d : Name} (hn : ci.name = c)
+    (hdc : d ≠ c) : d ∉ ci.all := by
+  cases ci with
+  | defnInfo v =>
+    rw [show (ConstantInfo.defnInfo v).all = [v.name] from h.single v hci, List.mem_singleton]
+    exact fun h' => hdc (h'.trans hn)
+  | _ => simp [preDef?] at hp
+
+/-- **`PreDefsOK` gives `PreDefsB`**: a definition that is alone in its block is a block of one member,
+and what may stand after it may stand after the block. -/
+theorem PreDefsOK.toB {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView}
+    {cfg : ErasureConfig} {P : List ConstantInfo} (h : PreDefsOK E B view cfg P)
+    (henv : ProgEnv P ζ E B) : PreDefsB E B view cfg P := by
+  refine ⟨fun d hd => .inl (h.single d hd), fun d hd => .inl (by rw [h.single d hd]; rfl), fun ci hci pre hp => ?_⟩
+  obtain ⟨d, rfl⟩ : ∃ d, ci = .defnInfo d := by
+    cases ci with
+    | defnInfo d => exact ⟨d, rfl⟩
+    | _ => simp [preDef?] at hp
+  obtain ⟨P₁, P₀, hP⟩ := List.append_of_mem hci
+  have hall : (ConstantInfo.defnInfo d).all = [(ConstantInfo.defnInfo d).name] := h.single d hci
+  obtain ⟨hc, ha, hT⟩ := h.pre P₁ _ P₀ pre hP hp
+  have hfr : ∀ x ∈ P₁, x.name ≠ (ConstantInfo.defnInfo d).name := fun x hx he => by
+    have hnd := ProgEnv.fresh henv
+    rw [hP, List.map_append, List.map_cons, List.nodup_append] at hnd
+    exact hnd.2.2 _ (List.mem_map_of_mem hx) _ (List.mem_cons_self ..) he
+  refine ⟨by rw [hall]; exact List.mem_singleton.2 rfl, by rw [hall]; exact List.nodup_singleton _,
+    P₁ ++ [.defnInfo d], P₀, by simp [hP], ?_, ?_, ?_, hT⟩
+  · intro g hg
+    rw [hall, List.mem_singleton] at hg
+    subst hg
+    refine ⟨d, ?_, rfl, rfl, by rw [hp]; rfl⟩
+    unfold findDecl
+    rw [List.find?_append, List.find?_eq_none.2 fun x hx h =>
+      hfr x hx (beq_iff_eq.1 h)]
+    simp [ConstantInfo.name, ConstantInfo.toConstantVal]
+  · refine NonRec.ConstsIn_mono (fun c hc' => ?_) hc
+    rw [hall]
+    rcases hc' with h | h
+    · exact .inl (List.mem_singleton.2 h)
+    · exact .inr h
+  · intro g hg
+    rw [hall, List.mem_singleton] at hg
+    subst hg
+    exact ha
+
+/-- **On a program without blocks of several functions `PreDefsB` gives `PreDefsOK`**, so there the two conditions agree. -/
+theorem PreDefsB.toOK {ζ : Metalean.Sigs} {E : Metalean.Env ζ} {B : Binds ζ} {view : EnvView}
+    {cfg : ErasureConfig} {P : List ConstantInfo} (h : PreDefsB E B view cfg P)
+    (henv : ProgEnv P ζ E B) (hs : SingleBlocks P) : PreDefsOK E B view cfg P := by
+  refine ⟨hs, fun P₁ ci P₀ pre hP hp => ?_⟩
+  obtain ⟨d, rfl⟩ : ∃ d, ci = .defnInfo d := by
+    cases ci with
+    | defnInfo d => exact ⟨d, rfl⟩
+    | _ => simp [preDef?] at hp
+  have hci : ConstantInfo.defnInfo d ∈ P := hP ▸ List.mem_append_right _ (List.mem_cons_self ..)
+  have hall : (ConstantInfo.defnInfo d).all = [(ConstantInfo.defnInfo d).name] := hs d hci
+  obtain ⟨-, -, Q₁, Q₀, hQ, hm, hc, ha, hT⟩ := h.pre _ hci pre hp
+  obtain ⟨d', hd', -⟩ := hm (ConstantInfo.defnInfo d).name (by rw [hall]; exact List.mem_singleton.2 rfl)
+  obtain ⟨hx, hxn⟩ := findDecl_eq_some hd'
+  have hnd := ProgEnv.fresh henv
+  rw [hQ, List.map_append, List.nodup_append] at hnd
+  have hnQ : ConstantInfo.defnInfo d ∉ Q₀ := fun hq =>
+    hnd.2.2 _ (List.mem_map_of_mem hx) _ (List.mem_map_of_mem hq) hxn
+  obtain ⟨a, ha'⟩ : ∃ a, P₀ = a ++ Q₀ := by
+    rcases List.append_eq_append_iff.1 (hP.symm.trans hQ) with ⟨a, -, h2⟩ | ⟨a, -, h2⟩
+    · cases a with
+      | nil => exact absurd (show ConstantInfo.defnInfo d ∈ Q₀ by rw [← show _ = Q₀ from h2]; exact List.mem_cons_self ..) hnQ
+      | cons x a =>
+        simp only [List.cons_append, List.cons.injEq] at h2
+        exact ⟨a, h2.2⟩
+    · exact absurd (h2 ▸ List.mem_append_right _ (List.mem_cons_self ..)) hnQ
+  refine ⟨NonRec.ConstsIn_mono (fun c hc' => ?_) hc, ha _ (by rw [hall]; exact List.mem_singleton.2 rfl), hT⟩
+  rcases hc' with h | h
+  · rw [hall, List.mem_singleton] at h
+    exact .inl h
+  · refine .inr ?_
+    unfold findDecl at h ⊢
+    rw [ha', List.find?_append, Option.isSome_or, h, Bool.or_true]
 
 open NonRec in
 /-- No declaration of a Metalean program is recursive for the traversal by its kernel value:
@@ -124,9 +256,10 @@ open NonRec in
 (`Erasure.preDef?`), which `PureM.declInfo?` returns in place of the value. Reference: none. -/
 theorem isRecursiveDecl_false {P : List ConstantInfo} {ζ : Metalean.Sigs} {E : Metalean.Env ζ}
     {B : Binds ζ} {c : Name} {ci : ConstantInfo} {v : Expr} (henv : ProgEnv P ζ E B)
-    (hc : findDecl P c = some ci) (hv : ci.value? (allowOpaque := true) = some v) :
+    (hc : findDecl P c = some ci) (hs : ∀ d, ci = .defnInfo d → d.all = [d.name])
+    (hv : ci.value? (allowOpaque := true) = some v) :
     isRecursiveDecl ci = false := by
-  obtain ⟨hall, hsc⟩ := ProgEnv.scoped henv (findDecl_eq_some hc).1 hv
+  obtain ⟨hall, hsc⟩ := ProgEnv.scoped henv (findDecl_eq_some hc).1 hs hv
   have hval : ci.value! (allowOpaque := true) = v := by
     cases ci <;> cases hv <;> rfl
   unfold isRecursiveDecl

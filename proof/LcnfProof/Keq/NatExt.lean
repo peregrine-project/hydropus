@@ -2,14 +2,11 @@ import LcnfProof.Keq.SuccExt
 import LcnfProof.Keq.SimVar
 
 /-!
-# The `Nat` builtins without the 63-bit bound
+# The `Nat` builtins of any program
 
-A step towards the builtins of `Nat` in the simulation. The
-program of `#erase_lcnf` (`progOfComps`) runs the builtins of `natPrims63`, stuck on a result of
-`2 ^ 63` or more; a simulation rule for `Nat.add` needs a builtin that always returns on numbers.
-`Prog.withNat P` is `P` with the unbounded builtins (`natPrims false`) and the unbounded successor.
-A successful run of `progOfComps` is a run of `(progOfComps …).withNat` with the same value
-(`withNat_ext`, through `ext_sound`), as for `Prog.withSucc` (`SuccExt.lean`); its successor is the
+`Prog.withNat P` is `P` with the builtins of `Nat` (`natPrims false`) and the successor. The program of `#erase_lcnf` has them already
+(`progOfComps_withNat`), and it is an extension of any program whose builtins it extends
+(`withNat_ext`, through `ext_sound`), as `Prog.withSucc` (`SuccExt.lean`); its successor is the
 one of `withSucc` (`withNat_succOK`), and its `Nat.add` adds (`withNat_add`, `withNat_addOK`).
 -/
 
@@ -19,7 +16,7 @@ namespace LcnfProof.Keq
 
 open LcnfProof.Sim
 
-/-- The unbounded builtins of `Nat`, with the unbounded successor. -/
+/-- The builtins of `Nat`, with the successor (`natPrimsS`). -/
 def natPrimsInf (c : Name) : Option (Nat × (List Val → Option Val)) :=
   if c == ``Nat.succ then some (1, succInf) else natPrims false c
 
@@ -35,41 +32,16 @@ theorem PrimExt.trans {P Q R : Prog} (h1 : PrimExt P Q) (h2 : PrimExt Q R) : Pri
     obtain ⟨g'', h'', hg''⟩ := h2.prim c ar g' h'
     exact ⟨g'', h'', fun vs r h => hg'' vs r (hg' vs r h)⟩
 
-/-- **A run of the program of `#erase_lcnf` is a run of the program with the unbounded builtins.** -/
+/-- **The program of `#erase_lcnf` has the builtins of `withNat`.** -/
+theorem progOfComps_withNat (F : Name → Option ConstantInfo) (comps : List Component) :
+    (progOfComps F comps).withNat = progOfComps F comps := rfl
+
+/-- **A run of the program of `#erase_lcnf` is a run of the program with the builtins of `withNat`.** -/
 theorem withNat_ext (F : Name → Option ConstantInfo) (comps : List Component) :
     PrimExt (progOfComps F comps) (progOfComps F comps).withNat where
   decl := rfl
   ctor := rfl
-  prim c ar g hc := by
-    have hc' : natPrims63 c = some (ar, g) := hc
-    by_cases hs : (c == ``Nat.succ) = true
-    · have hs' : c = ``Nat.succ := by simpa using hs
-      subst hs'
-      simp only [natPrims63, beq_self_eq_true, ite_true, Option.some.injEq, Prod.mk.injEq] at hc'
-      obtain ⟨rfl, rfl⟩ := hc'
-      refine ⟨succInf, by simp [LcnfProof.Prog.withNat, natPrimsInf], ?_⟩
-      intro vs r hr
-      match vs, hr with
-      | [.nat a], hr =>
-        simp only at hr
-        split at hr
-        · cases hr; rfl
-        · cases hr
-    · simp only [natPrims63, hs, Bool.false_eq_true, ite_false] at hc'
-      obtain ⟨⟨ar', f⟩, hf, heq⟩ := Option.map_eq_some_iff.mp hc'
-      simp only [Prod.mk.injEq] at heq
-      obtain ⟨rfl, rfl⟩ := heq
-      refine ⟨f, by simp [LcnfProof.Prog.withNat, natPrimsInf, hs, hf], ?_⟩
-      intro vs r hr
-      simp only at hr
-      cases hfv : f vs with
-      | none => rw [hfv] at hr; cases hr
-      | some v =>
-        rw [hfv] at hr
-        simp only [Option.bind_some] at hr
-        split at hr
-        · cases hr; rfl
-        · cases hr
+  prim _ _ g hc := ⟨g, hc, fun _ _ h => h⟩
 
 /-- The successor of `withNat` always returns, when `Nat.succ` is neither a constructor nor a
 declaration of the program. -/

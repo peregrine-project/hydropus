@@ -19,12 +19,12 @@ in `S`:
   such a value, or a closed compiled pre-definition (`Erasure.preDef?`, `DeclsOK.pre`): a
   constant whose spine the oracle did not box is not a theorem, a constant that `visitConstApp`
   passes to `visitConst` is not a recognized `casesOn`, and the other members of a declaration's
-  block have no value (`OwnBlockValues`);
+  block have no value or are such constants (`MemberValues`);
 * under `nat := .machine` the visited terms mention neither `Nat.succ` nor `Int.casesOn`
   (`MachineFree`): `visitConstructor` erases `Nat.succ` as `Nat.add`, whose value it erases
   without asking the oracle;
-* the constructors of the inductive of a recognized `casesOn` have no index field
-  (`NoIndexFields`), so `visitCases` substitutes no index into an alternative, and the recognizer
+* the constructors of the inductive of a recognized `casesOn` have no index field, or its sort is
+  never zero (`NoIndexFields`), so `visitCases` substitutes no index into an alternative, and the recognizer
   gives no catch-all, so the discriminant is never let-bound: both substitutions use
   `Expr.replace`, whose results the logic does not know.
 
@@ -54,13 +54,13 @@ def OwnBlockValues (decls : List ConstantInfo) : Prop :=
   ∀ ci ∈ decls, ∀ n ∈ ci.all, n = ci.name ∨
     ∀ ci', findConst decls n = some ci' → ci'.value? (allowOpaque := true) = none
 
-/-- The constructors of the inductive of a recognized `casesOn` have no field that is an index of
-the constructor's type (`Erasure.indexFields`, with the inductive's parameter count as
-`visitCases` computes it), as the fragment test checks. -/
+/-- The constructors of the inductive of a recognized `casesOn` have no field for which `visitCases`
+substitutes an index (`Erasure.substFields`): the inductive's sort is never zero, or no field is an index of the
+constructor's type, as the fragment test checks. -/
 def NoIndexFields (decls : List ConstantInfo) : Prop :=
   ∀ n ci iv, casesInfo? decls n = some ci → findConst decls ci.indName = some (.inductInfo iv) →
     ∀ cn ∈ iv.ctors, ∀ cv, findConst decls cn = some (.ctorInfo cv) →
-      (indexFields iv.numParams cv.type).all (·.isNone) = true
+      (substFields iv.type iv.numParams cv.type).all (·.isNone) = true
 
 namespace TravFrame
 
@@ -728,20 +728,26 @@ theorem casesInfo?_spec {decls : List ConstantInfo} {n : Name} {ci : CasesInfo}
     · cases h
   · cases h
 
+/-- A constant whose value `visitMutual` may erase: not a theorem, not a recognized `casesOn`. -/
+def GoodConst (decls : List ConstantInfo) (n : Name) : Prop :=
+  (∀ v, findConst decls n ≠ some (.thmInfo v)) ∧ casesInfo? decls n = none
+
+/-- The other members of a declaration's block have no value, or are constants whose value `visitMutual` may erase: the members of a
+block of inductive types, and the members of a block of functions. `OwnBlockValues` is the case without blocks of functions. -/
+def MemberValues (decls : List ConstantInfo) : Prop :=
+  ∀ ci ∈ decls, ∀ n ∈ ci.all, n = ci.name ∨
+    (∀ ci', findConst decls n = some ci' → ci'.value? (allowOpaque := true) = none) ∨ GoodConst decls n
+
 /-- Conditions on the declarations, and on the compiled pre-definitions (`Erasure.preDef?`) that
 `visitMutual` erases in place of values, under which the terms the traversal reads there are closed
 and `MachineFree`. -/
 structure DeclsOK (pc : PureCtx) (cfg : ErasureConfig) : Prop where
   closed : ClosedDecls pc.decls
-  mf : ∀ ci ∈ pc.decls, ∀ x, ReadExpr pc.decls ci x → MachineFree cfg x
-  blk : OwnBlockValues pc.decls
+  mf : ∀ ci ∈ pc.decls, preDef? pc.view cfg ci = none → ∀ x, ReadExpr pc.decls ci x → MachineFree cfg x
+  blk : MemberValues pc.decls
   idx : NoIndexFields pc.decls
   pre : ∀ ci ∈ pc.decls, ∀ p, preDef? pc.view cfg ci = some p → casesInfo? pc.decls ci.name = none →
     FVarsIn (fun _ => False) p ∧ MachineFree cfg p
-
-/-- A constant whose value `visitMutual` may erase: not a theorem, not a recognized `casesOn`. -/
-def GoodConst (decls : List ConstantInfo) (n : Name) : Prop :=
-  (∀ v, findConst decls n ≠ some (.thmInfo v)) ∧ casesInfo? decls n = none
 
 /-- A recognized `casesOn` that is not `Int.casesOn` under `nat := .machine`. -/
 def CasesOK (decls : List ConstantInfo) (cfg : ErasureConfig) (ci : CasesInfo) : Prop :=
@@ -855,7 +861,7 @@ theorem value_good (hD : DeclsOK pc cfg) {n : Name} {ci : ConstantInfo}
       | opaqueInfo o => cases hv; exact .inr (.inr ⟨o, rfl, rfl⟩)
       | thmInfo t => exact absurd hc₀ (hn.1 t)
       | axiomInfo | quotInfo | inductInfo | ctorInfo | recInfo => cases hv
-    exact ⟨OracleAgree.fvarsIn_false (hD.closed ci₀ hmem v (.inl hread)), hD.mf ci₀ hmem v hread⟩
+    exact ⟨OracleAgree.fvarsIn_false (hD.closed ci₀ hmem v (.inl hread)), hD.mf ci₀ hmem hp v hread⟩
   · rw [hp] at hv
     cases hv
     obtain ⟨hcl, hmf⟩ := hD.pre ci₀ hmem _ hp (hname ▸ hn.2)
@@ -874,7 +880,7 @@ theorem RA.own (hD : DeclsOK pc cfg) {n : Name} {ci : ConstantInfo}
   | some v => exact value_good hD hc hn hv
 
 /-- The declaration whose value `visitMutual`'s fix branch erases for another member of the block:
-the one `declInfo?` returns, which has no value (`OwnBlockValues`). -/
+the one `declInfo?` returns, which has no value or a `Good` one (`MemberValues`). -/
 theorem RA.member (hD : DeclsOK pc cfg) {n : Name} {ci : ConstantInfo}
     (hc : (findConst pc.decls n).map (declView pc.view cfg) = some ci) {n' : Name}
     (hn' : n' ∈ ci.all) (hne : ¬ (n' == ci.name) = true) :
@@ -886,17 +892,22 @@ theorem RA.member (hD : DeclsOK pc cfg) {n : Name} {ci : ConstantInfo}
   rw [hall] at hn'
   rw [hnm] at hne
   unfold Erasure.getDeclInfo
-  refine RA.read_bind (fun c _ => ?_) (fun _ _ _ => rfl)
+  refine RA.read_bind (fun c hcfg => ?_) (fun _ _ _ => rfl)
   refine RA.bind (RA.declInfo c.config n') fun r hr => ?_
   subst hr
   split
   · rename_i ci' hci'
-    obtain ⟨ci₁, hc₁, rfl⟩ := Option.map_eq_some_iff.1 hci'
     refine RA.pure ?_
     rw [value!_eq]
-    rcases hD.blk ci₀ hmem n' hn' with h | h
+    rcases hD.blk ci₀ hmem n' hn' with h | h | h
+    rotate_right
+    · rw [hcfg] at hci'
+      cases hv : ci'.value? (allowOpaque := true) with
+      | none => exact Good.dummy
+      | some v => exact value_good hD hci' h hv
     · exact absurd (beq_iff_eq.2 h) hne
-    · have hv := h ci₁ hc₁
+    · obtain ⟨ci₁, hc₁, rfl⟩ := Option.map_eq_some_iff.1 hci'
+      have hv := h ci₁ hc₁
       have hv' : (declView pc.view c.config ci₁).value? (allowOpaque := true) = none := by
         cases ci₁ <;> simp_all [ConstantInfo.value?, declView, preDef?]
       rw [hv']
@@ -1505,9 +1516,10 @@ end TravFrame
 
 /-- Traversal frame: at the pure backend, a run of `visitExpr` on a term whose free variables lie
 in `S` does not depend on the locals outside `S`, when the declarations' read expressions are
-closed (`ClosedDecls`), the visited term and the read expressions mention neither `Nat.succ` nor
-`Int.casesOn` under `nat := .machine` (`MachineFree`), the only member of a declaration's block
-with a value is the declaration itself (`OwnBlockValues`), the constructors of recognized
+closed (`ClosedDecls`), the visited term and the read expressions (of declarations without a compiled
+pre-definition) mention neither `Nat.succ` nor
+`Int.casesOn` under `nat := .machine` (`MachineFree`), the other members of a declaration's block
+have no value or are constants whose value `visitMutual` may erase (`MemberValues`), the constructors of recognized
 `casesOn` constants have no index fields (`NoIndexFields`), and the compiled pre-definitions that
 `visitMutual` erases in place of values (of declarations that are not recognized `casesOn`
 constants) are closed and `MachineFree`. Both runs start from the same state and
@@ -1517,8 +1529,8 @@ the empty context (`MR E/ErasureFunction.v:1309 erase_constant_body`); port of
 theorem visit_agree {S : FVarId → Prop} {pc : PureCtx} {tc : TravCtx} {st : ErasureState}
     {ps : PureState} {ls₁ ls₂ : List Local} {fuel : Nat} {e : Expr}
     (hcl : ClosedDecls pc.decls) (hmf : MachineFree tc.config e)
-    (hmfd : ∀ ci ∈ pc.decls, ∀ x, ReadExpr pc.decls ci x → MachineFree tc.config x)
-    (hblk : OwnBlockValues pc.decls) (hidx : NoIndexFields pc.decls)
+    (hmfd : ∀ ci ∈ pc.decls, preDef? pc.view tc.config ci = none → ∀ x, ReadExpr pc.decls ci x → MachineFree tc.config x)
+    (hblk : TravFrame.MemberValues pc.decls) (hidx : NoIndexFields pc.decls)
     (hpre : ∀ ci ∈ pc.decls, ∀ p, preDef? pc.view tc.config ci = some p →
       casesInfo? pc.decls ci.name = none → FVarsIn (fun _ => False) p ∧ MachineFree tc.config p)
     (hS : LocalsSupport S ls₁) (hag : LocalsAgree S ls₁ ls₂) (he : FVarsIn S e) :
